@@ -1,0 +1,10 @@
+# AI 协作上下文文件（不入业务仓库）
+AGENTS.md
+CONTEXT.md
+
+# 操作系统与编辑器通用忽略
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/

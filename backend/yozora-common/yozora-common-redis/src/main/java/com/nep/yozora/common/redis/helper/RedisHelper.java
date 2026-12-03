@@ -1,0 +1,158 @@
+package com.nep.yozora.common.redis.helper;
+
+import java.time.Duration;
+import java.util.Collection;
+import java.util.Optional;
+
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.util.StringUtils;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Redis 操作辅助类，封装 JSON 读写与常用键值操作
+ */
+@Slf4j
+@RequiredArgsConstructor
+public class RedisHelper {
+    private final StringRedisTemplate stringRedisTemplate;
+    private final JsonMapper jsonMapper;
+
+    /**
+     * 将对象序列化为 JSON 写入缓存并设置过期时间
+     *
+     * @param key   缓存键
+     * @param value 缓存值
+     * @param ttl   过期时间，必须大于 0
+     */
+    public void setJson(String key, Object value, Duration ttl) {
+        requirePositiveTtl(ttl);
+        String json = jsonMapper.writeValueAsString(value);
+        stringRedisTemplate.opsForValue().set(key, json, ttl);
+    }
+
+    /**
+     * 读取缓存并按指定类型反序列化
+     *
+     * @param key  缓存键
+     * @param type 目标类型
+     * @param <T>  返回值泛型
+     * @return 反序列化后的结果，未命中或失败时返回空
+     */
+    public <T> Optional<T> getJson(String key, Class<T> type) {
+        String raw = stringRedisTemplate.opsForValue().get(key);
+        if (!StringUtils.hasText(raw)) {
+            return Optional.empty();
+        }
+
+        try {
+            return Optional.ofNullable(jsonMapper.readValue(raw, type));
+        } catch (JacksonException ex) {
+            // 反序列化异常时清理脏数据，避免持续触发解析失败
+            log.warn("Redis 缓存反序列化失败，已自动清理脏键: key={}", key, ex);
+            stringRedisTemplate.delete(key);
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * 读取缓存并按泛型引用反序列化
+     *
+     * @param key     缓存键
+     * @param typeRef 泛型类型引用
+     * @param <T>     返回值泛型
+     * @return 反序列化后的结果，未命中或失败时返回空
+     */
+    public <T> Optional<T> getJson(String key, TypeReference<T> typeRef) {
+        String raw = stringRedisTemplate.opsForValue().get(key);
+        if (!StringUtils.hasText(raw)) {
+            return Optional.empty();
+        }
+
+        try {
+            return Optional.ofNullable(jsonMapper.readValue(raw, typeRef));
+        } catch (JacksonException ex) {
+            // 反序列化异常时清理脏数据，避免持续触发解析失败
+            log.warn("Redis 缓存反序列化失败，已自动清理脏键: key={}", key, ex);
+            stringRedisTemplate.delete(key);
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * 键不存在时写入值并设置过期时间
+     *
+     * @param key   缓存键
+     * @param value 缓存值
+     * @param ttl   过期时间，必须大于 0
+     * @return 写入成功返回 true，否则返回 false
+     */
+    public boolean setIfAbsent(String key, String value, Duration ttl) {
+        requirePositiveTtl(ttl);
+        return Boolean.TRUE.equals(stringRedisTemplate.opsForValue().setIfAbsent(key, value, ttl));
+    }
+
+    /**
+     * 删除单个缓存键
+     *
+     * @param key 缓存键
+     * @return 删除成功返回 true，否则返回 false
+     */
+    public boolean delete(String key) {
+        return Boolean.TRUE.equals(stringRedisTemplate.delete(key));
+    }
+
+    /**
+     * 批量删除缓存键
+     *
+     * @param keys 缓存键集合
+     * @return 实际删除的键数量
+     */
+    public long delete(Collection<String> keys) {
+        if (keys == null || keys.isEmpty()) {
+            return 0L;
+        }
+        Long count = stringRedisTemplate.delete(keys);
+        return count != null ? count : 0L;
+    }
+
+    /**
+     * 原子递增计数器并在首次创建时设置过期时间
+     *
+     * @param key   缓存键
+     * @param delta 递增量
+     * @param ttl   过期时间，为空或非正数时不设置
+     * @return 递增后的当前值
+     */
+    public long increment(String key, long delta, Duration ttl) {
+        Long current = stringRedisTemplate.opsForValue().increment(key, delta);
+        if (current == null) {
+            return 0L;
+        }
+        // 首次递增时为键补设过期时间
+        if (current == delta && ttl != null && ttl.isPositive()) {
+            stringRedisTemplate.expire(key, ttl);
+        }
+        return current;
+    }
+
+    /**
+     * 获取底层 StringRedisTemplate 实例
+     *
+     * @return StringRedisTemplate 实例
+     */
+    public StringRedisTemplate template() {
+        return stringRedisTemplate;
+    }
+
+    // 校验过期时间必须为正数
+    private void requirePositiveTtl(Duration ttl) {
+        if (ttl == null || !ttl.isPositive()) {
+            throw new IllegalArgumentException("Redis 过期时间必须大于 0");
+        }
+    }
+}

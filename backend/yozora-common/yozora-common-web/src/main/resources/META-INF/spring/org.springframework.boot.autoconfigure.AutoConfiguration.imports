@@ -1,0 +1,2 @@
+com.nep.yozora.common.web.autoconfigure.CommonWebAutoConfiguration
+com.nep.yozora.common.web.autoconfigure.CommonOpenApiAutoConfiguration

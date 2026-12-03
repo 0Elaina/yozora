@@ -1,0 +1,91 @@
+# Yozora 本地工程指南
+
+## 1. 本地工具链要求
+
+| 工具 | 当前本机基线 | 用途 |
+| :--- | :--- | :--- |
+| JDK | OpenJDK 21 | 后端微服务编译与运行 |
+| Maven | 3.10+ | 后端多模块构建 |
+| Node.js | 24.x | 前端构建与本地开发服务 |
+| pnpm | 12.x | 前端 workspace 依赖管理 |
+| FFmpeg | 9.x | `yozora-file` 本地异步 HLS 转码 |
+| Docker / Docker Compose | 本地引擎 | 共享中间件容器运行 |
+
+---
+
+## 2. 基础设施复用（dev-infra）
+
+本项目直接复用本机共享中间件项目 `/home/nepgear/001-Own/01-Dev/dev-infra`（共享网络 `dev_infra_network`），不在项目内重复部署数据库与消息中间件。
+
+### 已有共享服务
+
+| 中间件 | 宿主机端口 | 在本项目中的用途 |
+| :--- | :--- | :--- |
+| PostgreSQL 17 | `5432` | 承载 4 个服务独立逻辑库 |
+| Redis 7 | `6379` | 业务缓存、排行榜、限流等（按 Key 前缀隔离） |
+| RustFS (S3) | `9000` (API) / `9001` (Console) | 私有原片桶与公开只读 HLS/静态资源桶 |
+| Elasticsearch 9.2.2 (IK) | `9200` | `yozora-search` 番剧全文检索索引 |
+| RabbitMQ 4 | `5672` (AMQP) / `15672` (Web) | 转码任务队列与跨服务领域事件总线 |
+
+### Nacos 按需启停约定
+
+- Nacos 镜像版本为 `nacos/nacos-server:v3.3.1`，统一归入 `dev-infra` 的 `docker-compose.yml`，通过 Docker Compose `profiles: ["microservice"]` 按需启停，避免日常开发非微服务项目时常驻占用内存。
+- 单机模式（`MODE=standalone`），使用内置 Derby 并挂载 Docker 命名卷 `dev_nacos_data` 持久化 `/home/nacos/data`；本地开发关闭 Client API 鉴权（`NACOS_AUTH_ENABLE=false`），同时按 Nacos 3.x 启动要求在 `dev-infra/.env` 注入 `NACOS_AUTH_TOKEN` 与 Identity 键值（控制台初始化账密为 `nacos` / `nacos`）。
+- 宿主机端口映射：`8848`（HTTP / 注册与配置主端口）、`9848`（gRPC 客户端通信端口）、`8880`（Web 控制台，映射容器内 `8080` 以避开 `yozora-gateway`）。
+- 启动示例（在 `dev-infra` 目录执行）：`docker compose --profile microservice up -d`。
+
+---
+
+## 3. PostgreSQL 逻辑库规划
+
+在共享 PostgreSQL 实例中为 4 个有状态业务服务建立独立逻辑库（由各自服务的 Flyway 管理表结构迁移）：
+
+| 逻辑库名 | 归属服务 |
+| :--- | :--- |
+| `yozora_user` | `yozora-user` |
+| `yozora_anime` | `yozora-anime` |
+| `yozora_file` | `yozora-file` |
+| `yozora_interaction` | `yozora-interaction` |
+
+---
+
+## 4. 应用端口规划
+
+### 后端服务
+
+| 服务名 | 默认端口 | 说明 |
+| :--- | :--- | :--- |
+| `yozora-gateway` | `8080` | 前后端统一 API 入口 |
+| `yozora-user` | `8081` | 认证、用户与管理员服务 |
+| `yozora-anime` | `8082` | 番剧、分集、标签与导入服务 |
+| `yozora-file` | `8083` | 文件资产、分片上传与 FFmpeg 转码服务 |
+| `yozora-interaction` | `8084` | 追番、收藏、进度、弹幕与社区互动服务 |
+| `yozora-search` | `8085` | 搜索与排行榜服务 |
+
+### 前端应用
+
+| 应用 | 默认开发端口 | 说明 |
+| :--- | :--- | :--- |
+| 用户端（web） | `5173` | 面向普通用户的追番与播放站 |
+| 管理端（admin） | `5174` | 面向管理员的资料、视频与内容治理后台 |
+
+---
+
+## 5. 配置与环境变量来源约定
+
+- **Nacos 命名规范**：在 Nacos 控制台创建独立命名空间，**命名空间 ID 与名称均固定为 `yozora-dev`**（切勿留空生成随机 UUID），Group 使用 `DEFAULT_GROUP`；Data ID 采用无环境后缀命名，公共配置按能力拆分为 `shared-common.yaml`、`shared-mybatis.yaml`、`shared-redis.yaml`、`shared-mq.yaml`、`shared-feign.yaml`（各服务按需导入），单服务动态配置命名为 `<service-name>.yaml`（如网关路由、CORS 与 Swagger UI 聚合配置；聚合文档统一访问 `http://localhost:8080/swagger-ui.html`）。
+- **配置加载优先级（后者覆盖前者）**：`src/main/resources/application.yml`（入 Git） → `Nacos: shared-*.yaml`（按需） → `Nacos: <service-name>.yaml` → `backend/config/application-common-dev.yml`（跨服务共享本地敏感配置） → `<service>/config/application-dev.yml`（单服务独有私有配置与最高优先级覆盖）。
+- **本地私有配置与 Nacos 镜像目录**：
+  - 跨服务共享的本地中间件密码（PG / Redis / RabbitMQ 等）统一维护在唯一一份 `backend/config/application-common-dev.yml`，避免在多个服务间重复配置。
+  - 各服务独有的敏感凭证（如 RustFS AK/SK、JWT 密钥）与单服务临时调试覆盖存放在 `<service>/config/application-dev.yml`，由 `application.yml` 通过 `spring.config.import` 显式导入（兼容从 `backend/` 根目录与服务子目录启动）。
+  - 便于同步维护的 Nacos 配置镜像放在各服务的 `config/nacos/`（公共镜像在 `backend/config/nacos/`，其中 `shared-common.yaml` 统一托管 Actuator 暴露与 Spring Boot 原生 Logback 滚动日志策略：`logs/<service>.log`，单文件 50MB、保留 14 天、总上限 1GB），避免命名冲突被 Spring Boot 自动误加载。
+  - 所有 `**/config/` 与 `logs/` 目录均由 `backend/.gitignore` 忽略，不提交至 Git 仓库。
+- **本地启动顺序**：`dev-infra` 基础设施（含 `--profile microservice`） → 业务微服务（`user` / `anime` / `file` / `interaction` / `search`） → `yozora-gateway` → 前端应用。
+
+---
+
+## 6. 持续集成（CI）与 Git 规范
+
+- **GitHub Actions CI**：工作流位于 `.github/workflows/ci.yml`，在 `push` / `pull_request` 至 `main` 分支且改动命中 `backend/**` 或工作流文件时触发（支持 `workflow_dispatch` 手动触发，同分支并发任务自动取消旧运行）；在 `ubuntu-latest` + Temurin JDK 21 环境（开启 `backend/**/pom.xml` 粒度 Maven 缓存）执行 `./mvnw -B -ntp clean package -DskipTests`，校验全模块编译与 Spring Boot 打包完整性（后续初始化 `frontend/` 后补充前端构建任务）。
+- **分支模型**：采用 GitHub Flow，`main` 主干始终保持可编译打包；按功能或修复切短生命周期分支（`feat/<名称>` / `fix/<名称>`），验收合入 `main` 后清理已完成分支。
+- **提交信息格式**：采用 Conventional Commits 英文前缀 + 中文摘要，格式为 `type(scope): 中文简短摘要`（常用类型：`feat`、`fix`、`docs`、`refactor`、`ci`、`chore`、`perf`、`style`，无特定模块范围时可省略 `(scope)`）。

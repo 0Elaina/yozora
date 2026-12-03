@@ -1,0 +1,27 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: yozora-file
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  cloud:
+    nacos:
+      server-addr: ${NACOS_ADDR:localhost:8848}
+      discovery:
+        namespace: ${NACOS_NAMESPACE:yozora-dev}
+      config:
+        namespace: ${NACOS_NAMESPACE:yozora-dev}
+  config:
+    import:
+      - optional:nacos:shared-common.yaml
+      - optional:nacos:shared-mybatis.yaml
+      - optional:nacos:shared-redis.yaml
+      - optional:nacos:shared-mq.yaml
+      - optional:nacos:shared-feign.yaml
+      - optional:nacos:${spring.application.name}.yaml
+      - optional:file:./config/application-common-dev.yml
+      - optional:file:../../config/application-common-dev.yml
+      - optional:file:./config/application-dev.yml
+      - optional:file:./yozora-file/yozora-file-server/config/application-dev.yml
