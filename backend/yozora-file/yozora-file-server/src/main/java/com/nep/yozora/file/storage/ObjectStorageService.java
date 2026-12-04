@@ -1,0 +1,230 @@
+package com.nep.yozora.file.storage;
+
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.Map;
+import java.util.Optional;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+
+import com.nep.yozora.common.core.exception.BusinessException;
+import com.nep.yozora.common.core.response.ApiCode;
+import com.nep.yozora.common.core.utils.TimeUtils;
+import com.nep.yozora.file.api.model.enums.FileVisibility;
+import com.nep.yozora.file.config.properties.FileProperties;
+import com.nep.yozora.file.model.PresignedUploadResult;
+import com.nep.yozora.file.model.StoredObjectMeta;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
+
+/**
+ * 对象存储服务
+ * 封装 S3 对象的预签名、元信息查询、部分读取、删除与访问地址解析
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class ObjectStorageService {
+    private final S3Client s3Client;
+    private final S3Presigner s3Presigner;
+    private final FileProperties fileProperties;
+
+    /**
+     * 生成对象预签名上传链接
+     *
+     * @param bucket        存储桶名称
+     * @param objectKey     对象键
+     * @param contentType   文件 MIME 类型
+     * @param contentLength 文件字节长度
+     * @return 预签名上传结果，包含上传地址、必需请求头与过期时间
+     */
+    public PresignedUploadResult presignPutObject(
+            String bucket,
+            String objectKey,
+            String contentType,
+            long contentLength) {
+        Duration expire = fileProperties.storage().uploadUrlExpire();
+        OffsetDateTime expiresAt = TimeUtils.utcNow().plus(expire);
+
+        try {
+            PutObjectRequest putObjectRequest = PutObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(objectKey)
+                    .contentType(contentType)
+                    .contentLength(contentLength)
+                    .build();
+            PresignedPutObjectRequest presignedPutObjectRequest = s3Presigner
+                    .presignPutObject(PutObjectPresignRequest.builder()
+                            .signatureDuration(expire)
+                            .putObjectRequest(putObjectRequest)
+                            .build());
+
+            return new PresignedUploadResult(
+                    presignedPutObjectRequest.url().toString(),
+                    Map.of(HttpHeaders.CONTENT_TYPE, contentType),
+                    expiresAt);
+        } catch (SdkException ex) {
+            log.error("生成文件预签名上传链接失败: bucket={}, objectKey={}", bucket, objectKey, ex);
+            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "生成文件上传凭证失败");
+        }
+    }
+
+    /**
+     * 生成对象预签名下载链接
+     *
+     * @param bucket    存储桶名称
+     * @param objectKey 对象键
+     * @return 预签名下载 URL
+     */
+    public String presignGetObject(String bucket, String objectKey) {
+        Duration expire = fileProperties.storage().downloadUrlExpire();
+        try {
+            GetObjectRequest getObjectRequest = GetObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(objectKey)
+                    .build();
+
+            PresignedGetObjectRequest presignedGetObjectRequest = s3Presigner
+                    .presignGetObject(GetObjectPresignRequest.builder()
+                            .signatureDuration(expire)
+                            .getObjectRequest(getObjectRequest)
+                            .build());
+
+            return presignedGetObjectRequest.url().toString();
+        } catch (SdkException ex) {
+            log.error("生成文件预签名下载链接失败: bucket={}, objectKey={}", bucket, objectKey, ex);
+            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "生成文件访问链接失败");
+        }
+    }
+
+    /**
+     * 查询存储对象元信息
+     *
+     * @param bucket    存储桶名称
+     * @param objectKey 对象键
+     * @return 对象元信息，对象不存在时返回空
+     */
+    public Optional<StoredObjectMeta> headObject(String bucket, String objectKey) {
+        try {
+            HeadObjectResponse response = s3Client.headObject(HeadObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(objectKey)
+                    .build());
+            long contentLength = response.contentLength() != null ? response.contentLength() : 0L;
+            // 去除 ETag 首尾双引号
+            String etag = response.eTag() != null ? response.eTag().replace("\"", "") : null;
+            return Optional.of(new StoredObjectMeta(contentLength, response.contentType(), etag));
+        } catch (NoSuchKeyException ex) {
+            return Optional.empty();
+        } catch (S3Exception ex) {
+            // 兼容返回 404 状态码的 S3 实现
+            if (ex.statusCode() == HttpStatus.NOT_FOUND.value()) {
+                return Optional.empty();
+            }
+            log.error("查询存储对象元信息失败: bucket={}, objectKey={}, status={}",
+                    bucket, objectKey, ex.statusCode(), ex);
+            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "查询存储对象元信息失败");
+        } catch (SdkException ex) {
+            log.error("查询存储对象元信息失败: bucket={}, objectKey={}", bucket, objectKey, ex);
+            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "查询存储对象元信息失败");
+        }
+    }
+
+    /**
+     * 读取存储对象开头的指定字节内容
+     *
+     * @param bucket    存储桶名称
+     * @param objectKey 对象键
+     * @param maxBytes  最大读取字节数
+     * @return 读取到的字节数组，空文件或无效长度时返回空数组
+     */
+    public byte[] readObjectPrefix(String bucket, String objectKey, int maxBytes) {
+        if (maxBytes <= 0) {
+            return new byte[0];
+        }
+        try {
+            // 通过 Range 头仅拉取文件前缀字节
+            GetObjectRequest getObjectRequest = GetObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(objectKey)
+                    .range("bytes=0-" + (maxBytes - 1))
+                    .build();
+
+            return s3Client.getObjectAsBytes(getObjectRequest).asByteArray();
+        } catch (NoSuchKeyException ex) {
+            throw new BusinessException(ApiCode.NOT_FOUND, "存储对象不存在或尚未上传完成");
+        } catch (S3Exception ex) {
+            if (ex.statusCode() == HttpStatus.NOT_FOUND.value()) {
+                throw new BusinessException(ApiCode.NOT_FOUND, "存储对象不存在或尚未上传完成");
+            }
+            // 空文件请求字节范围会返回 416，视为读取到空内容
+            if (ex.statusCode() == HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE.value()) {
+                return new byte[0];
+            }
+            log.error("读取存储对象内容失败: bucket={}, objectKey={}, status={}",
+                    bucket, objectKey, ex.statusCode(), ex);
+            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "读取存储对象内容失败");
+        } catch (SdkException ex) {
+            log.error("读取存储对象内容失败: bucket={}, objectKey={}", bucket, objectKey, ex);
+            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "读取存储对象内容失败");
+        }
+    }
+
+    /**
+     * 删除指定存储对象
+     *
+     * @param bucket    存储桶名称
+     * @param objectKey 对象键
+     */
+    public void deleteObject(String bucket, String objectKey) {
+        try {
+            s3Client.deleteObject(DeleteObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(objectKey)
+                    .build());
+        } catch (SdkException ex) {
+            log.error("删除存储对象失败: bucket={}, objectKey={}", bucket, objectKey, ex);
+            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "删除存储对象失败");
+        }
+    }
+
+    /**
+     * 根据文件可见性解析访问地址
+     *
+     * @param visibility        文件可见性
+     * @param bucket            存储桶名称
+     * @param objectKey         对象键
+     * @param includePrivateUrl 私有文件是否生成临时预签名链接
+     * @return 可访问的 URL，不满足返回条件时为 null
+     */
+    public String resolveAccessUrl(
+            FileVisibility visibility,
+            String bucket,
+            String objectKey,
+            boolean includePrivateUrl) {
+        if (FileVisibility.PUBLIC == visibility) {
+            return fileProperties.storage().buildPublicUrl(objectKey);
+        } else if (FileVisibility.PRIVATE == visibility && includePrivateUrl) {
+            return presignGetObject(bucket, objectKey);
+        }
+        return null;
+    }
+
+}
