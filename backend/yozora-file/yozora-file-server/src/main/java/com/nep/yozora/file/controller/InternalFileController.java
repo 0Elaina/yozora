@@ -1,0 +1,70 @@
+package com.nep.yozora.file.controller;
+
+import java.util.List;
+
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.nep.yozora.common.core.response.ApiResponse;
+import com.nep.yozora.file.api.model.dto.FileBatchQueryRequest;
+import com.nep.yozora.file.api.model.dto.FileObjectDTO;
+import com.nep.yozora.file.service.FileAssetService;
+
+import io.swagger.v3.oas.annotations.Hidden;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 内部文件控制器
+ * 提供跨服务文件查询、批量查询及逻辑删除接口
+ */
+@Hidden
+@RestController
+@RequestMapping("/internal/v1/files")
+@RequiredArgsConstructor
+public class InternalFileController {
+    private final FileAssetService fileAssetService;
+
+    /**
+     * 内部查询单个文件详情
+     *
+     * @param fileId 文件 ID
+     * @return 文件数据传输对象响应
+     */
+    @GetMapping("/{fileId}")
+    public ApiResponse<FileObjectDTO> getFile(@PathVariable @Positive(message = "文件 ID 必须大于 0") Long fileId) {
+        // 查询并返回内部文件元数据
+        return ApiResponse.success(fileAssetService.getInternalFile(fileId));
+    }
+
+    /**
+     * 内部批量查询文件详情
+     *
+     * @param request 批量查询请求参数
+     * @return 文件数据传输对象列表响应
+     */
+    @PostMapping("/batch-query")
+    public ApiResponse<List<FileObjectDTO>> batchGetFiles(@Valid @RequestBody FileBatchQueryRequest request) {
+        // 按文件 ID 列表批量获取内部文件元数据
+        return ApiResponse.success(fileAssetService.batchGetInternalFiles(request.fileIds()));
+    }
+
+    /**
+     * 内部逻辑删除指定文件
+     *
+     * @param fileId 文件 ID
+     * @return 空响应
+     */
+    @DeleteMapping("/{fileId}")
+    public ApiResponse<Void> deleteFile(@PathVariable @Positive(message = "文件 ID 必须大于 0") Long fileId) {
+        // 执行文件逻辑删除，物理对象由后台任务延迟清理
+        fileAssetService.softDeleteFile(fileId);
+        return ApiResponse.success();
+    }
+}
