@@ -3,6 +3,8 @@ package com.nep.yozora.common.mybatis.utils;
 import java.util.List;
 import java.util.function.Function;
 
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.nep.yozora.common.core.request.PageQuery;
@@ -83,5 +85,39 @@ public final class PageUtils {
             return Page.of(PageQuery.DEFAULT_PAGE, PageQuery.DEFAULT_SIZE);
         }
         return Page.of(query.resolvedPage(), query.resolvedSize());
+    }
+
+    /**
+     * 构造仅限制查询条数且不统计总数的分页对象
+     *
+     * @param <T>  实体类型
+     * @param size 最大查询条数
+     * @return 分页查询对象
+     */
+    public static <T> Page<T> limit(long size) {
+        if (size <= 0) {
+            throw new IllegalArgumentException("查询条数必须大于 0");
+        }
+        // 仅查询第一页指定条数，并关闭 count 查询
+        return Page.of(1L, size, false);
+    }
+
+    /**
+     * 按指定上限条数执行条件查询
+     *
+     * @param <T>     实体类型
+     * @param mapper  持久层基础映射器
+     * @param wrapper 查询条件包装器
+     * @param limit   最大查询条数
+     * @return 符合条件的记录列表，无匹配数据时返回不可变空列表
+     */
+    public static <T> List<T> selectLimit(BaseMapper<T> mapper, Wrapper<T> wrapper, long limit) {
+        // 映射器为空或限制条数无效时直接返回空列表
+        if (mapper == null || limit <= 0L) {
+            return List.of();
+        }
+        // 通过分页对象执行限流查询并兜底空结果
+        List<T> records = mapper.selectPage(limit(limit), wrapper).getRecords();
+        return records == null || records.isEmpty() ? List.of() : records;
     }
 }
