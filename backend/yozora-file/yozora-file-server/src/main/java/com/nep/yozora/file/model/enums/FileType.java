@@ -40,12 +40,12 @@ public enum FileType {
     /**
      * MIME 类型到文件类型的不可变映射表
      */
-    public static final Map<String, FileType> MIME_TYPE_MAP;
+    private static final Map<String, FileType> MIME_TYPE_MAP;
 
     /**
      * 扩展名到文件类型的不可变映射表
      */
-    public static final Map<String, FileType> EXTENSION_MAP;
+    private static final Map<String, FileType> EXTENSION_MAP;
 
     // 预构建 MIME 类型与扩展名的只读索引，加速运行时查找
     static {

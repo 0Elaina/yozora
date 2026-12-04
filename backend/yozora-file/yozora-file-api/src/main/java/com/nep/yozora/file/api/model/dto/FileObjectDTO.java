@@ -7,6 +7,9 @@ import com.nep.yozora.file.api.model.enums.FileCategory;
 import com.nep.yozora.file.api.model.enums.FileStatus;
 import com.nep.yozora.file.api.model.enums.FileVisibility;
 
+import lombok.Builder;
+
+@Builder
 public record FileObjectDTO(
         Long id,
         FileCategory category,

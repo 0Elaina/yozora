@@ -82,6 +82,6 @@ public final class PageUtils {
         if (query == null) {
             return Page.of(PageQuery.DEFAULT_PAGE, PageQuery.DEFAULT_SIZE);
         }
-        return Page.of(query.page(), query.size());
+        return Page.of(query.resolvedPage(), query.resolvedSize());
     }
 }
