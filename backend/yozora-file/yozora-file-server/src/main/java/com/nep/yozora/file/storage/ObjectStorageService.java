@@ -2,8 +2,12 @@ package com.nep.yozora.file.storage;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -23,12 +27,18 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.Delete;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
+import software.amazon.awssdk.services.s3.model.DeletedObject;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Error;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
@@ -47,6 +57,8 @@ public class ObjectStorageService {
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
     private final FileProperties fileProperties;
+
+    private static final int MAX_BATCH_DELETE_KEYS = 1000;
 
     /**
      * 生成对象预签名上传链接
@@ -205,6 +217,64 @@ public class ObjectStorageService {
             log.error("删除存储对象失败: bucket={}, objectKey={}", bucket, objectKey, ex);
             throw new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "删除存储对象失败");
         }
+    }
+
+    /**
+     * 按对象键批量删除指定存储桶中的对象
+     *
+     * @param bucket     存储桶名称
+     * @param objectKeys 待删除对象键集合
+     * @return 成功删除的对象键集合
+     */
+    public Set<String> deleteObjects(String bucket, Collection<String> objectKeys) {
+        if (objectKeys == null || objectKeys.isEmpty()) {
+            return Set.of();
+        }
+        // 对待删除对象键去重
+        List<String> keys = objectKeys.stream().distinct().toList();
+
+        Set<String> deletedKeys = new HashSet<>();
+        // 按单次批量上限分片执行删除
+        for (int start = 0; start < keys.size(); start += MAX_BATCH_DELETE_KEYS) {
+            int end = Math.min(start + MAX_BATCH_DELETE_KEYS, keys.size());
+            List<ObjectIdentifier> identifiers = keys.subList(start, end).stream()
+                    .map(key -> ObjectIdentifier.builder().key(key).build())
+                    .toList();
+
+            // 关闭静默模式以获取实际删除成功的对象键列表
+            Delete delete = Delete.builder()
+                    .objects(identifiers)
+                    .quiet(false)
+                    .build();
+
+            DeleteObjectsRequest request = DeleteObjectsRequest.builder()
+                    .bucket(bucket)
+                    .delete(delete)
+                    .build();
+
+            try {
+                DeleteObjectsResponse response = s3Client.deleteObjects(request);
+                // 收集本批次删除成功的对象键
+                if (response.hasDeleted()) {
+                    for (DeletedObject deleted : response.deleted()) {
+                        if (deleted.key() != null) {
+                            deletedKeys.add(deleted.key());
+                        }
+                    }
+                }
+                // 记录部分对象删除失败的明细告警
+                if (response.hasErrors()) {
+                    for (S3Error error : response.errors()) {
+                        log.warn("批量删除存储对象部分失败: bucket={}, objectKey={}, code={}, message={}",
+                                bucket, error.key(), error.code(), error.message());
+                    }
+                }
+            } catch (SdkException ex) {
+                log.error("批量删除存储对象失败: bucket={}, count={}", bucket, identifiers.size(), ex);
+                throw new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "批量删除存储对象失败");
+            }
+        }
+        return Set.copyOf(deletedKeys);
     }
 
     /**

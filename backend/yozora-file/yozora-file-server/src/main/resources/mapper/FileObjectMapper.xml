@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nep.yozora.file.mapper.FileObjectMapper">
+
+    <update id="expireTimeoutUploads">
+        UPDATE file_objects
+        SET status = 'EXPIRED',
+            updated_at = #{now}
+        WHERE id IN (
+            SELECT id
+            FROM file_objects
+            WHERE status = 'UPLOADING'
+              AND expires_at &lt; #{now}
+            ORDER BY expires_at ASC
+            LIMIT #{limit}
+        )
+          AND status = 'UPLOADING'
+    </update>
+
+</mapper>
