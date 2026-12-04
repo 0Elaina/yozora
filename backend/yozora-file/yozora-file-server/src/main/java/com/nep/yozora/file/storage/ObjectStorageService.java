@@ -12,10 +12,12 @@ import org.springframework.stereotype.Component;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.file.api.constants.FileApiCode;
+import com.nep.yozora.file.api.model.enums.FileStatus;
 import com.nep.yozora.file.api.model.enums.FileVisibility;
 import com.nep.yozora.file.config.properties.FileProperties;
 import com.nep.yozora.file.model.PresignedUploadResult;
 import com.nep.yozora.file.model.StoredObjectMeta;
+import com.nep.yozora.file.model.entity.FileObject;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -225,6 +227,24 @@ public class ObjectStorageService {
             return presignGetObject(bucket, objectKey);
         }
         return null;
+    }
+
+    /**
+     * 根据文件实体状态与可见性解析访问地址（仅可用状态返回有效链接）
+     *
+     * @param fileObject        文件实体对象
+     * @param includePrivateUrl 私有文件是否生成临时预签名链接
+     * @return 可访问的 URL，非可用状态或不满足条件时返回 null
+     */
+    public String resolveAccessUrl(FileObject fileObject, boolean includePrivateUrl) {
+        if (fileObject.getStatus() != FileStatus.AVAILABLE) {
+            return null;
+        }
+        return resolveAccessUrl(
+                fileObject.getVisibility(),
+                fileObject.getBucket(),
+                fileObject.getObjectKey(),
+                includePrivateUrl);
     }
 
 }

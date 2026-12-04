@@ -28,11 +28,13 @@ import com.nep.yozora.file.support.FileContentInspector;
 import com.nep.yozora.file.utils.ObjectKeyUtils;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * 文件上传服务
  * 负责生成直传预签名凭证并在上传完成后执行元信息与内容校验
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class FileUploadService {
@@ -53,6 +55,8 @@ public class FileUploadService {
         // 解析默认可见性并校验账号权限
         FileVisibility visibility = request.visibility() == null ? FileVisibility.PUBLIC : request.visibility();
         if (authAccount.isUserAccount() && visibility != FileVisibility.PUBLIC) {
+            log.warn("普通用户尝试申请非公开文件上传凭证被拒绝: uploaderId={}, visibility={}",
+                    authAccount.accountId(), visibility);
             throw new BusinessException(ApiCode.FORBIDDEN, "普通用户仅允许上传公开文件");
         }
 
@@ -95,6 +99,10 @@ public class FileUploadService {
         fileObject.setExpiresAt(presignedUploadResult.expiresAt());
         fileObjectMapper.insert(fileObject);
 
+        log.info("已签发文件预签名上传凭证: fileId={}, uploaderId={}, uploaderType={}, visibility={}, contentType={}, fileSize={}, objectKey={}",
+                fileId, authAccount.accountId(), authAccount.accountType(), visibility,
+                fileType.getMimeType(), request.fileSize(), objectKey);
+
         return PresignUploadVO.of(fileId, presignedUploadResult);
     }
 
@@ -113,31 +121,45 @@ public class FileUploadService {
         }
         if (!authAccount.accountId().equals(fileObject.getUploaderId())
                 || authAccount.accountType() != fileObject.getUploaderType()) {
+            log.warn("无权限确认他人文件上传: fileId={}, operatorId={}, operatorType={}, ownerId={}, ownerType={}",
+                    fileId, authAccount.accountId(), authAccount.accountType(),
+                    fileObject.getUploaderId(), fileObject.getUploaderType());
             throw new BusinessException(ApiCode.FORBIDDEN, "无权限操作该文件");
         }
 
         // 已处于可用状态时直接返回，保证接口幂等
         if (FileStatus.AVAILABLE == fileObject.getStatus()) {
-            return toAvailableVO(fileObject, authAccount.isAdminAccount());
+            log.debug("文件已完成确认，幂等返回: fileId={}", fileId);
+            return FileObjectVO.of(fileObject,
+                objectStorageService.resolveAccessUrl(fileObject, authAccount.isAdminAccount()));
         }
         if (FileStatus.UPLOADING != fileObject.getStatus()) {
+            log.warn("当前文件状态不允许确认上传: fileId={}, status={}", fileId, fileObject.getStatus());
             throw new BusinessException(FileApiCode.FILE_INVALID_STATUS);
         }
         if (fileObject.getExpiresAt() != null && fileObject.getExpiresAt().isBefore(TimeUtils.utcNow())) {
+            log.warn("文件上传凭证已过期，中止上传: fileId={}, expiresAt={}", fileId, fileObject.getExpiresAt());
             abortUploadingFile(fileObject, FileStatus.EXPIRED);
             throw new BusinessException(FileApiCode.FILE_UPLOAD_EXPIRED);
         }
 
         // 查询存储对象元信息并校验实际文件体积
         StoredObjectMeta meta = objectStorageService.headObject(fileObject.getBucket(), fileObject.getObjectKey())
-                .orElseThrow(
-                        () -> new BusinessException(FileApiCode.FILE_OBJECT_NOT_UPLOADED));
+                .orElseThrow(() -> {
+                    log.warn("确认上传时存储对象不存在: fileId={}, bucket={}, objectKey={}",
+                            fileId, fileObject.getBucket(), fileObject.getObjectKey());
+                    return new BusinessException(FileApiCode.FILE_OBJECT_NOT_UPLOADED);
+                });
         if (meta.contentLength() <= 0) {
+            log.warn("上传对象内容为空，中止上传: fileId={}, bucket={}, objectKey={}",
+                    fileId, fileObject.getBucket(), fileObject.getObjectKey());
             abortUploadingFile(fileObject, FileStatus.FAILED);
             throw new BusinessException(FileApiCode.FILE_CONTENT_INVALID, "上传文件内容为空");
         }
         long maxSizeBytes = fileProperties.upload().maxSizeBytes(authAccount.accountType());
         if (meta.contentLength() > maxSizeBytes) {
+            log.warn("上传对象实际大小超限，中止上传: fileId={}, actualSize={}, maxSize={}",
+                    fileId, meta.contentLength(), maxSizeBytes);
             abortUploadingFile(fileObject, FileStatus.FAILED);
             throw new BusinessException(FileApiCode.FILE_SIZE_EXCEEDED);
         }
@@ -170,8 +192,12 @@ public class FileUploadService {
         if (updated == 0) {
             FileObject latest = fileObjectMapper.selectById(fileId);
             if (latest != null && latest.getStatus() == FileStatus.AVAILABLE) {
-                return toAvailableVO(latest, authAccount.isAdminAccount());
+                log.debug("并发确认已完成，回查幂等返回: fileId={}", fileId);
+                return FileObjectVO.of(latest,
+                        objectStorageService.resolveAccessUrl(latest, authAccount.isAdminAccount()));
             }
+            log.warn("确认上传发生并发状态冲突: fileId={}, latestStatus={}",
+                    fileId, latest != null ? latest.getStatus() : null);
             throw new BusinessException(FileApiCode.FILE_INVALID_STATUS);
         }
 
@@ -180,7 +206,12 @@ public class FileUploadService {
         fileObject.setFileSize(meta.contentLength());
         fileObject.setEtag(meta.eTag());
 
-        return toAvailableVO(fileObject, authAccount.isAdminAccount());
+        log.info("文件上传确认完成: fileId={}, uploaderId={}, contentType={}, fileSize={}, objectKey={}",
+                fileId, authAccount.accountId(), verifiedType.getMimeType(),
+                meta.contentLength(), fileObject.getObjectKey());
+
+        return FileObjectVO.of(fileObject,
+                objectStorageService.resolveAccessUrl(fileObject, authAccount.isAdminAccount()));
     }
 
     /**
@@ -192,11 +223,15 @@ public class FileUploadService {
     private void abortUploadingFile(FileObject fileObject, FileStatus targetStatus) {
         OffsetDateTime now = TimeUtils.utcNow();
 
-        fileObjectMapper.update(null, new LambdaUpdateWrapper<FileObject>()
+        int updated = fileObjectMapper.update(null, new LambdaUpdateWrapper<FileObject>()
                 .eq(FileObject::getId, fileObject.getId())
                 .eq(FileObject::getStatus, FileStatus.UPLOADING)
                 .set(FileObject::getStatus, targetStatus)
                 .set(FileObject::getUpdatedAt, now));
+        if (updated > 0) {
+            log.warn("上传记录已标记为异常终态，等待后台延迟物理清理: fileId={}, targetStatus={}, objectKey={}",
+                    fileObject.getId(), targetStatus, fileObject.getObjectKey());
+        }
     }
 
     /**
@@ -216,21 +251,5 @@ public class FileUploadService {
             throw new BusinessException(ApiCode.BAD_REQUEST, "原始文件名不能为空");
         }
         return cleaned;
-    }
-
-    /**
-     * 构建可用文件视图对象并解析访问地址
-     *
-     * @param fileObject        文件实体对象
-     * @param includePrivateUrl 私有文件是否生成临时预签名链接
-     * @return 文件对象视图
-     */
-    private FileObjectVO toAvailableVO(FileObject fileObject, boolean includePrivateUrl) {
-        String url = objectStorageService.resolveAccessUrl(
-                fileObject.getVisibility(),
-                fileObject.getBucket(),
-                fileObject.getObjectKey(),
-                includePrivateUrl);
-        return FileObjectVO.of(fileObject, url);
     }
 }

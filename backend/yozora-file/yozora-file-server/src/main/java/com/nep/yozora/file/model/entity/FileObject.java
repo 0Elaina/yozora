@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.nep.yozora.common.core.context.AccountType;
+import com.nep.yozora.file.api.model.dto.FileObjectDTO;
 import com.nep.yozora.file.api.model.enums.FileCategory;
 import com.nep.yozora.file.api.model.enums.FileStatus;
 import com.nep.yozora.file.api.model.enums.FileVisibility;
@@ -47,4 +48,21 @@ public class FileObject {
     private OffsetDateTime createdAt;
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private OffsetDateTime updatedAt;
+
+    public FileObjectDTO toDTO(String url) {
+        return FileObjectDTO.builder()
+                .id(id)
+                .category(category)
+                .visibility(visibility)
+                .objectKey(objectKey)
+                .url(url)
+                .originalName(originalName)
+                .contentType(contentType)
+                .fileSize(fileSize)
+                .status(status)
+                .uploaderId(uploaderId)
+                .uploaderType(uploaderType)
+                .createdAt(createdAt)
+                .build();
+    }
 }
