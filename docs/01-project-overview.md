@@ -54,7 +54,7 @@ flowchart TB
     GW --> User["yozora-user\n认证 / 用户 / 管理员"]
     GW --> Anime["yozora-anime\n番剧 / 分集 / 标签 / 导入 / 日历"]
     GW --> File["yozora-file\n文件资产 / 分片上传 / FFmpeg HLS 转码"]
-    GW --> Inter["yozora-interaction\n追番 / 收藏 / 历史进度 / 弹幕 / 评评"]
+    GW --> Inter["yozora-interaction\n追番 / 收藏 / 历史进度 / 弹幕 / 评分 / 评论"]
     GW --> Search["yozora-search\nES 搜索 / 排行榜"]
 
     User --- PG1[("PG: yozora_user")]

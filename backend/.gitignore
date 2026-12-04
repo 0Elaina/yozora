@@ -35,6 +35,8 @@ build/
 
 ### Local & Nacos Mirror Configs ###
 **/config/
+!**/src/main/**/config/
+!**/src/test/**/config/
 
 ### Logs ###
 logs/
