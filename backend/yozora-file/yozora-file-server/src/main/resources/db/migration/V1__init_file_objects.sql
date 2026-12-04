@@ -1,5 +1,6 @@
 CREATE TABLE file_objects (
     id BIGINT PRIMARY KEY,
+    category VARCHAR(32) NOT NULL,
     visibility VARCHAR(32) NOT NULL,
     bucket VARCHAR(128) NOT NULL,
     object_key VARCHAR(512) NOT NULL,
@@ -17,7 +18,7 @@ CREATE TABLE file_objects (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uk_file_objects_bucket_key UNIQUE (bucket, object_key)
 );
-CREATE INDEX idx_file_objects_admin_query ON file_objects (status, visibility, created_at DESC);
+CREATE INDEX idx_file_objects_admin_query ON file_objects (status, category, visibility, created_at DESC);
 CREATE INDEX idx_file_objects_uploader_created ON file_objects (uploader_id, uploader_type, created_at DESC);
 CREATE INDEX idx_file_objects_uploading_expires ON file_objects (expires_at)
 WHERE status = 'UPLOADING';
@@ -26,6 +27,7 @@ WHERE status = 'DELETED'
     AND purged_at IS NULL;
 COMMENT ON TABLE file_objects IS '通用文件资产表';
 COMMENT ON COLUMN file_objects.id IS '主键 ID (雪花算法)';
+COMMENT ON COLUMN file_objects.category IS '文件大类';
 COMMENT ON COLUMN file_objects.visibility IS '访问可见性';
 COMMENT ON COLUMN file_objects.bucket IS '对象存储桶名称';
 COMMENT ON COLUMN file_objects.object_key IS '桶内对象相对路径';
