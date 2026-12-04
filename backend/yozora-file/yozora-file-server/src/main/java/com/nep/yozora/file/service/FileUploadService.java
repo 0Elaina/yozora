@@ -32,7 +32,7 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 文件上传服务
- * 负责生成直传预签名凭证并在上传完成后执行元信息与内容校验
+ * 负责签发私有桶暂存区直传凭证，并在上传完成后执行魔数校验与原子拷贝转正
  */
 @Slf4j
 @Service
@@ -72,15 +72,17 @@ public class FileUploadService {
             throw new BusinessException(FileApiCode.FILE_SIZE_EXCEEDED);
         }
 
-        // 生成文件 ID 与存储路径并申请 S3 预签名上传链接
+        // 生成正式落位路径并向私有桶暂存区签发 S3 预签名上传链接
         OffsetDateTime now = TimeUtils.utcNow();
         String bucket = fileProperties.storage().resolveBucket(visibility);
         FileObject fileObject = new FileObject();
         long fileId = identifierGenerator.nextId(fileObject).longValue();
         String objectKey = ObjectKeyUtils.generateObjectKey(fileType, fileId, now);
+        String stagingBucket = fileProperties.storage().privateBucket();
+        String stagingKey = ObjectKeyUtils.toStagingKey(objectKey);
         PresignedUploadResult presignedUploadResult = objectStorageService.presignPutObject(
-                bucket,
-                objectKey,
+                stagingBucket,
+                stagingKey,
                 fileType.getMimeType(),
                 request.fileSize());
 
@@ -99,7 +101,8 @@ public class FileUploadService {
         fileObject.setExpiresAt(presignedUploadResult.expiresAt());
         fileObjectMapper.insert(fileObject);
 
-        log.info("已签发文件预签名上传凭证: fileId={}, uploaderId={}, uploaderType={}, visibility={}, contentType={}, fileSize={}, objectKey={}",
+        log.info(
+                "已签发文件预签名上传凭证: fileId={}, uploaderId={}, uploaderType={}, visibility={}, contentType={}, fileSize={}, objectKey={}",
                 fileId, authAccount.accountId(), authAccount.accountType(), visibility,
                 fileType.getMimeType(), request.fileSize(), objectKey);
 
@@ -131,7 +134,7 @@ public class FileUploadService {
         if (FileStatus.AVAILABLE == fileObject.getStatus()) {
             log.debug("文件已完成确认，幂等返回: fileId={}", fileId);
             return FileObjectVO.of(fileObject,
-                objectStorageService.resolveAccessUrl(fileObject, authAccount.isAdminAccount()));
+                    objectStorageService.resolveAccessUrl(fileObject, authAccount.isAdminAccount()));
         }
         if (FileStatus.UPLOADING != fileObject.getStatus()) {
             log.warn("当前文件状态不允许确认上传: fileId={}, status={}", fileId, fileObject.getStatus());
@@ -143,16 +146,19 @@ public class FileUploadService {
             throw new BusinessException(FileApiCode.FILE_UPLOAD_EXPIRED);
         }
 
-        // 查询存储对象元信息并校验实际文件体积
-        StoredObjectMeta meta = objectStorageService.headObject(fileObject.getBucket(), fileObject.getObjectKey())
+        String stagingBucket = fileProperties.storage().privateBucket();
+        String stagingKey = ObjectKeyUtils.toStagingKey(fileObject.getObjectKey());
+
+        // 查询暂存对象元信息并校验实际文件体积
+        StoredObjectMeta meta = objectStorageService.headObject(stagingBucket, stagingKey)
                 .orElseThrow(() -> {
-                    log.warn("确认上传时存储对象不存在: fileId={}, bucket={}, objectKey={}",
-                            fileId, fileObject.getBucket(), fileObject.getObjectKey());
+                    log.warn("确认上传时暂存对象不存在: fileId={}, stagingBucket={}, stagingKey={}",
+                            fileId, stagingBucket, stagingKey);
                     return new BusinessException(FileApiCode.FILE_OBJECT_NOT_UPLOADED);
                 });
         if (meta.contentLength() <= 0) {
-            log.warn("上传对象内容为空，中止上传: fileId={}, bucket={}, objectKey={}",
-                    fileId, fileObject.getBucket(), fileObject.getObjectKey());
+            log.warn("暂存对象内容为空，中止上传: fileId={}, stagingBucket={}, stagingKey={}",
+                    fileId, stagingBucket, stagingKey);
             abortUploadingFile(fileObject, FileStatus.FAILED);
             throw new BusinessException(FileApiCode.FILE_CONTENT_INVALID, "上传文件内容为空");
         }
@@ -164,12 +170,11 @@ public class FileUploadService {
             throw new BusinessException(FileApiCode.FILE_SIZE_EXCEEDED);
         }
 
-        // 通过文件头部魔数校验真实 MIME 类型，失败时标记终态交由后台延迟清理
+        // 按 ETag 条件嗅探暂存对象魔数，校验不通过时标记终态（暂存对象由私有桶生命周期规则自动清理）
         FileType expectedType = FileType.requireByMimeType(fileObject.getContentType());
         FileType verifiedType;
         try {
-            verifiedType = fileContentInspector.inspectAndVerify(fileObject.getBucket(), fileObject.getObjectKey(),
-                    expectedType);
+            verifiedType = fileContentInspector.inspectAndVerify(stagingBucket, stagingKey, expectedType, meta.eTag());
         } catch (BusinessException ex) {
             if (ex.getApiCode() == FileApiCode.FILE_CONTENT_INVALID
                     || ex.getApiCode() == FileApiCode.FILE_TYPE_NOT_SUPPORTED) {
@@ -178,6 +183,17 @@ public class FileUploadService {
             throw ex;
         }
 
+        // 按源 ETag 条件原子拷贝转正至正式路径，并仅在最终落库前规范化一次 ETag
+        String copiedEtag = objectStorageService.copyObject(
+                stagingBucket,
+                stagingKey,
+                fileObject.getBucket(),
+                fileObject.getObjectKey(),
+                verifiedType.getMimeType(),
+                meta.eTag());
+        String rawEtag = StringUtils.hasText(copiedEtag) ? copiedEtag : meta.eTag();
+        String normalizedEtag = rawEtag != null ? rawEtag.replace("\"", "") : null;
+
         // 基于上传中状态执行乐观更新，将文件流转为可用状态
         int updated = fileObjectMapper.update(null, new LambdaUpdateWrapper<FileObject>()
                 .eq(FileObject::getId, fileObject.getId())
@@ -185,7 +201,7 @@ public class FileUploadService {
                 .set(FileObject::getStatus, FileStatus.AVAILABLE)
                 .set(FileObject::getContentType, verifiedType.getMimeType())
                 .set(FileObject::getFileSize, meta.contentLength())
-                .set(FileObject::getEtag, meta.eTag())
+                .set(FileObject::getEtag, normalizedEtag)
                 .set(FileObject::getUpdatedAt, TimeUtils.utcNow()));
 
         // 并发确认冲突时回查最新记录状态
@@ -196,6 +212,8 @@ public class FileUploadService {
                 return FileObjectVO.of(latest,
                         objectStorageService.resolveAccessUrl(latest, authAccount.isAdminAccount()));
             }
+            // 并发失效（如已被定时任务标为过期）时回滚刚拷入正式路径的孤儿对象
+            deleteObjectQuietly(fileObject.getBucket(), fileObject.getObjectKey());
             log.warn("确认上传发生并发状态冲突: fileId={}, latestStatus={}",
                     fileId, latest != null ? latest.getStatus() : null);
             throw new BusinessException(FileApiCode.FILE_INVALID_STATUS);
@@ -204,9 +222,9 @@ public class FileUploadService {
         fileObject.setStatus(FileStatus.AVAILABLE);
         fileObject.setContentType(verifiedType.getMimeType());
         fileObject.setFileSize(meta.contentLength());
-        fileObject.setEtag(meta.eTag());
+        fileObject.setEtag(normalizedEtag);
 
-        log.info("文件上传确认完成: fileId={}, uploaderId={}, contentType={}, fileSize={}, objectKey={}",
+        log.info("文件上传确认并转正完成: fileId={}, uploaderId={}, contentType={}, fileSize={}, objectKey={}",
                 fileId, authAccount.accountId(), verifiedType.getMimeType(),
                 meta.contentLength(), fileObject.getObjectKey());
 
@@ -215,7 +233,7 @@ public class FileUploadService {
     }
 
     /**
-     * 中止上传中的文件并标记为目标终态（底层对象由后台定时任务延迟物理清理）
+     * 中止上传中的文件并标记为目标终态（暂存区对象由私有桶 S3 生命周期规则自动过期清理）
      *
      * @param fileObject   文件实体对象
      * @param targetStatus 目标终态
@@ -229,8 +247,22 @@ public class FileUploadService {
                 .set(FileObject::getStatus, targetStatus)
                 .set(FileObject::getUpdatedAt, now));
         if (updated > 0) {
-            log.warn("上传记录已标记为异常终态，等待后台延迟物理清理: fileId={}, targetStatus={}, objectKey={}",
+            log.warn("上传记录已标记为异常终态，暂存对象将由生命周期规则自动清理: fileId={}, targetStatus={}, objectKey={}",
                     fileObject.getId(), targetStatus, fileObject.getObjectKey());
+        }
+    }
+
+    /**
+     * 静默删除指定对象，用于并发冲突时回滚刚转正的正式路径对象
+     *
+     * @param bucket    存储桶名称
+     * @param objectKey 对象键
+     */
+    private void deleteObjectQuietly(String bucket, String objectKey) {
+        try {
+            objectStorageService.deleteObject(bucket, objectKey);
+        } catch (RuntimeException ex) {
+            log.warn("并发冲突回滚正式对象失败: bucket={}, objectKey={}", bucket, objectKey, ex);
         }
     }
 

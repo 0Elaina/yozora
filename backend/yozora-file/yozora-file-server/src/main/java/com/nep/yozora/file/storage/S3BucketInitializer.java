@@ -9,23 +9,30 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 import com.nep.yozora.file.config.properties.FileProperties;
+import com.nep.yozora.file.utils.ObjectKeyUtils;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException;
+import software.amazon.awssdk.services.s3.model.BucketLifecycleConfiguration;
 import software.amazon.awssdk.services.s3.model.CORSConfiguration;
 import software.amazon.awssdk.services.s3.model.CORSRule;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
+import software.amazon.awssdk.services.s3.model.ExpirationStatus;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
+import software.amazon.awssdk.services.s3.model.LifecycleExpiration;
+import software.amazon.awssdk.services.s3.model.LifecycleRule;
+import software.amazon.awssdk.services.s3.model.LifecycleRuleFilter;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
 import software.amazon.awssdk.services.s3.model.PutBucketCorsRequest;
+import software.amazon.awssdk.services.s3.model.PutBucketLifecycleConfigurationRequest;
 import software.amazon.awssdk.services.s3.model.PutBucketPolicyRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
 /**
  * S3 存储桶启动初始化器
- * 启动时幂等确保公开与私有存储桶存在，并同步公开只读策略与跨域规则
+ * 启动时幂等确保公开与私有存储桶存在，并同步公开只读策略、私有桶暂存生命周期与跨域规则
  */
 @Slf4j
 @Component
@@ -55,6 +62,16 @@ public class S3BucketInitializer implements ApplicationRunner {
             }
             """;
 
+    /**
+     * 私有存储桶暂存目录自动清理规则 ID
+     */
+    private static final String STAGING_LIFECYCLE_RULE_ID = "expire-staging-objects";
+
+    /**
+     * 私有存储桶暂存目录对象过期天数
+     */
+    private static final int STAGING_EXPIRE_DAYS = 1;
+
     private final S3Client s3Client;
     private final FileProperties fileProperties;
 
@@ -72,6 +89,7 @@ public class S3BucketInitializer implements ApplicationRunner {
         ensureBucketExists(publicBucket);
         ensureBucketExists(privateBucket);
         applyPublicReadPolicy(publicBucket);
+        applyPrivateStagingLifecycle(privateBucket);
 
         // 仅在配置了允许的跨域来源时同步 CORS 规则
         List<String> allowedOrigins = storage.corsAllowedOrigins();
@@ -134,6 +152,33 @@ public class S3BucketInitializer implements ApplicationRunner {
                 .policy(policy)
                 .build());
         log.info("已同步 S3 公开桶只读访问策略: bucket={}", bucket);
+    }
+
+    /**
+     * 为私有存储桶暂存目录配置自动过期生命周期规则
+     *
+     * @param bucket 私有存储桶名称
+     */
+    private void applyPrivateStagingLifecycle(String bucket) {
+        LifecycleRule stagingExpireRule = LifecycleRule.builder()
+                .id(STAGING_LIFECYCLE_RULE_ID)
+                .filter(LifecycleRuleFilter.builder()
+                        .prefix(ObjectKeyUtils.STAGING_PREFIX)
+                        .build())
+                .status(ExpirationStatus.ENABLED)
+                .expiration(LifecycleExpiration.builder()
+                        .days(STAGING_EXPIRE_DAYS)
+                        .build())
+                .build();
+
+        s3Client.putBucketLifecycleConfiguration(PutBucketLifecycleConfigurationRequest.builder()
+                .bucket(bucket)
+                .lifecycleConfiguration(BucketLifecycleConfiguration.builder()
+                        .rules(stagingExpireRule)
+                        .build())
+                .build());
+        log.info("已同步 S3 私有桶暂存目录生命周期规则: bucket={}, prefix={}, expireDays={}",
+                bucket, ObjectKeyUtils.STAGING_PREFIX, STAGING_EXPIRE_DAYS);
     }
 
     /**

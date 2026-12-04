@@ -33,14 +33,16 @@ public class FileContentInspector {
      * @param bucket       存储桶名称
      * @param objectKey    对象键
      * @param expectedType 预期文件类型
+     * @param expectedEtag 预期对象 ETag（用于防读取期间并发覆盖）
      * @return 校验通过的真实文件类型
      */
-    public FileType inspectAndVerify(String bucket, String objectKey, FileType expectedType) {
+    public FileType inspectAndVerify(String bucket, String objectKey, FileType expectedType, String expectedEtag) {
         // 仅拉取文件开头指定字节用于内容识别
         byte[] headerBytes = objectStorageService.readObjectPrefix(
                 bucket,
                 objectKey,
-                HEADER_INSPECT_BYTES);
+                HEADER_INSPECT_BYTES,
+                expectedEtag);
         if (headerBytes.length == 0) {
             log.warn("文件头部字节为空，无法通过魔数校验: bucket={}, objectKey={}", bucket, objectKey);
             throw new BusinessException(FileApiCode.FILE_CONTENT_INVALID, "上传文件内容为空或格式不受支持");

@@ -38,7 +38,6 @@
 | `idx_file_objects_admin_query` | 普通索引 | `(status, category, visibility, created_at DESC)` | 支撑管理端分页检索按状态、大类、可见性筛选并按创建时间倒序展示 |
 | `idx_file_objects_uploader_created` | 普通索引 | `(uploader_id, uploader_type, created_at DESC)` | 支撑按上传者检索文件列表与归属排查 |
 | `idx_file_objects_uploading_expires` | 部分索引 | `(expires_at) WHERE status = 'UPLOADING'` | 专供定时清理任务快速扫描超过 `expires_at` 仍未确认的上传记录 |
-| `idx_file_objects_aborted_unpurged` | 部分索引 | `(updated_at) WHERE status IN ('FAILED', 'EXPIRED') AND purged_at IS NULL` | 专供定时物理清理任务扫描失败或过期的未回收异常上传对象 |
 | `idx_file_objects_deleted_unpurged` | 部分索引 | `(deleted_at) WHERE status = 'DELETED' AND purged_at IS NULL` | 专供定时物理清理任务扫描超过删除宽限期且未回收的已删对象 |
 
 **关系**
@@ -76,9 +75,6 @@ CREATE INDEX idx_file_objects_admin_query ON file_objects (status, category, vis
 CREATE INDEX idx_file_objects_uploader_created ON file_objects (uploader_id, uploader_type, created_at DESC);
 CREATE INDEX idx_file_objects_uploading_expires ON file_objects (expires_at)
 WHERE status = 'UPLOADING';
-CREATE INDEX idx_file_objects_aborted_unpurged ON file_objects (updated_at)
-WHERE status IN ('FAILED', 'EXPIRED')
-    AND purged_at IS NULL;
 CREATE INDEX idx_file_objects_deleted_unpurged ON file_objects (deleted_at)
 WHERE status = 'DELETED'
     AND purged_at IS NULL;

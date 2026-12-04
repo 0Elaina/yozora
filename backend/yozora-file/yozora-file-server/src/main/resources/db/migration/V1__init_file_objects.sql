@@ -22,9 +22,6 @@ CREATE INDEX idx_file_objects_admin_query ON file_objects (status, category, vis
 CREATE INDEX idx_file_objects_uploader_created ON file_objects (uploader_id, uploader_type, created_at DESC);
 CREATE INDEX idx_file_objects_uploading_expires ON file_objects (expires_at)
 WHERE status = 'UPLOADING';
-CREATE INDEX idx_file_objects_aborted_unpurged ON file_objects (updated_at)
-WHERE status IN ('FAILED', 'EXPIRED')
-    AND purged_at IS NULL;
 CREATE INDEX idx_file_objects_deleted_unpurged ON file_objects (deleted_at)
 WHERE status = 'DELETED'
     AND purged_at IS NULL;

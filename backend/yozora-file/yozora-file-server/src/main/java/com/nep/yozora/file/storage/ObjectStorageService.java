@@ -12,6 +12,7 @@ import java.util.Set;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.utils.TimeUtils;
@@ -27,6 +28,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
+import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.Delete;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
@@ -35,6 +38,7 @@ import software.amazon.awssdk.services.s3.model.DeletedObject;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.MetadataDirective;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -48,7 +52,7 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
 
 /**
  * 对象存储服务
- * 封装 S3 对象的预签名、元信息查询、部分读取、删除与访问地址解析
+ * 封装 S3 对象的预签名、元信息查询、条件读取、原子拷贝转正、删除与访问地址解析
  */
 @Slf4j
 @Component
@@ -142,9 +146,8 @@ public class ObjectStorageService {
                     .key(objectKey)
                     .build());
             long contentLength = response.contentLength() != null ? response.contentLength() : 0L;
-            // 去除 ETag 首尾双引号
-            String etag = response.eTag() != null ? response.eTag().replace("\"", "") : null;
-            return Optional.of(new StoredObjectMeta(contentLength, response.contentType(), etag));
+            // 保留原始 ETag，供后续 If-Match / CopySourceIfMatch 直接透传
+            return Optional.of(new StoredObjectMeta(contentLength, response.contentType(), response.eTag()));
         } catch (NoSuchKeyException ex) {
             return Optional.empty();
         } catch (S3Exception ex) {
@@ -162,24 +165,29 @@ public class ObjectStorageService {
     }
 
     /**
-     * 读取存储对象开头的指定字节内容
+     * 按条件读取存储对象开头的指定字节内容
      *
-     * @param bucket    存储桶名称
-     * @param objectKey 对象键
-     * @param maxBytes  最大读取字节数
+     * @param bucket       存储桶名称
+     * @param objectKey    对象键
+     * @param maxBytes     最大读取字节数
+     * @param expectedEtag 预期对象 ETag（非空时通过 If-Match 防止读取期间并发篡改）
      * @return 读取到的字节数组，空文件或无效长度时返回空数组
      */
-    public byte[] readObjectPrefix(String bucket, String objectKey, int maxBytes) {
+    public byte[] readObjectPrefix(String bucket, String objectKey, int maxBytes, String expectedEtag) {
         if (maxBytes <= 0) {
             return new byte[0];
         }
         try {
             // 通过 Range 头仅拉取文件前缀字节
-            GetObjectRequest getObjectRequest = GetObjectRequest.builder()
+            GetObjectRequest.Builder builder = GetObjectRequest.builder()
                     .bucket(bucket)
                     .key(objectKey)
-                    .range("bytes=0-" + (maxBytes - 1))
-                    .build();
+                    .range("bytes=0-" + (maxBytes - 1));
+
+            if (StringUtils.hasText(expectedEtag)) {
+                builder.ifMatch(expectedEtag);
+            }
+            GetObjectRequest getObjectRequest = builder.build();
 
             return s3Client.getObjectAsBytes(getObjectRequest).asByteArray();
         } catch (NoSuchKeyException ex) {
@@ -192,12 +200,72 @@ public class ObjectStorageService {
             if (ex.statusCode() == HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE.value()) {
                 return new byte[0];
             }
+            // If-Match 校验失败说明对象在校验期间被并发覆盖
+            if (ex.statusCode() == HttpStatus.PRECONDITION_FAILED.value()) {
+                log.warn("存储对象在读取校验期间发生变更: bucket={}, objectKey={}, expectedEtag={}",
+                        bucket, objectKey, expectedEtag);
+                throw new BusinessException(FileApiCode.FILE_INVALID_STATUS, "上传文件在校验期间发生变更，请重试");
+            }
             log.error("读取存储对象内容失败: bucket={}, objectKey={}, status={}",
                     bucket, objectKey, ex.statusCode(), ex);
             throw new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "读取存储对象内容失败");
         } catch (SdkException ex) {
             log.error("读取存储对象内容失败: bucket={}, objectKey={}", bucket, objectKey, ex);
             throw new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "读取存储对象内容失败");
+        }
+    }
+
+    /**
+     * 按源对象 ETag 条件原子拷贝转正至目标路径
+     *
+     * @param sourceBucket       源存储桶名称
+     * @param sourceKey          源对象键
+     * @param targetBucket       目标存储桶名称
+     * @param targetKey          目标对象键
+     * @param contentType        目标对象规范化 MIME 类型
+     * @param expectedSourceEtag 预期源对象 ETag（非空时通过 CopySourceIfMatch 防 TOCTOU）
+     * @return 目标对象原始 ETag
+     */
+    public String copyObject(
+            String sourceBucket,
+            String sourceKey,
+            String targetBucket,
+            String targetKey,
+            String contentType,
+            String expectedSourceEtag) {
+        CopyObjectRequest.Builder builder = CopyObjectRequest.builder()
+                .sourceBucket(sourceBucket)
+                .sourceKey(sourceKey)
+                .destinationBucket(targetBucket)
+                .destinationKey(targetKey)
+                .metadataDirective(MetadataDirective.REPLACE)
+                .contentType(contentType);
+
+        if (StringUtils.hasText(expectedSourceEtag)) {
+            builder.copySourceIfMatch(expectedSourceEtag);
+        }
+
+        try {
+            CopyObjectResponse response = s3Client.copyObject(builder.build());
+            return response.copyObjectResult() != null ? response.copyObjectResult().eTag() : null;
+        } catch (NoSuchKeyException ex) {
+            throw new BusinessException(FileApiCode.FILE_OBJECT_NOT_UPLOADED);
+        } catch (S3Exception ex) {
+            if (ex.statusCode() == HttpStatus.NOT_FOUND.value()) {
+                throw new BusinessException(FileApiCode.FILE_OBJECT_NOT_UPLOADED);
+            }
+            if (ex.statusCode() == HttpStatus.PRECONDITION_FAILED.value()) {
+                log.warn("暂存对象在转正拷贝期间发生变更: sourceBucket={}, sourceKey={}, expectedEtag={}",
+                        sourceBucket, sourceKey, expectedSourceEtag);
+                throw new BusinessException(FileApiCode.FILE_INVALID_STATUS, "上传文件在确认期间发生变更，请重试");
+            }
+            log.error("转正拷贝存储对象失败: sourceBucket={}, sourceKey={}, targetBucket={}, targetKey={}, status={}",
+                    sourceBucket, sourceKey, targetBucket, targetKey, ex.statusCode(), ex);
+            throw new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "转正文件对象失败");
+        } catch (SdkException ex) {
+            log.error("转正拷贝存储对象失败: sourceBucket={}, sourceKey={}, targetBucket={}, targetKey={}",
+                    sourceBucket, sourceKey, targetBucket, targetKey, ex);
+            throw new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "转正文件对象失败");
         }
     }
 

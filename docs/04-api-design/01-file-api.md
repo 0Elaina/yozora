@@ -38,7 +38,7 @@
   "message": "响应成功",
   "data": {
     "fileId": "1928374655123456001",
-    "uploadUrl": "http://localhost:9000/yozora-public/images/2026/12/1928374655123456001.png?X-Amz-Algorithm=...",
+    "uploadUrl": "http://localhost:9000/yozora-private/staging/images/2026/12/1928374655123456001.png?X-Amz-Algorithm=...",
     "method": "PUT",
     "headers": {
       "Content-Type": "image/png"
@@ -174,7 +174,7 @@
   "message": "响应成功",
   "data": {
     "fileId": "1928374655123456002",
-    "uploadUrl": "http://localhost:9000/yozora-public/images/2026/12/1928374655123456002.webp?X-Amz-Algorithm=...",
+    "uploadUrl": "http://localhost:9000/yozora-private/staging/images/2026/12/1928374655123456002.webp?X-Amz-Algorithm=...",
     "method": "PUT",
     "headers": {
       "Content-Type": "image/webp"

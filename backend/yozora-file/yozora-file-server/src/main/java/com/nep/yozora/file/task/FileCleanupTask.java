@@ -26,8 +26,8 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 文件定时清理任务
- * 通过配置开关控制启用，按固定批次完成上传超时收敛与异常、已删文件的物理回收
- * 采用先删对象存储再回写清理时间的策略，避免存储层残留孤儿对象
+ * 通过配置开关控制启用，按固定批次完成上传超时状态收敛与已删正式文件的物理回收
+ * 暂存区（staging/）对象交由私有桶 S3 生命周期规则自动过期清理
  */
 @Slf4j
 @Component
@@ -40,7 +40,7 @@ public class FileCleanupTask {
 
     /**
      * 定时调度入口
-     * 按顺序执行超时状态收敛、异常上传清理与已删文件延迟清理
+     * 按顺序执行超时状态收敛与已删正式文件延迟物理清理
      * 各阶段共用单次批次上限，防止大批量扫描引发慢查询或对象存储限流
      */
     @Scheduled(cron = "${yozora.file.cleanup.cron}")
@@ -48,15 +48,12 @@ public class FileCleanupTask {
         // 统一本次调度的基准时间，避免各阶段时间窗口漂移
         OffsetDateTime now = TimeUtils.utcNow();
         int batchSize = fileProperties.cleanup().batchSize();
-        // 先将超时上传收敛为过期状态，使本轮新过期记录可直接进入后续物理清理
         expireTimeoutUploads(now, batchSize);
-        purgeAbortedUploads(now, batchSize);
         purgeDeletedFiles(now, batchSize);
     }
 
     /**
      * 批量将超过预签名有效期仍处于上传中的记录收敛为过期状态
-     * 为后续物理清理提供明确的状态筛选条件
      *
      * @param now       当前基准时间
      * @param batchSize 单次最大更新条数
@@ -66,31 +63,6 @@ public class FileCleanupTask {
         if (expired > 0) {
             log.info("已将超时未确认的上传记录标记为过期: expired={}", expired);
         }
-    }
-
-    /**
-     * 物理清理上传失败或已过期且尚未回收的文件对象
-     * 按更新时间正序分批消费，优先消化最早积压的异常记录
-     *
-     * @param now       当前基准时间
-     * @param batchSize 单次最大扫描条数
-     */
-    private void purgeAbortedUploads(OffsetDateTime now, int batchSize) {
-        // 仅投影删除必需字段，并通过 purgedAt 为空排除已完成物理清理的历史记录
-        LambdaQueryWrapper<FileObject> wrapper = new LambdaQueryWrapper<FileObject>()
-                .select(FileObject::getId,
-                        FileObject::getBucket,
-                        FileObject::getObjectKey)
-                .in(FileObject::getStatus, List.of(FileStatus.FAILED, FileStatus.EXPIRED))
-                .isNull(FileObject::getPurgedAt)
-                .orderByAsc(FileObject::getUpdatedAt);
-
-        List<FileObject> fileObjects = PageUtils.selectLimit(fileObjectMapper, wrapper, batchSize);
-        if (fileObjects.isEmpty()) {
-            return;
-        }
-        int purged = purgeObjectBatch(fileObjects, now);
-        log.info("已物理清理未完成的上传: scanned={}, purged={}", fileObjects.size(), purged);
     }
 
     /**
