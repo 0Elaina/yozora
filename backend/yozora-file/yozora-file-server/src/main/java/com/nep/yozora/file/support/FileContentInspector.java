@@ -1,0 +1,61 @@
+package com.nep.yozora.file.support;
+
+import org.apache.tika.Tika;
+import org.springframework.stereotype.Component;
+
+import com.nep.yozora.common.core.exception.BusinessException;
+import com.nep.yozora.file.api.constants.FileApiCode;
+import com.nep.yozora.file.model.enums.FileType;
+import com.nep.yozora.file.storage.ObjectStorageService;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * 文件内容嗅探与校验器
+ * 通过读取存储对象头部字节识别真实文件类型并校验是否符合预期
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class FileContentInspector {
+    private final ObjectStorageService objectStorageService;
+    private final Tika tika = new Tika();
+
+    /**
+     * 用于魔数嗅探的头部最大读取字节数
+     */
+    private static final int HEADER_INSPECT_BYTES = 1024;
+
+    /**
+     * 嗅探存储对象真实文件类型并校验是否与预期一致
+     *
+     * @param bucket       存储桶名称
+     * @param objectKey    对象键
+     * @param expectedType 预期文件类型
+     * @return 校验通过的真实文件类型
+     */
+    public FileType inspectAndVerify(String bucket, String objectKey, FileType expectedType) {
+        // 仅拉取文件开头指定字节用于内容识别
+        byte[] headerBytes = objectStorageService.readObjectPrefix(
+                bucket,
+                objectKey,
+                HEADER_INSPECT_BYTES);
+        if (headerBytes.length == 0) {
+            log.warn("文件头部字节为空，无法通过魔数校验: bucket={}, objectKey={}", bucket, objectKey);
+            throw new BusinessException(FileApiCode.FILE_CONTENT_INVALID, "上传文件内容为空或格式不受支持");
+        }
+
+        // 基于 Tika 魔数识别真实 MIME 类型并映射为内部枚举
+        String detectedMime = tika.detect(headerBytes);
+        FileType detectedType = FileType.findByMime(detectedMime).orElse(null);
+
+        if (detectedType == null || detectedType != expectedType) {
+            log.warn("文件真实类型校验未通过: bucket={}, objectKey={}, expected={}, detected={}", bucket, objectKey,
+                    expectedType.getMimeType(), detectedMime);
+            throw new BusinessException(FileApiCode.FILE_CONTENT_INVALID);
+        }
+
+        return detectedType;
+    }
+}

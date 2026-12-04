@@ -1,0 +1,38 @@
+package com.nep.yozora.file.api.constants;
+
+import org.springframework.http.HttpStatus;
+
+import com.nep.yozora.common.core.response.ApiCode;
+
+/**
+ * 文件服务领域错误码常量
+ */
+public final class FileApiCode {
+
+    private FileApiCode() {
+    }
+
+    public static final ApiCode FILE_NOT_FOUND = new ApiCode(
+            HttpStatus.NOT_FOUND, "FILE_NOT_FOUND", "文件不存在");
+
+    public static final ApiCode FILE_OBJECT_NOT_UPLOADED = new ApiCode(
+            HttpStatus.CONFLICT, "FILE_OBJECT_NOT_UPLOADED", "文件尚未上传至对象存储");
+
+    public static final ApiCode FILE_UPLOAD_EXPIRED = new ApiCode(
+            HttpStatus.CONFLICT, "FILE_UPLOAD_EXPIRED", "上传凭证已过期，请重新申请");
+
+    public static final ApiCode FILE_INVALID_STATUS = new ApiCode(
+            HttpStatus.CONFLICT, "FILE_INVALID_STATUS", "当前文件状态不允许此操作");
+
+    public static final ApiCode FILE_SIZE_EXCEEDED = new ApiCode(
+            HttpStatus.CONTENT_TOO_LARGE, "FILE_SIZE_EXCEEDED", "文件大小超过限制");
+
+    public static final ApiCode FILE_TYPE_NOT_SUPPORTED = new ApiCode(
+            HttpStatus.UNSUPPORTED_MEDIA_TYPE, "FILE_TYPE_NOT_SUPPORTED", "不支持的文件类型");
+
+    public static final ApiCode FILE_CONTENT_INVALID = new ApiCode(
+            HttpStatus.UNSUPPORTED_MEDIA_TYPE, "FILE_CONTENT_INVALID", "文件内容异常或与声明类型不符");
+
+    public static final ApiCode FILE_STORAGE_UNAVAILABLE = new ApiCode(
+            HttpStatus.SERVICE_UNAVAILABLE, "FILE_STORAGE_UNAVAILABLE", "对象存储服务暂不可用");
+}

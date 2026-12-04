@@ -10,8 +10,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 import com.nep.yozora.common.core.exception.BusinessException;
-import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.utils.TimeUtils;
+import com.nep.yozora.file.api.constants.FileApiCode;
 import com.nep.yozora.file.api.model.enums.FileVisibility;
 import com.nep.yozora.file.config.properties.FileProperties;
 import com.nep.yozora.file.model.PresignedUploadResult;
@@ -82,7 +82,7 @@ public class ObjectStorageService {
                     expiresAt);
         } catch (SdkException ex) {
             log.error("生成文件预签名上传链接失败: bucket={}, objectKey={}", bucket, objectKey, ex);
-            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "生成文件上传凭证失败");
+            throw new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "生成文件上传凭证失败");
         }
     }
 
@@ -110,7 +110,7 @@ public class ObjectStorageService {
             return presignedGetObjectRequest.url().toString();
         } catch (SdkException ex) {
             log.error("生成文件预签名下载链接失败: bucket={}, objectKey={}", bucket, objectKey, ex);
-            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "生成文件访问链接失败");
+            throw new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "生成文件访问链接失败");
         }
     }
 
@@ -140,10 +140,10 @@ public class ObjectStorageService {
             }
             log.error("查询存储对象元信息失败: bucket={}, objectKey={}, status={}",
                     bucket, objectKey, ex.statusCode(), ex);
-            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "查询存储对象元信息失败");
+            throw new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "查询存储对象元信息失败");
         } catch (SdkException ex) {
             log.error("查询存储对象元信息失败: bucket={}, objectKey={}", bucket, objectKey, ex);
-            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "查询存储对象元信息失败");
+            throw new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "查询存储对象元信息失败");
         }
     }
 
@@ -169,10 +169,10 @@ public class ObjectStorageService {
 
             return s3Client.getObjectAsBytes(getObjectRequest).asByteArray();
         } catch (NoSuchKeyException ex) {
-            throw new BusinessException(ApiCode.NOT_FOUND, "存储对象不存在或尚未上传完成");
+            throw new BusinessException(FileApiCode.FILE_OBJECT_NOT_UPLOADED, "存储对象不存在或尚未上传完成");
         } catch (S3Exception ex) {
             if (ex.statusCode() == HttpStatus.NOT_FOUND.value()) {
-                throw new BusinessException(ApiCode.NOT_FOUND, "存储对象不存在或尚未上传完成");
+                throw new BusinessException(FileApiCode.FILE_OBJECT_NOT_UPLOADED, "存储对象不存在或尚未上传完成");
             }
             // 空文件请求字节范围会返回 416，视为读取到空内容
             if (ex.statusCode() == HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE.value()) {
@@ -180,10 +180,10 @@ public class ObjectStorageService {
             }
             log.error("读取存储对象内容失败: bucket={}, objectKey={}, status={}",
                     bucket, objectKey, ex.statusCode(), ex);
-            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "读取存储对象内容失败");
+            throw new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "读取存储对象内容失败");
         } catch (SdkException ex) {
             log.error("读取存储对象内容失败: bucket={}, objectKey={}", bucket, objectKey, ex);
-            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "读取存储对象内容失败");
+            throw new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "读取存储对象内容失败");
         }
     }
 
@@ -201,7 +201,7 @@ public class ObjectStorageService {
                     .build());
         } catch (SdkException ex) {
             log.error("删除存储对象失败: bucket={}, objectKey={}", bucket, objectKey, ex);
-            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "删除存储对象失败");
+            throw new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "删除存储对象失败");
         }
     }
 
