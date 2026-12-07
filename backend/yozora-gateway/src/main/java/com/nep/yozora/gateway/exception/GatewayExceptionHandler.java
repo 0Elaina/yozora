@@ -5,6 +5,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
 
@@ -82,21 +83,29 @@ public class GatewayExceptionHandler implements ErrorWebExceptionHandler {
             return be.getApiCode();
         }
         if (ex instanceof ResponseStatusException rse) {
-            return switch (rse.getStatusCode().value()) {
-                case 400 -> ApiCode.BAD_REQUEST;
-                case 401 -> ApiCode.UNAUTHORIZED;
-                case 403 -> ApiCode.FORBIDDEN;
-                case 404 -> ApiCode.NOT_FOUND;
-                case 405 -> ApiCode.METHOD_NOT_ALLOWED;
-                case 409 -> ApiCode.CONFLICT;
-                case 413 -> ApiCode.CONTENT_TOO_LARGE;
-                case 415 -> ApiCode.UNSUPPORTED_MEDIA_TYPE;
-                case 429 -> ApiCode.TOO_MANY_REQUESTS;
-                case 503 -> ApiCode.SERVICE_UNAVAILABLE;
-                default -> ApiCode.INTERNAL_ERROR;
-            };
+            return mapHttpStatus(rse.getStatusCode().value());
+        }
+        if (ex instanceof HttpStatusCodeException hsce) {
+            return mapHttpStatus(hsce.getStatusCode().value());
         }
         return ApiCode.INTERNAL_ERROR;
+    }
+
+    // 将 HTTP 状态码映射为统一的 ApiCode
+    private ApiCode mapHttpStatus(int statusCode) {
+        return switch (statusCode) {
+            case 400 -> ApiCode.BAD_REQUEST;
+            case 401 -> ApiCode.UNAUTHORIZED;
+            case 403 -> ApiCode.FORBIDDEN;
+            case 404 -> ApiCode.NOT_FOUND;
+            case 405 -> ApiCode.METHOD_NOT_ALLOWED;
+            case 409 -> ApiCode.CONFLICT;
+            case 413 -> ApiCode.CONTENT_TOO_LARGE;
+            case 415 -> ApiCode.UNSUPPORTED_MEDIA_TYPE;
+            case 429 -> ApiCode.TOO_MANY_REQUESTS;
+            case 503 -> ApiCode.SERVICE_UNAVAILABLE;
+            default -> ApiCode.INTERNAL_ERROR;
+        };
     }
 
 }

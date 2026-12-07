@@ -2,9 +2,11 @@ package com.nep.yozora.common.redis.helper;
 
 import java.time.Duration;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.util.StringUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -19,8 +21,18 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @RequiredArgsConstructor
 public class RedisHelper {
+
     private final StringRedisTemplate stringRedisTemplate;
     private final JsonMapper jsonMapper;
+
+    /** 原子递增并在键无过期时间时设置毫秒级 TTL 的 Lua 脚本 */
+    private static final RedisScript<Long> INCREMENT_WITH_TTL_SCRIPT = RedisScript.of("""
+                local v = redis.call('INCRBY', KEYS[1], tonumber(ARGV[1]));
+                if redis.call('PTTL', KEYS[1]) < 0 then
+                    redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[2]))
+                end;
+                return v;
+            """, Long.class);
 
     /**
      * 将对象序列化为 JSON 写入缓存并设置过期时间
@@ -129,15 +141,18 @@ public class RedisHelper {
      * @return 递增后的当前值
      */
     public long increment(String key, long delta, Duration ttl) {
-        Long current = stringRedisTemplate.opsForValue().increment(key, delta);
-        if (current == null) {
-            return 0L;
+        Long current;
+        // 无有效 TTL 时直接递增，否则通过 Lua 脚本原子设置过期时间
+        if (ttl == null || !ttl.isPositive()) {
+            current = stringRedisTemplate.opsForValue().increment(key, delta);
+        } else {
+            current = stringRedisTemplate.execute(
+                    INCREMENT_WITH_TTL_SCRIPT,
+                    List.of(key),
+                    String.valueOf(delta),
+                    String.valueOf(ttl.toMillis()));
         }
-        // 首次递增时为键补设过期时间
-        if (current == delta && ttl != null && ttl.isPositive()) {
-            stringRedisTemplate.expire(key, ttl);
-        }
-        return current;
+        return current != null ? current : 0L;
     }
 
     /**
@@ -149,7 +164,11 @@ public class RedisHelper {
         return stringRedisTemplate;
     }
 
-    // 校验过期时间必须为正数
+    /**
+     * 校验过期时间必须为正数
+     *
+     * @param ttl 待校验的过期时间
+     */
     private void requirePositiveTtl(Duration ttl) {
         if (ttl == null || !ttl.isPositive()) {
             throw new IllegalArgumentException("Redis 过期时间必须大于 0");
