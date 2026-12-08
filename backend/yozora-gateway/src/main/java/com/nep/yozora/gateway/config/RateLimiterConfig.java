@@ -6,15 +6,41 @@ import java.net.InetSocketAddress;
 import org.springframework.cloud.gateway.filter.ratelimit.KeyResolver;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ServerWebExchange;
 
+import com.nep.yozora.common.core.context.AuthAccount;
+import com.nep.yozora.gateway.filter.JwtAuthGlobalFilter;
+
 import reactor.core.publisher.Mono;
 
+/**
+ * 网关限流配置类，提供基于账户与客户端 IP 的限流键解析器
+ */
 @Configuration(proxyBeanMethods = false)
 public class RateLimiterConfig {
     private static final String IP_KEY_PREFIX = "ip:";
     private static final String UNKNOWN_IP = "unknown";
+    private static final String ACCOUNT_KEY_PREFIX = "account:";
+
+    /**
+     * 优先基于已认证账户 ID、未认证时降级为客户端 IP 的限流键解析器
+     *
+     * @return 账户或 IP 维度限流键解析器
+     */
+    @Bean
+    @Primary
+    KeyResolver accountOrIpKeyResolver() {
+        return exchange -> {
+            // 已通过认证过滤器时按账户维度限流，否则降级按客户端 IP 限流
+            AuthAccount account = exchange.getAttribute(JwtAuthGlobalFilter.ATTR_AUTH_ACCOUNT);
+            if (account != null) {
+                return Mono.just(ACCOUNT_KEY_PREFIX + account.accountId());
+            }
+            return Mono.just(IP_KEY_PREFIX + resolveClientIp(exchange));
+        };
+    }
 
     /**
      * 基于客户端 IP 的限流键解析器
