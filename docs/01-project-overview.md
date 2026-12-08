@@ -90,7 +90,7 @@ flowchart TB
 ### 仓库与模块边界
 
 - 采用**单仓库**组织：后端为扁平式 Maven 多模块工程（`yozora-parent` 下包含 `yozora-common`、`yozora-gateway` 与各业务服务聚合模块，业务服务内部自拆 `-api` 契约模块与 `-server` 实现模块），前端为 `pnpm workspace`（用户端应用、管理端应用与共享基础包）。
-- `yozora-common` 按技术栈边界拆分为 6 个公共子模块：`yozora-common-core`、`yozora-common-web`、`yozora-common-mybatis`、`yozora-common-redis`、`yozora-common-mq`、`yozora-common-feign`（均通过 Spring Boot 4 `AutoConfiguration.imports` 按需自动装配）；WebFlux 网关严禁引入 Servlet 专属的 `yozora-common-web` 与持久层模块。
+- `yozora-common` 按技术栈边界拆分为 7 个公共子模块：`yozora-common-core`、`yozora-common-web`、`yozora-common-mybatis`、`yozora-common-redis`、`yozora-common-mq`、`yozora-common-feign`、`yozora-common-jwt`（均通过 Spring Boot 4 `AutoConfiguration.imports` 按需自动装配）；WebFlux 网关严禁引入 Servlet 专属的 `yozora-common-web` 与持久层模块，仅按需引入 `core` 与 `jwt`。
 - 跨服务同步调用仅通过提供方暴露的 `-api` 契约模块（依赖 `yozora-common-feign`，自动完成 `X-Request-Id` 与 `X-Account-*` 透传及下游 `ApiResponse` 错误还原为 `BusinessException`）进行，禁止直接依赖其他业务服务的 `-server` 实现。
 
 ### 数据隔离、持久层与一致性
@@ -109,9 +109,9 @@ flowchart TB
 
 ### 认证、前后台隔离与统一响应
 
-- 身份采用双维度模型：**`AccountType`（`USER` / `ADMIN`）负责端与账号体系硬隔离 + `Set<String> roles` 负责细粒度角色扩展**。
+- 身份采用双维度模型：**`AccountType`（`USER` / `ADMIN`）负责端与账号体系硬隔离 + 单角色 `role`（如 `USER` / `ADMIN` / `SUPER_ADMIN`）负责细粒度权限区分**。
 - 采用**短效纯无状态 Access Token (JWT) + 持久化 Refresh Token (`auth_sessions`)** 模式。
-- `yozora-gateway` 仅做本地无状态验签与路由级 `AccountType` 校验，**每次请求不查 Redis 校验会话或封禁**；验签后清洗外部同名请求头并向下游透传 `X-Account-Id`、`X-Account-Type`、`X-Account-Roles`；Servlet 业务服务通过 `AuthContextInterceptor` + `AuthContext`（`ThreadLocal`）解析与清理上下文。
+- `yozora-gateway` 仅做本地无状态验签与路由级 `AccountType` 校验，**每次请求不查 Redis 校验会话或封禁**；验签后清洗外部同名请求头并向下游透传 `X-Account-Id`、`X-Account-Type`、`X-Account-Role`（及 `X-Session-Id`）；Servlet 业务服务通过 `AuthContextInterceptor` + `AuthContext`（`ThreadLocal`）解析与清理上下文。
 - 续期、登出、封禁拦截与会话吊销统一在 `yozora-user` 的会话表上完成。
 - 接口遵循 RESTful HTTP 状态码与 `ApiCode` 对齐，统一返回 `ApiResponse<T>`（含结构化参数校验 `FieldError`），所有面向用户与日志的错误提示文案统一使用中文。
 - 日志采用 Spring Boot 原生 Logback 按天/按大小滚动配置（托管于 Nacos `shared-common.yaml`），并通过 `X-Request-Id` 请求头与 SLF4J MDC 实现网关与下游业务服务的轻量请求串联。

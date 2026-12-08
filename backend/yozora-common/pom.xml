@@ -20,6 +20,7 @@
         <module>yozora-common-redis</module>
         <module>yozora-common-mq</module>
         <module>yozora-common-feign</module>
+        <module>yozora-common-jwt</module>
     </modules>
 
 </project>

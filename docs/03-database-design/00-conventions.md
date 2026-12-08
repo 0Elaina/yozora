@@ -34,4 +34,4 @@
 
 - 全部时间字段统一使用 `TIMESTAMPTZ` 并存储 UTC 时间（Java 对应 `OffsetDateTime`）。
 - 实体不继承公共父类，各表按需声明 `created_at` 与 `updated_at`（默认 `CURRENT_TIMESTAMP`，应用层由 MyBatis-Plus `MetaObjectHandler` 自动填充）。
-- 每张表及每个字段均须通过 `COMMENT ON TABLE` 与 `COMMENT ON COLUMN` 补充中文注释。
+- 表与字段均须通过 `COMMENT` 写简明中文语义并使用半角符号，不写枚举取值与业务规则。
