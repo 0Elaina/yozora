@@ -2,6 +2,9 @@ CREATE TABLE user_accounts (
     id BIGINT PRIMARY KEY,
     account_type VARCHAR(32) NOT NULL,
     username VARCHAR(64) NOT NULL,
+    nickname VARCHAR(64) NOT NULL,
+    avatar_file_id BIGINT,
+    avatar_url VARCHAR(512),
     password_hash VARCHAR(255) NOT NULL,
     roles VARCHAR(256) NOT NULL,
     status VARCHAR(32) NOT NULL,
@@ -15,6 +18,9 @@ COMMENT ON TABLE user_accounts IS '统一账号表';
 COMMENT ON COLUMN user_accounts.id IS '主键 ID (雪花算法)';
 COMMENT ON COLUMN user_accounts.account_type IS '账号类型';
 COMMENT ON COLUMN user_accounts.username IS '登录用户名';
+COMMENT ON COLUMN user_accounts.nickname IS '展示昵称';
+COMMENT ON COLUMN user_accounts.avatar_file_id IS '头像文件 ID';
+COMMENT ON COLUMN user_accounts.avatar_url IS '头像访问地址';
 COMMENT ON COLUMN user_accounts.password_hash IS '密码哈希';
 COMMENT ON COLUMN user_accounts.roles IS '角色集合 (逗号分隔)';
 COMMENT ON COLUMN user_accounts.status IS '账号状态';
@@ -23,19 +29,17 @@ COMMENT ON COLUMN user_accounts.created_at IS '创建时间 (UTC)';
 COMMENT ON COLUMN user_accounts.updated_at IS '更新时间 (UTC)';
 CREATE TABLE user_profiles (
     user_id BIGINT PRIMARY KEY,
-    nickname VARCHAR(64) NOT NULL,
-    avatar_file_id BIGINT,
-    avatar_url VARCHAR(512),
     bio VARCHAR(512),
+    gender VARCHAR(32) NOT NULL DEFAULT 'UNKNOWN',
+    birthday DATE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 COMMENT ON TABLE user_profiles IS '用户资料表';
 COMMENT ON COLUMN user_profiles.user_id IS '用户账号 ID';
-COMMENT ON COLUMN user_profiles.nickname IS '用户昵称';
-COMMENT ON COLUMN user_profiles.avatar_file_id IS '头像文件 ID';
-COMMENT ON COLUMN user_profiles.avatar_url IS '头像访问地址';
 COMMENT ON COLUMN user_profiles.bio IS '个人简介';
+COMMENT ON COLUMN user_profiles.gender IS '性别';
+COMMENT ON COLUMN user_profiles.birthday IS '生日';
 COMMENT ON COLUMN user_profiles.created_at IS '创建时间 (UTC)';
 COMMENT ON COLUMN user_profiles.updated_at IS '更新时间 (UTC)';
 CREATE TABLE auth_sessions (
