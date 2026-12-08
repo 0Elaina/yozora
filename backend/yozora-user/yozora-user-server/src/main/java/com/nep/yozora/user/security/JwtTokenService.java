@@ -6,7 +6,6 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Base64;
 import java.util.Date;
-import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -94,7 +93,7 @@ public class JwtTokenService {
                 .jwtID(UUID.randomUUID().toString())
                 .claim(JwtClaims.TOKEN_TYPE, JwtClaims.TOKEN_TYPE_ACCESS)
                 .claim(JwtClaims.ACCOUNT_TYPE, account.getAccountType().name())
-                .claim(JwtClaims.ROLES, List.copyOf(account.roleSet()))
+                .claim(JwtClaims.ROLE, account.getRole().name())
                 .claim(JwtClaims.SESSION_ID, sessionId)
                 .build();
         return sign(claims);

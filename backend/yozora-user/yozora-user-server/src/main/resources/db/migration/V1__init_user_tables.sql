@@ -6,7 +6,7 @@ CREATE TABLE user_accounts (
     avatar_file_id BIGINT,
     avatar_url VARCHAR(512),
     password_hash VARCHAR(255) NOT NULL,
-    roles VARCHAR(256) NOT NULL,
+    role VARCHAR(32) NOT NULL,
     status VARCHAR(32) NOT NULL,
     last_login_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -22,7 +22,7 @@ COMMENT ON COLUMN user_accounts.nickname IS '展示昵称';
 COMMENT ON COLUMN user_accounts.avatar_file_id IS '头像文件 ID';
 COMMENT ON COLUMN user_accounts.avatar_url IS '头像访问地址';
 COMMENT ON COLUMN user_accounts.password_hash IS '密码哈希';
-COMMENT ON COLUMN user_accounts.roles IS '角色集合 (逗号分隔)';
+COMMENT ON COLUMN user_accounts.role IS '角色';
 COMMENT ON COLUMN user_accounts.status IS '账号状态';
 COMMENT ON COLUMN user_accounts.last_login_at IS '最近登录时间 (UTC)';
 COMMENT ON COLUMN user_accounts.created_at IS '创建时间 (UTC)';

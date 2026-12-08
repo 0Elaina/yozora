@@ -33,15 +33,15 @@ public class FeignHeaderRelayInterceptor implements feign.RequestInterceptor {
         // 清理原有认证请求头，避免伪造或残留
         template.removeHeader(AuthHeaders.ACCOUNT_ID);
         template.removeHeader(AuthHeaders.ACCOUNT_TYPE);
-        template.removeHeader(AuthHeaders.ACCOUNT_ROLES);
+        template.removeHeader(AuthHeaders.ACCOUNT_ROLE);
 
         // 注入当前上下文中的认证账号信息
         AuthAccount account = AuthContext.currentAccount();
         if (account != null) {
             template.header(AuthHeaders.ACCOUNT_ID, String.valueOf(account.accountId()));
             template.header(AuthHeaders.ACCOUNT_TYPE, account.accountType().name());
-            if (!account.roles().isEmpty()) {
-                template.header(AuthHeaders.ACCOUNT_ROLES, String.join(",", account.roles()));
+            if (StringUtils.hasText(account.role())) {
+                template.header(AuthHeaders.ACCOUNT_ROLE, account.role());
             }
         }
     }

@@ -1,19 +1,13 @@
 package com.nep.yozora.common.core.context;
 
-import java.util.Set;
-
 import org.springframework.util.StringUtils;
 
 public record AuthAccount(
         Long accountId,
         AccountType accountType,
-        Set<String> roles) {
+        String role) {
     public AuthAccount {
-        if (roles == null || roles.isEmpty()) {
-            roles = Set.of();
-        } else {
-            roles = Set.copyOf(roles);
-        }
+        role = StringUtils.hasText(role) ? role.strip() : null;
     }
 
     public boolean isUserAccount() {
@@ -24,10 +18,10 @@ public record AuthAccount(
         return accountType == AccountType.ADMIN;
     }
 
-    public boolean hasRole(String role) {
-        if (!StringUtils.hasText(role)) {
+    public boolean hasRole(String expectedRole) {
+        if (!StringUtils.hasText(expectedRole)) {
             return false;
         }
-        return roles.contains(role.strip());
+        return expectedRole.strip().equals(role);
     }
 }

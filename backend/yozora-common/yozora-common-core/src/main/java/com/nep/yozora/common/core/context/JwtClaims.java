@@ -10,7 +10,7 @@ public final class JwtClaims {
 
     public static final String TOKEN_TYPE = "token_type";
     public static final String ACCOUNT_TYPE = "account_type";
-    public static final String ROLES = "roles";
+    public static final String ROLE = "role";
     public static final String SESSION_ID = "sid";
 
     public static final String TOKEN_TYPE_ACCESS = "ACCESS";

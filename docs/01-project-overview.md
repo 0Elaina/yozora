@@ -109,9 +109,9 @@ flowchart TB
 
 ### 认证、前后台隔离与统一响应
 
-- 身份采用双维度模型：**`AccountType`（`USER` / `ADMIN`）负责端与账号体系硬隔离 + `Set<String> roles` 负责细粒度角色扩展**。
+- 身份采用双维度模型：**`AccountType`（`USER` / `ADMIN`）负责端与账号体系硬隔离 + 单角色 `role`（如 `USER` / `ADMIN` / `SUPER_ADMIN`）负责细粒度权限区分**。
 - 采用**短效纯无状态 Access Token (JWT) + 持久化 Refresh Token (`auth_sessions`)** 模式。
-- `yozora-gateway` 仅做本地无状态验签与路由级 `AccountType` 校验，**每次请求不查 Redis 校验会话或封禁**；验签后清洗外部同名请求头并向下游透传 `X-Account-Id`、`X-Account-Type`、`X-Account-Roles`；Servlet 业务服务通过 `AuthContextInterceptor` + `AuthContext`（`ThreadLocal`）解析与清理上下文。
+- `yozora-gateway` 仅做本地无状态验签与路由级 `AccountType` 校验，**每次请求不查 Redis 校验会话或封禁**；验签后清洗外部同名请求头并向下游透传 `X-Account-Id`、`X-Account-Type`、`X-Account-Role`（及 `X-Session-Id`）；Servlet 业务服务通过 `AuthContextInterceptor` + `AuthContext`（`ThreadLocal`）解析与清理上下文。
 - 续期、登出、封禁拦截与会话吊销统一在 `yozora-user` 的会话表上完成。
 - 接口遵循 RESTful HTTP 状态码与 `ApiCode` 对齐，统一返回 `ApiResponse<T>`（含结构化参数校验 `FieldError`），所有面向用户与日志的错误提示文案统一使用中文。
 - 日志采用 Spring Boot 原生 Logback 按天/按大小滚动配置（托管于 Nacos `shared-common.yaml`），并通过 `X-Request-Id` 请求头与 SLF4J MDC 实现网关与下游业务服务的轻量请求串联。

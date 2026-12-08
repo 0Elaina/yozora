@@ -1,7 +1,5 @@
 package com.nep.yozora.common.web.interceptor;
 
-import java.util.Set;
-
 import org.jspecify.annotations.Nullable;
 import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -36,7 +34,7 @@ public class AuthContextInterceptor implements HandlerInterceptor {
         // 提取认证请求头
         String accountIdHeader = request.getHeader(AuthHeaders.ACCOUNT_ID);
         String accountTypeHeader = request.getHeader(AuthHeaders.ACCOUNT_TYPE);
-        String rolesHeader = request.getHeader(AuthHeaders.ACCOUNT_ROLES);
+        String roleHeader = request.getHeader(AuthHeaders.ACCOUNT_ROLE);
 
         // 游客或公开接口直接放行
         if (!StringUtils.hasText(accountIdHeader) && !StringUtils.hasText(accountTypeHeader)) {
@@ -67,9 +65,9 @@ public class AuthContextInterceptor implements HandlerInterceptor {
                         accountIdHeader);
                 return true;
             }
-            // 解析角色集合并写入上下文
-            Set<String> roles = AuthHeaders.parseRoles(rolesHeader);
-            AuthContext.set(new AuthAccount(accountId, accountType, roles));
+            // 解析角色并写入上下文
+            String role = AuthHeaders.normalizeRole(roleHeader);
+            AuthContext.set(new AuthAccount(accountId, accountType, role));
         } catch (NumberFormatException ex) {
             log.warn("[{} {}] Invalid accountId header: {}", request.getMethod(), request.getRequestURI(),
                     accountIdHeader);

@@ -62,7 +62,7 @@ public class BootstrapAdminRunner implements ApplicationRunner {
         userAccount.setUsername(cfg.username().strip());
         userAccount.setNickname(StringUtils.hasText(cfg.nickname()) ? cfg.nickname().strip() : cfg.username().strip());
         userAccount.setPasswordHash(passwordEncoder.encode(cfg.password()));
-        userAccount.setRoles(RoleCode.SUPER_ADMIN.name());
+        userAccount.setRole(RoleCode.SUPER_ADMIN);
         userAccount.setStatus(AccountStatus.ACTIVE);
 
         try {
