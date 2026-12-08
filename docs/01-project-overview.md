@@ -90,7 +90,7 @@ flowchart TB
 ### 仓库与模块边界
 
 - 采用**单仓库**组织：后端为扁平式 Maven 多模块工程（`yozora-parent` 下包含 `yozora-common`、`yozora-gateway` 与各业务服务聚合模块，业务服务内部自拆 `-api` 契约模块与 `-server` 实现模块），前端为 `pnpm workspace`（用户端应用、管理端应用与共享基础包）。
-- `yozora-common` 按技术栈边界拆分为 6 个公共子模块：`yozora-common-core`、`yozora-common-web`、`yozora-common-mybatis`、`yozora-common-redis`、`yozora-common-mq`、`yozora-common-feign`（均通过 Spring Boot 4 `AutoConfiguration.imports` 按需自动装配）；WebFlux 网关严禁引入 Servlet 专属的 `yozora-common-web` 与持久层模块。
+- `yozora-common` 按技术栈边界拆分为 7 个公共子模块：`yozora-common-core`、`yozora-common-web`、`yozora-common-mybatis`、`yozora-common-redis`、`yozora-common-mq`、`yozora-common-feign`、`yozora-common-jwt`（均通过 Spring Boot 4 `AutoConfiguration.imports` 按需自动装配）；WebFlux 网关严禁引入 Servlet 专属的 `yozora-common-web` 与持久层模块，仅按需引入 `core` 与 `jwt`。
 - 跨服务同步调用仅通过提供方暴露的 `-api` 契约模块（依赖 `yozora-common-feign`，自动完成 `X-Request-Id` 与 `X-Account-*` 透传及下游 `ApiResponse` 错误还原为 `BusinessException`）进行，禁止直接依赖其他业务服务的 `-server` 实现。
 
 ### 数据隔离、持久层与一致性

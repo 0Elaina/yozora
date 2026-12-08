@@ -12,6 +12,8 @@ import com.nep.yozora.common.core.context.AccountType;
 import com.nep.yozora.common.core.context.AuthAccount;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.utils.TimeUtils;
+import com.nep.yozora.common.jwt.JwtTokenCodec;
+import com.nep.yozora.common.jwt.model.JwtRefreshPayload;
 import com.nep.yozora.user.api.constants.UserApiCode;
 import com.nep.yozora.user.mapper.AuthSessionMapper;
 import com.nep.yozora.user.model.ClientMetadata;
@@ -20,8 +22,6 @@ import com.nep.yozora.user.model.entity.UserAccount;
 import com.nep.yozora.user.model.vo.AuthAccountVO;
 import com.nep.yozora.user.model.vo.AuthSessionVO;
 import com.nep.yozora.user.model.vo.AuthTokenVO;
-import com.nep.yozora.user.security.JwtTokenService;
-import com.nep.yozora.user.security.JwtTokenService.RefreshTokenPayload;
 import com.nep.yozora.user.service.AuthSessionService;
 
 import lombok.RequiredArgsConstructor;
@@ -32,7 +32,7 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class AuthSessionServiceImpl implements AuthSessionService {
     private final AuthSessionMapper authSessionMapper;
-    private final JwtTokenService jwtTokenService;
+    private final JwtTokenCodec jwtTokenCodec;
 
     /**
      * 创建用户会话并签发认证令牌
@@ -45,7 +45,7 @@ public class AuthSessionServiceImpl implements AuthSessionService {
     public AuthTokenVO createSessionAndIssueTokens(UserAccount account, ClientMetadata client) {
         // 生成刷新令牌唯一标识并计算会话过期时间
         String refreshJti = UUID.randomUUID().toString();
-        OffsetDateTime expiresAt = TimeUtils.utcNow().plus(jwtTokenService.refreshTtl());
+        OffsetDateTime expiresAt = TimeUtils.utcNow().plus(jwtTokenCodec.refreshTtl());
 
         // 组装并持久化认证会话记录
         AuthSession session = new AuthSession();
@@ -69,7 +69,7 @@ public class AuthSessionServiceImpl implements AuthSessionService {
      * @return 校验通过的有效认证会话
      */
     @Override
-    public AuthSession requireActiveSession(RefreshTokenPayload payload, AccountType expectedType) {
+    public AuthSession requireActiveSession(JwtRefreshPayload payload, AccountType expectedType) {
         AuthSession session = authSessionMapper.selectById(payload.sessionId());
         OffsetDateTime now = TimeUtils.utcNow();
 
@@ -106,7 +106,7 @@ public class AuthSessionServiceImpl implements AuthSessionService {
         // 生成新的刷新令牌唯一标识并计算新的过期时间
         OffsetDateTime now = TimeUtils.utcNow();
         String newJti = UUID.randomUUID().toString();
-        OffsetDateTime newExpiresAt = now.plus(jwtTokenService.refreshTtl());
+        OffsetDateTime newExpiresAt = now.plus(jwtTokenCodec.refreshTtl());
 
         // 基于旧令牌标识作为乐观锁条件更新会话，防止并发刷新或已吊销会话继续轮换
         int updated = authSessionMapper.update(null, new LambdaUpdateWrapper<AuthSession>()
@@ -136,7 +136,8 @@ public class AuthSessionServiceImpl implements AuthSessionService {
     @Override
     public void logoutByRefreshToken(String refreshToken, AccountType expectedType) {
         // 解析并校验刷新令牌载荷
-        JwtTokenService.RefreshTokenPayload payload = jwtTokenService.parseRefreshToken(refreshToken, expectedType);
+        JwtRefreshPayload payload = jwtTokenCodec.verifyRefreshToken(refreshToken, expectedType,
+                UserApiCode.REFRESH_TOKEN_INVALID);
         OffsetDateTime now = TimeUtils.utcNow();
 
         // 按会话归属条件吊销尚未注销的会话记录
@@ -219,13 +220,15 @@ public class AuthSessionServiceImpl implements AuthSessionService {
     private AuthTokenVO issueTokenPair(UserAccount account, Long sessionId, String refreshJti,
             OffsetDateTime refreshExpiresAt) {
         // 分别签发访问令牌与刷新令牌并封装过期时长及账户信息
-        String accessToken = jwtTokenService.issueAccessToken(account, sessionId);
-        String refreshToken = jwtTokenService.issueRefreshToken(account, sessionId, refreshJti, refreshExpiresAt);
+        AuthAccount authAccount = new AuthAccount(account.getId(), account.getAccountType(), account.getRole().name());
+        String accessToken = jwtTokenCodec.issueAccessToken(authAccount, sessionId);
+        String refreshToken = jwtTokenCodec.issueRefreshToken(
+                account.getId(), account.getAccountType(), sessionId, refreshJti, refreshExpiresAt);
         return AuthTokenVO.builder()
                 .accessToken(accessToken)
-                .expiresIn(jwtTokenService.accessExpiresInSeconds())
+                .expiresIn(jwtTokenCodec.accessExpiresInSeconds())
                 .refreshToken(refreshToken)
-                .refreshExpiresIn(jwtTokenService.refreshTtl().toSeconds())
+                .refreshExpiresIn(jwtTokenCodec.refreshTtl().toSeconds())
                 .account(AuthAccountVO.of(account))
                 .build();
     }

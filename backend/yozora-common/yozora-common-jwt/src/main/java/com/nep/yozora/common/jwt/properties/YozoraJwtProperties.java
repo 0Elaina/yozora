@@ -1,23 +1,23 @@
-package com.nep.yozora.user.config.properties;
+package com.nep.yozora.common.jwt.properties;
 
 import java.time.Duration;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.StringUtils;
-import org.springframework.validation.annotation.Validated;
 
-import jakarta.validation.constraints.NotBlank;
-
-@Validated
+/**
+ * JWT 公共配置属性（供认证服务签发与网关无状态验签共享）
+ */
 @ConfigurationProperties(prefix = "yozora.jwt")
-public record JwtProperties(
-        @NotBlank(message = "JWT 密钥不能为空") String secret,
+public record YozoraJwtProperties(
+        String secret,
         String issuer,
         Duration accessTtl,
         Duration refreshTtl,
         Duration clockSkew) {
-    public JwtProperties {
-        issuer = !StringUtils.hasText(issuer) ? "yozora" : issuer.strip();
+
+    public YozoraJwtProperties {
+        issuer = StringUtils.hasText(issuer) ? issuer.strip() : "yozora";
         if (accessTtl == null || !accessTtl.isPositive()) {
             accessTtl = Duration.ofMinutes(15L);
         }

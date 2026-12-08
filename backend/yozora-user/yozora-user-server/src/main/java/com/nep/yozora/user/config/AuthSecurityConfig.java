@@ -7,10 +7,9 @@ import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.nep.yozora.user.config.properties.AuthProperties;
-import com.nep.yozora.user.config.properties.JwtProperties;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({ JwtProperties.class, AuthProperties.class })
+@EnableConfigurationProperties(AuthProperties.class)
 public class AuthSecurityConfig {
 
     @Bean

@@ -13,6 +13,8 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.common.core.context.AccountType;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.utils.TimeUtils;
+import com.nep.yozora.common.jwt.JwtTokenCodec;
+import com.nep.yozora.common.jwt.model.JwtRefreshPayload;
 import com.nep.yozora.user.api.constants.UserApiCode;
 import com.nep.yozora.user.api.model.enums.AccountStatus;
 import com.nep.yozora.user.api.model.enums.Gender;
@@ -27,7 +29,6 @@ import com.nep.yozora.user.model.entity.AuthSession;
 import com.nep.yozora.user.model.entity.UserAccount;
 import com.nep.yozora.user.model.entity.UserProfile;
 import com.nep.yozora.user.model.vo.AuthTokenVO;
-import com.nep.yozora.user.security.JwtTokenService;
 import com.nep.yozora.user.security.LoginGuardService;
 import com.nep.yozora.user.service.AuthService;
 import com.nep.yozora.user.service.AuthSessionService;
@@ -43,7 +44,7 @@ public class AuthServiceImpl implements AuthService {
     private final UserProfileMapper userProfileMapper;
     private final PasswordEncoder passwordEncoder;
     private final LoginGuardService loginGuardService;
-    private final JwtTokenService jwtTokenService;
+    private final JwtTokenCodec jwtTokenCodec;
     private final AuthSessionService authSessionService;
 
     /**
@@ -139,8 +140,8 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public AuthTokenVO refresh(RefreshTokenRequest request, AccountType expectedType, ClientMetadata client) {
         // 解析刷新令牌并校验对应会话处于有效状态
-        JwtTokenService.RefreshTokenPayload payload = jwtTokenService.parseRefreshToken(request.refreshToken(),
-                expectedType);
+        JwtRefreshPayload payload = jwtTokenCodec.verifyRefreshToken(
+                request.refreshToken(), expectedType, UserApiCode.REFRESH_TOKEN_INVALID);
 
         AuthSession session = authSessionService.requireActiveSession(payload, expectedType);
 

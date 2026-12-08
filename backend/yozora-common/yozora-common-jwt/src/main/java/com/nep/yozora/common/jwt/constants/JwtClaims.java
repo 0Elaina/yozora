@@ -1,4 +1,4 @@
-package com.nep.yozora.common.core.context;
+package com.nep.yozora.common.jwt.constants;
 
 /**
  * JWT 载荷声明常量定义（供认证服务签发与网关无状态验签共享）

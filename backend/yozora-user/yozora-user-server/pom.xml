@@ -47,8 +47,8 @@
             <artifactId>spring-security-crypto</artifactId>
         </dependency>
         <dependency>
-            <groupId>com.nimbusds</groupId>
-            <artifactId>nimbus-jose-jwt</artifactId>
+            <groupId>com.nep.yozora</groupId>
+            <artifactId>yozora-common-jwt</artifactId>
         </dependency>
         <dependency>
             <groupId>com.alibaba.cloud</groupId>

@@ -4,12 +4,12 @@ import java.util.List;
 
 import com.nep.yozora.common.core.context.AccountType;
 import com.nep.yozora.common.core.context.AuthAccount;
+import com.nep.yozora.common.jwt.model.JwtRefreshPayload;
 import com.nep.yozora.user.model.ClientMetadata;
 import com.nep.yozora.user.model.entity.AuthSession;
 import com.nep.yozora.user.model.entity.UserAccount;
 import com.nep.yozora.user.model.vo.AuthSessionVO;
 import com.nep.yozora.user.model.vo.AuthTokenVO;
-import com.nep.yozora.user.security.JwtTokenService;
 
 public interface AuthSessionService {
     /**
@@ -28,7 +28,7 @@ public interface AuthSessionService {
      * @param expectedType 期望的账户类型
      * @return 校验通过的有效认证会话
      */
-    AuthSession requireActiveSession(JwtTokenService.RefreshTokenPayload payload, AccountType expectedType);
+    AuthSession requireActiveSession(JwtRefreshPayload payload, AccountType expectedType);
 
     /**
      * 轮换会话刷新令牌并签发新令牌对
