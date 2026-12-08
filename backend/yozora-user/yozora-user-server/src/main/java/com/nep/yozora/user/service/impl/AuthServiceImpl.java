@@ -1,0 +1,176 @@
+package com.nep.yozora.user.service.impl;
+
+import java.time.OffsetDateTime;
+
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.nep.yozora.common.core.context.AccountType;
+import com.nep.yozora.common.core.exception.BusinessException;
+import com.nep.yozora.common.core.utils.TimeUtils;
+import com.nep.yozora.user.api.constants.UserApiCode;
+import com.nep.yozora.user.api.model.enums.AccountStatus;
+import com.nep.yozora.user.api.model.enums.Gender;
+import com.nep.yozora.user.api.model.enums.RoleCode;
+import com.nep.yozora.user.mapper.UserAccountMapper;
+import com.nep.yozora.user.mapper.UserProfileMapper;
+import com.nep.yozora.user.model.ClientMetadata;
+import com.nep.yozora.user.model.dto.LoginRequest;
+import com.nep.yozora.user.model.dto.RefreshTokenRequest;
+import com.nep.yozora.user.model.dto.RegisterRequest;
+import com.nep.yozora.user.model.entity.AuthSession;
+import com.nep.yozora.user.model.entity.UserAccount;
+import com.nep.yozora.user.model.entity.UserProfile;
+import com.nep.yozora.user.model.vo.AuthTokenVO;
+import com.nep.yozora.user.security.JwtTokenService;
+import com.nep.yozora.user.security.LoginGuardService;
+import com.nep.yozora.user.service.AuthService;
+import com.nep.yozora.user.service.AuthSessionService;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class AuthServiceImpl implements AuthService {
+    private final UserAccountMapper userAccountMapper;
+    private final UserProfileMapper userProfileMapper;
+    private final PasswordEncoder passwordEncoder;
+    private final LoginGuardService loginGuardService;
+    private final JwtTokenService jwtTokenService;
+    private final AuthSessionService authSessionService;
+
+    /**
+     * 注册普通用户并初始化资料与登录会话
+     *
+     * @param request 注册请求参数
+     * @param client  客户端元数据
+     * @return 注册成功后签发的认证令牌视图对象
+     */
+    @Override
+    @Transactional
+    public AuthTokenVO registerUser(RegisterRequest request, ClientMetadata client) {
+        // 清理首尾空白并在昵称为空时默认使用用户名
+        String username = request.username().strip();
+        String nickname = StringUtils.hasText(request.nickname()) ? request.nickname().strip() : username;
+
+        // 组装普通用户账户实体并加密密码
+        UserAccount account = new UserAccount();
+        account.setAccountType(AccountType.USER);
+        account.setUsername(username);
+        account.setNickname(nickname);
+        account.setPasswordHash(passwordEncoder.encode(request.password()));
+        account.setRole(RoleCode.USER);
+        account.setStatus(AccountStatus.ACTIVE);
+        account.setLastLoginAt(TimeUtils.utcNow());
+
+        try {
+            userAccountMapper.insert(account);
+        } catch (DuplicateKeyException ex) {
+            // 捕获唯一索引冲突并转换为用户名已存在业务异常
+            throw new BusinessException(UserApiCode.USERNAME_ALREADY_EXISTS);
+        }
+
+        // 初始化默认用户扩展资料记录
+        UserProfile profile = new UserProfile();
+        profile.setUserId(account.getId());
+        profile.setGender(Gender.UNKNOWN);
+        userProfileMapper.insert(profile);
+
+        // 注册完成直接创建会话并签发令牌对
+        return authSessionService.createSessionAndIssueTokens(account, client);
+    }
+
+    /**
+     * 校验用户凭证并执行登录，成功后创建会话并签发认证令牌
+     *
+     * @param request      登录请求参数
+     * @param expectedType 期望的账户类型
+     * @param client       客户端元数据
+     * @return 登录成功后签发的认证令牌视图对象
+     */
+    @Override
+    public AuthTokenVO login(LoginRequest request, AccountType expectedType, ClientMetadata client) {
+        String username = request.username().strip();
+
+        // 校验当前登录主体是否未触发防爆破锁定
+        loginGuardService.assertNotLocked(expectedType, username, client.ipAddress());
+
+        // 按账户类型与用户名查询目标账户
+        UserAccount account = userAccountMapper.selectOne(new LambdaQueryWrapper<UserAccount>()
+                .eq(UserAccount::getAccountType, expectedType)
+                .eq(UserAccount::getUsername, username));
+
+        // 账户不存在或密码不匹配时记录失败次数并抛出凭证无效异常
+        if (account == null || !passwordEncoder.matches(request.password(), account.getPasswordHash())) {
+            loginGuardService.recordFailure(expectedType, username, client.ipAddress());
+            throw new BusinessException(UserApiCode.INVALID_CREDENTIALS);
+        }
+
+        // 校验账户状态正常后清除历史登录失败记录
+        assertAccountActive(account);
+        loginGuardService.clearFailures(expectedType, username, client.ipAddress());
+        OffsetDateTime now = TimeUtils.utcNow();
+
+        // 仅局部更新最近登录时间，避免整行回写覆盖并发状态或资料变更
+        userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
+                .eq(UserAccount::getId, account.getId())
+                .set(UserAccount::getLastLoginAt, now)
+                .set(UserAccount::getUpdatedAt, now));
+
+        // 创建认证会话并签发令牌对
+        return authSessionService.createSessionAndIssueTokens(account, client);
+    }
+
+    /**
+     * 校验刷新令牌并轮换签发新的认证令牌对
+     *
+     * @param request      刷新令牌请求参数
+     * @param expectedType 期望的账户类型
+     * @param client       客户端元数据
+     * @return 轮换后的认证令牌视图对象
+     */
+    @Override
+    public AuthTokenVO refresh(RefreshTokenRequest request, AccountType expectedType, ClientMetadata client) {
+        // 解析刷新令牌并校验对应会话处于有效状态
+        JwtTokenService.RefreshTokenPayload payload = jwtTokenService.parseRefreshToken(request.refreshToken(),
+                expectedType);
+
+        AuthSession session = authSessionService.requireActiveSession(payload, expectedType);
+
+        // 查询账户并校验存在性与账户类型一致
+        UserAccount account = userAccountMapper.selectById(payload.accountId());
+        if (account == null || account.getAccountType() != expectedType) {
+            throw new BusinessException(UserApiCode.REFRESH_TOKEN_INVALID);
+        }
+        // 账户状态异常时吊销当前会话并抛出对应业务异常
+        if (account.getStatus() != AccountStatus.ACTIVE) {
+            authSessionService.revokeSessionById(session.getId());
+            assertAccountActive(account);
+        }
+
+        // 轮换刷新令牌标识并签发新的令牌对
+        return authSessionService.rotateAndIssueTokens(session.getId(), payload.jti(), account, client);
+    }
+
+    /**
+     * 校验账户状态是否为正常可用，异常状态时抛出对应业务异常
+     *
+     * @param account 待校验的用户账户
+     */
+    private void assertAccountActive(UserAccount account) {
+        switch (account.getStatus()) {
+            case ACTIVE -> {
+            }
+            case BANNED -> throw new BusinessException(UserApiCode.ACCOUNT_BANNED);
+            case DISABLED -> throw new BusinessException(UserApiCode.ACCOUNT_DISABLED);
+        }
+    }
+
+}
