@@ -13,6 +13,7 @@ public final class AuthHeaders {
     public static final String ACCOUNT_ID = "X-Account-Id";
     public static final String ACCOUNT_TYPE = "X-Account-Type";
     public static final String ACCOUNT_ROLES = "X-Account-Roles";
+    public static final String SESSION_ID = "X-Session-Id";
 
     public static Set<String> parseRoles(String rolesHeader) {
         if (!StringUtils.hasText(rolesHeader)) {
