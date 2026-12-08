@@ -42,7 +42,7 @@ public final class UserRedisConstants {
                 DOMAIN,
                 SCENE_LOGIN_FAIL,
                 accountType.name().toLowerCase(Locale.ROOT),
-                username.strip().toLowerCase(Locale.ROOT),
+                username.strip(),
                 normalizedIp);
     }
 }
