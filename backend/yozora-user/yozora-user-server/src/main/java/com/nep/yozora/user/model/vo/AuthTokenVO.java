@@ -1,0 +1,15 @@
+package com.nep.yozora.user.model.vo;
+
+import lombok.Builder;
+
+/**
+ * 双令牌认证响应视图
+ */
+@Builder
+public record AuthTokenVO(
+                String accessToken,
+                long expiresIn,
+                String refreshToken,
+                long refreshExpiresIn,
+                AuthAccountVO account) {
+}
