@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JavaType;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -89,6 +90,33 @@ public class RedisHelper {
             return Optional.ofNullable(jsonMapper.readValue(raw, typeRef));
         } catch (JacksonException ex) {
             // 反序列化异常时清理脏数据，避免持续触发解析失败
+            log.warn("Redis 缓存反序列化失败，已自动清理脏键: key={}", key, ex);
+            stringRedisTemplate.delete(key);
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * 从 Redis 获取 JSON 字符串并反序列化为指定元素类型的列表
+     *
+     * @param key         缓存键
+     * @param elementType 列表元素类型
+     * @param <T>         列表元素泛型
+     * @return 反序列化后的列表，不存在或反序列化失败时返回空 Optional
+     */
+    public <T> Optional<List<T>> getJsonList(String key, Class<T> elementType) {
+        // 读取缓存原始 JSON 字符串，为空时直接返回空 Optional
+        String raw = stringRedisTemplate.opsForValue().get(key);
+        if (!StringUtils.hasText(raw)) {
+            return Optional.empty();
+        }
+
+        try {
+            // 构造目标列表类型并执行反序列化
+            JavaType listType = jsonMapper.getTypeFactory().constructCollectionType(List.class, elementType);
+            return Optional.ofNullable(jsonMapper.readValue(raw, listType));
+        } catch (JacksonException ex) {
+            // 反序列化失败时记录告警并清理脏缓存键
             log.warn("Redis 缓存反序列化失败，已自动清理脏键: key={}", key, ex);
             stringRedisTemplate.delete(key);
             return Optional.empty();
