@@ -32,4 +32,16 @@ public final class UserApiCode {
 
     public static final ApiCode SESSION_NOT_FOUND = new ApiCode(
             HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "会话不存在");
+
+    public static final ApiCode USER_NOT_FOUND = new ApiCode(
+            HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "用户不存在");
+
+    public static final ApiCode AVATAR_FILE_INVALID = new ApiCode(
+            HttpStatus.BAD_REQUEST, "AVATAR_FILE_INVALID", "头像文件不可用或无权使用");
+
+    public static final ApiCode INVALID_CURRENT_PASSWORD = new ApiCode(
+            HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD", "当前密码不正确");
+
+    public static final ApiCode PASSWORD_UNCHANGED = new ApiCode(
+            HttpStatus.BAD_REQUEST, "PASSWORD_UNCHANGED", "新密码不能与当前密码相同");
 }
