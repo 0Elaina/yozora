@@ -18,9 +18,27 @@ public final class AnimeApiCode {
     public static final ApiCode CATEGORY_ALREADY_EXISTS = new ApiCode(
             HttpStatus.CONFLICT, "CATEGORY_ALREADY_EXISTS", "分类编码或名称已存在");
 
+    public static final ApiCode CATEGORY_IN_USE = new ApiCode(
+            HttpStatus.CONFLICT, "CATEGORY_IN_USE", "分类下存在关联番剧，无法删除");
+
     public static final ApiCode TAG_NOT_FOUND = new ApiCode(
             HttpStatus.NOT_FOUND, "TAG_NOT_FOUND", "标签不存在");
 
     public static final ApiCode TAG_NAME_ALREADY_EXISTS = new ApiCode(
             HttpStatus.CONFLICT, "TAG_NAME_ALREADY_EXISTS", "标签名称已存在");
+
+    public static final ApiCode ANIME_NOT_FOUND = new ApiCode(
+            HttpStatus.NOT_FOUND, "ANIME_NOT_FOUND", "番剧不存在");
+
+    public static final ApiCode ANIME_FILE_INVALID = new ApiCode(
+            HttpStatus.BAD_REQUEST, "ANIME_FILE_INVALID", "封面或头图文件不可用或无权使用");
+
+    public static final ApiCode ANIME_COVER_REQUIRED = new ApiCode(
+            HttpStatus.BAD_REQUEST, "ANIME_COVER_REQUIRED", "番剧上架前必须先设置封面图");
+
+    public static final ApiCode ANIME_PUBLISH_STATUS_INVALID = new ApiCode(
+            HttpStatus.BAD_REQUEST, "ANIME_PUBLISH_STATUS_INVALID", "目标上下架状态不合法");
+
+    public static final ApiCode ANIME_DELETE_FORBIDDEN = new ApiCode(
+            HttpStatus.CONFLICT, "ANIME_DELETE_FORBIDDEN", "已上架番剧不可直接删除，请先下架");
 }
