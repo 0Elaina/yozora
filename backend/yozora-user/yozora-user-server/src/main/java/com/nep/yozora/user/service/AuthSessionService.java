@@ -72,4 +72,12 @@ public interface AuthSessionService {
      * @param sessionId 会话主键
      */
     void revokeSessionById(Long sessionId);
+
+    /**
+     * 吊销指定账号下所有活跃会话
+     *
+     * @param accountId   账号 ID
+     * @param accountType 账号类型
+     */
+    void revokeAllActiveSessions(Long accountId, AccountType accountType);
 }

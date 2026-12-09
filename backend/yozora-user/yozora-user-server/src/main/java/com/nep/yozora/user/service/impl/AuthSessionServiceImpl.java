@@ -209,6 +209,26 @@ public class AuthSessionServiceImpl implements AuthSessionService {
     }
 
     /**
+     * 吊销指定账号下所有活跃会话
+     *
+     * @param accountId   账号 ID
+     * @param accountType 账号类型
+     */
+    @Override
+    public void revokeAllActiveSessions(Long accountId, AccountType accountType) {
+        // 获取当前 UTC 时间
+        OffsetDateTime now = TimeUtils.utcNow();
+
+        // 批量将未吊销的会话标记为已吊销并更新时间戳
+        authSessionMapper.update(null, new LambdaUpdateWrapper<AuthSession>()
+                .eq(AuthSession::getAccountId, accountId)
+                .eq(AuthSession::getAccountType, accountType)
+                .isNull(AuthSession::getRevokedAt)
+                .set(AuthSession::getRevokedAt, now)
+                .set(AuthSession::getUpdatedAt, now));
+    }
+
+    /**
      * 签发访问令牌与刷新令牌对并组装返回视图
      *
      * @param account          用户账户信息
