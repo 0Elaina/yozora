@@ -1,6 +1,7 @@
 package com.nep.yozora.user.service.impl;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -222,6 +223,29 @@ public class AuthSessionServiceImpl implements AuthSessionService {
         // 批量将未吊销的会话标记为已吊销并更新时间戳
         authSessionMapper.update(null, new LambdaUpdateWrapper<AuthSession>()
                 .eq(AuthSession::getAccountId, accountId)
+                .eq(AuthSession::getAccountType, accountType)
+                .isNull(AuthSession::getRevokedAt)
+                .set(AuthSession::getRevokedAt, now)
+                .set(AuthSession::getUpdatedAt, now));
+    }
+
+    /**
+     * 批量吊销指定账号集合下所有活跃会话
+     *
+     * @param accountIds  账号 ID 集合
+     * @param accountType 账号类型
+     */
+    @Override
+    public void revokeAllActiveSessions(Collection<Long> accountIds, AccountType accountType) {
+        // 账号集合为空时直接返回
+        if (accountIds == null || accountIds.isEmpty()) {
+            return;
+        }
+
+        // 获取当前 UTC 时间，批量将未吊销的会话标记为已吊销并更新时间戳
+        OffsetDateTime now = TimeUtils.utcNow();
+        authSessionMapper.update(null, new LambdaUpdateWrapper<AuthSession>()
+                .in(AuthSession::getAccountId, accountIds)
                 .eq(AuthSession::getAccountType, accountType)
                 .isNull(AuthSession::getRevokedAt)
                 .set(AuthSession::getRevokedAt, now)

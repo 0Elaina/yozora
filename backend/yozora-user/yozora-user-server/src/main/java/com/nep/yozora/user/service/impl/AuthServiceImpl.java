@@ -30,6 +30,7 @@ import com.nep.yozora.user.model.dto.RegisterRequest;
 import com.nep.yozora.user.model.entity.AuthSession;
 import com.nep.yozora.user.model.entity.UserAccount;
 import com.nep.yozora.user.model.entity.UserProfile;
+import com.nep.yozora.user.model.vo.AuthAccountVO;
 import com.nep.yozora.user.model.vo.AuthTokenVO;
 import com.nep.yozora.user.security.LoginGuardService;
 import com.nep.yozora.user.service.AuthService;
@@ -88,6 +89,7 @@ public class AuthServiceImpl implements AuthService {
         userProfileMapper.insert(profile);
 
         // 注册完成直接创建会话并签发令牌对
+        log.info("普通用户注册成功: userId={}, username={}", account.getId(), username);
         return authSessionService.createSessionAndIssueTokens(account, client);
     }
 
@@ -221,6 +223,27 @@ public class AuthServiceImpl implements AuthService {
 
         // 吊销该账号下所有活跃会话，强制重新登录
         authSessionService.revokeAllActiveSessions(account.getId(), expectedType);
+        log.info("账号修改密码成功并已全量吊销活跃会话: accountId={}, accountType={}", account.getId(), expectedType);
+    }
+
+    /**
+     * 获取当前登录账号信息
+     *
+     * @param accountId    账号 ID
+     * @param expectedType 期望的账号类型
+     * @return 当前账号视图对象
+     */
+    @Override
+    public AuthAccountVO getCurrentAccount(Long accountId, AccountType expectedType) {
+        // 查询账号并校验账号是否存在及类型是否匹配
+        UserAccount account = userAccountMapper.selectById(accountId);
+        if (account == null || account.getAccountType() != expectedType) {
+            throw new BusinessException(UserApiCode.USER_NOT_FOUND);
+        }
+
+        // 校验账号状态正常后转换为视图对象返回
+        assertAccountActive(account);
+        return AuthAccountVO.of(account);
     }
 
     /**

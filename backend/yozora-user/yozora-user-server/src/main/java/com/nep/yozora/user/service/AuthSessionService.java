@@ -1,5 +1,6 @@
 package com.nep.yozora.user.service;
 
+import java.util.Collection;
 import java.util.List;
 
 import com.nep.yozora.common.core.context.AccountType;
@@ -80,4 +81,12 @@ public interface AuthSessionService {
      * @param accountType 账号类型
      */
     void revokeAllActiveSessions(Long accountId, AccountType accountType);
+
+    /**
+     * 批量吊销指定账号集合下所有活跃会话
+     *
+     * @param accountIds  账号 ID 集合
+     * @param accountType 账号类型
+     */
+    void revokeAllActiveSessions(Collection<Long> accountIds, AccountType accountType);
 }
