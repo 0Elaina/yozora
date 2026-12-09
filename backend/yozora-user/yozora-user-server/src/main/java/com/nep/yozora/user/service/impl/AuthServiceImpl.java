@@ -6,6 +6,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -47,6 +48,7 @@ public class AuthServiceImpl implements AuthService {
     private final LoginGuardService loginGuardService;
     private final JwtTokenCodec jwtTokenCodec;
     private final AuthSessionService authSessionService;
+    private final TransactionTemplate transactionTemplate;
 
     /**
      * 注册普通用户并初始化资料与登录会话
@@ -99,6 +101,7 @@ public class AuthServiceImpl implements AuthService {
      */
     @Override
     public AuthTokenVO login(LoginRequest request, AccountType expectedType, ClientMetadata client) {
+        // 去除用户名首尾空白字符
         String username = request.username().strip();
 
         // 校验当前登录主体是否未触发防爆破锁定
@@ -115,19 +118,32 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException(UserApiCode.INVALID_CREDENTIALS);
         }
 
-        // 校验账户状态正常后清除历史登录失败记录
+        // 校验账户是否处于正常可用状态
         assertAccountActive(account);
+
+        // 在事务中更新登录时间并创建会话签发令牌
+        AuthTokenVO tokenVO = transactionTemplate.execute(status -> {
+            // 获取当前 UTC 时间并以密码哈希作条件更新最后登录时间，防止并发改密后登录生效
+            OffsetDateTime now = TimeUtils.utcNow();
+            int updated = userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
+                    .eq(UserAccount::getId, account.getId())
+                    .eq(UserAccount::getPasswordHash, account.getPasswordHash())
+                    .set(UserAccount::getLastLoginAt, now)
+                    .set(UserAccount::getUpdatedAt, now));
+
+            // 更新行数为 0 说明期间凭证已变更，抛出凭证无效异常
+            if (updated == 0) {
+                throw new BusinessException(UserApiCode.INVALID_CREDENTIALS);
+            }
+
+            // 创建会话并签发认证令牌
+            return authSessionService.createSessionAndIssueTokens(account, client);
+        });
+
+        // 登录成功后清除历史登录失败记录
         loginGuardService.clearFailures(expectedType, username, client.ipAddress());
-        OffsetDateTime now = TimeUtils.utcNow();
 
-        // 仅局部更新最近登录时间，避免整行回写覆盖并发状态或资料变更
-        userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
-                .eq(UserAccount::getId, account.getId())
-                .set(UserAccount::getLastLoginAt, now)
-                .set(UserAccount::getUpdatedAt, now));
-
-        // 创建认证会话并签发令牌对
-        return authSessionService.createSessionAndIssueTokens(account, client);
+        return tokenVO;
     }
 
     /**
@@ -194,10 +210,14 @@ public class AuthServiceImpl implements AuthService {
         OffsetDateTime now = TimeUtils.utcNow();
 
         // 更新加密后的新密码与更新时间
-        userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
+        int updated = userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
                 .eq(UserAccount::getId, account.getId())
+                .eq(UserAccount::getPasswordHash, account.getPasswordHash())
                 .set(UserAccount::getPasswordHash, passwordEncoder.encode(request.newPassword()))
                 .set(UserAccount::getUpdatedAt, now));
+        if (updated == 0) {
+            throw new BusinessException(UserApiCode.INVALID_CURRENT_PASSWORD);
+        }
 
         // 吊销该账号下所有活跃会话，强制重新登录
         authSessionService.revokeAllActiveSessions(account.getId(), expectedType);
