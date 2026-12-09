@@ -16,6 +16,7 @@ import com.nep.yozora.common.core.response.PageResult;
 import com.nep.yozora.common.core.utils.SqlUtils;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.utils.PageUtils;
+import com.nep.yozora.common.web.file.FileUrlResolver;
 import com.nep.yozora.user.api.constants.UserApiCode;
 import com.nep.yozora.user.api.model.enums.AccountStatus;
 import com.nep.yozora.user.mapper.UserAccountMapper;
@@ -40,6 +41,7 @@ public class UserManageServiceImpl implements UserManageService {
     private final UserAccountMapper userAccountMapper;
     private final UserProfileMapper userProfileMapper;
     private final AuthSessionService authSessionService;
+    private final FileUrlResolver fileUrlResolver;
 
     /**
      * 分页查询普通用户列表
@@ -69,7 +71,7 @@ public class UserManageServiceImpl implements UserManageService {
         // 执行分页查询并转换为列表视图对象
         return PageUtils.of(
                 userAccountMapper.selectPage(PageUtils.toPage(query), wrapper),
-                UserListVO::of);
+                account -> UserListVO.of(account, fileUrlResolver.resolvePublicUrl(account.getAvatarObjectKey())));
     }
 
     /**
@@ -93,7 +95,7 @@ public class UserManageServiceImpl implements UserManageService {
         }
 
         // 组装账号与资料信息并转换为详情视图对象返回
-        return UserDetailVO.of(account, profile);
+        return UserDetailVO.of(account, profile, fileUrlResolver.resolvePublicUrl(account.getAvatarObjectKey()));
     }
 
     /**

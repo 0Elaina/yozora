@@ -23,12 +23,12 @@ public record UserProfileVO(
         LocalDate birthday,
         OffsetDateTime createdAt) {
 
-    public static UserProfileVO of(UserAccount account, UserProfile profile) {
+    public static UserProfileVO of(UserAccount account, UserProfile profile, String avatarUrl) {
         return builder()
                 .id(String.valueOf(account.getId()))
                 .username(account.getUsername())
                 .nickname(account.getNickname())
-                .avatarUrl(account.getAvatarUrl())
+                .avatarUrl(avatarUrl)
                 .bio(profile.getBio())
                 .gender(profile.getGender())
                 .birthday(profile.getBirthday())

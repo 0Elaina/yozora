@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 
 import com.nep.yozora.common.core.exception.BusinessException;
+import com.nep.yozora.common.web.file.FileUrlResolver;
 import com.nep.yozora.user.api.constants.UserApiCode;
 import com.nep.yozora.user.api.model.dto.UserSummaryDTO;
 import com.nep.yozora.user.mapper.UserAccountMapper;
@@ -17,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class UserQueryServiceImpl implements UserQueryService {
     private final UserAccountMapper userAccountMapper;
+    private final FileUrlResolver fileUrlResolver;
 
     /**
      * 批量查询内部用户摘要信息
@@ -34,7 +36,9 @@ public class UserQueryServiceImpl implements UserQueryService {
         // 去重后批量查询用户并转换为摘要 DTO
         List<Long> distinctIds = userIds.stream().distinct().toList();
         List<UserAccount> accounts = userAccountMapper.selectByIds(distinctIds);
-        return accounts.stream().map(UserAccount::toSummaryDTO).toList();
+        return accounts.stream()
+                .map(account -> account.toSummaryDTO(fileUrlResolver.resolvePublicUrl(account.getAvatarObjectKey())))
+                .toList();
     }
 
     /**
@@ -52,7 +56,7 @@ public class UserQueryServiceImpl implements UserQueryService {
         }
 
         // 转换为摘要 DTO 返回
-        return account.toSummaryDTO();
+        return account.toSummaryDTO(fileUrlResolver.resolvePublicUrl(account.getAvatarObjectKey()));
     }
 
 }

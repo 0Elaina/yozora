@@ -18,13 +18,13 @@ public record AuthAccountVO(
         String avatarUrl,
         RoleCode role) {
 
-    public static AuthAccountVO of(UserAccount account) {
+    public static AuthAccountVO of(UserAccount account, String avatarUrl) {
         return builder()
                 .id(String.valueOf(account.getId()))
                 .accountType(account.getAccountType())
                 .username(account.getUsername())
                 .nickname(account.getNickname())
-                .avatarUrl(account.getAvatarUrl())
+                .avatarUrl(avatarUrl)
                 .role(account.getRole())
                 .build();
     }

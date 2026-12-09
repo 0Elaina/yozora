@@ -12,6 +12,7 @@ import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.response.ApiResponse;
 import com.nep.yozora.common.core.utils.TimeUtils;
+import com.nep.yozora.common.web.file.FileUrlResolver;
 import com.nep.yozora.file.api.client.FileInternalClient;
 import com.nep.yozora.file.api.constants.FileApiCode;
 import com.nep.yozora.file.api.model.dto.FileObjectDTO;
@@ -37,6 +38,7 @@ public class UserProfileServiceImpl implements UserProfileService {
     private final UserAccountMapper userAccountMapper;
     private final UserProfileMapper userProfileMapper;
     private final FileInternalClient fileInternalClient;
+    private final FileUrlResolver fileUrlResolver;
 
     /**
      * 获取当前用户的个人资料
@@ -49,7 +51,7 @@ public class UserProfileServiceImpl implements UserProfileService {
         // 校验并获取活跃的用户账号与资料
         UserAccount account = requireActiveUserAccount(userId);
         UserProfile profile = requireUserProfile(userId);
-        return UserProfileVO.of(account, profile);
+        return UserProfileVO.of(account, profile, fileUrlResolver.resolvePublicUrl(account.getAvatarObjectKey()));
     }
 
     /**
@@ -111,11 +113,11 @@ public class UserProfileServiceImpl implements UserProfileService {
         FileObjectDTO file = fetchAndValidateAvatarFile(userId, newAvatarFileId);
         OffsetDateTime now = TimeUtils.utcNow();
 
-        // 更新账号表中的头像文件 ID、头像地址与更新时间
+        // 更新账号表中的头像文件 ID、对象相对路径与更新时间
         userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
                 .eq(UserAccount::getId, userId)
                 .set(UserAccount::getAvatarFileId, file.id())
-                .set(UserAccount::getAvatarUrl, file.url())
+                .set(UserAccount::getAvatarObjectKey, file.objectKey())
                 .set(UserAccount::getUpdatedAt, now));
 
         // 存在旧头像文件时静默清理
@@ -136,15 +138,15 @@ public class UserProfileServiceImpl implements UserProfileService {
         Long oldAvatarFileId = account.getAvatarFileId();
 
         // 当前无头像信息时直接返回
-        if (oldAvatarFileId == null && account.getAvatarUrl() == null) {
+        if (oldAvatarFileId == null && account.getAvatarObjectKey() == null) {
             return;
         }
 
-        // 清空账号表中的头像文件 ID、头像地址并更新时间戳
+        // 清空账号表中的头像文件 ID、对象相对路径并更新时间戳
         userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
                 .eq(UserAccount::getId, userId)
                 .set(UserAccount::getAvatarFileId, null)
-                .set(UserAccount::getAvatarUrl, null)
+                .set(UserAccount::getAvatarObjectKey, null)
                 .set(UserAccount::getUpdatedAt, TimeUtils.utcNow()));
 
         // 存在旧头像文件时静默清理

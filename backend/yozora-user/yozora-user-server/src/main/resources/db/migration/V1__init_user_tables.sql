@@ -4,7 +4,7 @@ CREATE TABLE user_accounts (
     username VARCHAR(64) NOT NULL,
     nickname VARCHAR(64) NOT NULL,
     avatar_file_id BIGINT,
-    avatar_url VARCHAR(512),
+    avatar_object_key VARCHAR(512),
     password_hash VARCHAR(255) NOT NULL,
     role VARCHAR(32) NOT NULL,
     status VARCHAR(32) NOT NULL,
@@ -20,7 +20,7 @@ COMMENT ON COLUMN user_accounts.account_type IS '账号类型';
 COMMENT ON COLUMN user_accounts.username IS '登录用户名';
 COMMENT ON COLUMN user_accounts.nickname IS '展示昵称';
 COMMENT ON COLUMN user_accounts.avatar_file_id IS '头像文件 ID';
-COMMENT ON COLUMN user_accounts.avatar_url IS '头像访问地址';
+COMMENT ON COLUMN user_accounts.avatar_object_key IS '头像对象相对路径';
 COMMENT ON COLUMN user_accounts.password_hash IS '密码哈希';
 COMMENT ON COLUMN user_accounts.role IS '角色';
 COMMENT ON COLUMN user_accounts.status IS '账号状态';
