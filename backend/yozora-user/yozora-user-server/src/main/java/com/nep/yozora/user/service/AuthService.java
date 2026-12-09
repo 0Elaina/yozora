@@ -6,6 +6,7 @@ import com.nep.yozora.user.model.dto.ChangePasswordRequest;
 import com.nep.yozora.user.model.dto.LoginRequest;
 import com.nep.yozora.user.model.dto.RefreshTokenRequest;
 import com.nep.yozora.user.model.dto.RegisterRequest;
+import com.nep.yozora.user.model.vo.AuthAccountVO;
 import com.nep.yozora.user.model.vo.AuthTokenVO;
 
 public interface AuthService {
@@ -48,4 +49,12 @@ public interface AuthService {
      */
     void changePassword(Long accountId, AccountType expectedType, ChangePasswordRequest request);
 
+    /**
+     * 获取当前登录账号信息
+     *
+     * @param accountId    账号 ID
+     * @param expectedType 期望的账号类型
+     * @return 当前账号视图对象
+     */
+    AuthAccountVO getCurrentAccount(Long accountId, AccountType expectedType);
 }
