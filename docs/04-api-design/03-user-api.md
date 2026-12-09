@@ -1,0 +1,249 @@
+# 用户个人中心与内部查询接口文档（`yozora-user`）
+
+通用错误码与统一响应结构参见 [00-error-codes.md](00-error-codes.md)，账号状态类错误码（`ACCOUNT_BANNED` / `ACCOUNT_DISABLED`）参见 [02-auth-api.md](02-auth-api.md)。对外浏览器端接口（`/api/v1/**`）所有雪花 ID 字段均序列化为 `String`，访问受保护接口需在请求头携带 `Authorization: Bearer <accessToken>`；内部跨服务接口（`/internal/v1/**`）不经网关暴露，仅由微服务通过 `yozora-user-api` OpenFeign 调用。
+
+### 用户资料领域新增错误码（`UserApiCode`）
+
+| HTTP 状态码 | 错误码 | 默认提示文案 |
+| :--- | :--- | :--- |
+| `404` | `USER_NOT_FOUND` | 用户不存在 |
+| `400` | `AVATAR_FILE_INVALID` | 头像文件不可用或无权使用 |
+| `400` | `INVALID_CURRENT_PASSWORD` | 当前密码不正确 |
+| `400` | `PASSWORD_UNCHANGED` | 新密码不能与当前密码相同 |
+
+---
+
+## GET /api/v1/users/me
+
+普通用户查询本人完整个人资料（联查账号基础信息与资料扩展信息）。
+
+**请求参数**
+
+无请求参数（需在请求头携带有效 `Authorization: Bearer <accessToken>`）。
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "id": "1928374655123456001",
+    "username": "yozora_fan",
+    "nickname": "夜空旅人",
+    "avatarUrl": "http://localhost:9000/yozora-public/images/2026/12/1928374655123456001.png",
+    "bio": "每季必追轻百合与原创番",
+    "gender": "UNKNOWN",
+    "birthday": "2000-01-01",
+    "createdAt": "2026-12-08T14:00:00Z"
+  }
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
+| `404` | `USER_NOT_FOUND` |
+| `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## PUT /api/v1/users/me
+
+普通用户全表单覆盖更新个人基础资料（`bio` 传 `null` 或空白字符串、`birthday` 传 `null` 均视为清空）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `nickname` | `string` | `body` | ✅ | 展示昵称，非空，最大 48 字符（自动去除首尾空白） |
+| `bio` | `string` | `body` | ❌ | 个人简介，最大 200 字符；传 `null` 或空白字符串视为清空 |
+| `gender` | `string` | `body` | ✅ | 性别枚举：`UNKNOWN`=未知，`MALE`=男，`FEMALE`=女，`OTHER`=其他 |
+| `birthday` | `string` | `body` | ❌ | 生日（`YYYY-MM-DD`），不能晚于当前日期；传 `null` 视为清空 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功"
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
+| `404` | `USER_NOT_FOUND` |
+| `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## PUT /api/v1/users/me/avatar
+
+普通用户绑定新头像（经 `yozora-file-api` 校验文件可用性、公开图片属性与归属，替换后静默逻辑删除旧头像；重复绑定同一文件幂等）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `avatarFileId` | `long` | `body` | ✅ | 头像文件主键 ID（须为本人通过 `yozora-file` 上传并确认可用的公开图片，大于 0） |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功"
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` / `AVATAR_FILE_INVALID` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
+| `404` | `USER_NOT_FOUND` |
+| `429` | `TOO_MANY_REQUESTS` |
+| `503` | `SERVICE_UNAVAILABLE` |
+
+---
+
+## DELETE /api/v1/users/me/avatar
+
+普通用户移除个人头像并静默逻辑删除旧头像文件（幂等）。
+
+**请求参数**
+
+无请求参数（需在请求头携带有效 `Authorization: Bearer <accessToken>`）。
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功"
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
+| `404` | `USER_NOT_FOUND` |
+| `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## PUT /api/v1/users/me/password
+
+普通用户修改登录密码，并在同一事务中全量吊销本人全部活跃登录会话（前端需清理本地令牌并重新登录）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `currentPassword` | `string` | `body` | ✅ | 当前登录密码，非空，最大 128 字符 |
+| `newPassword` | `string` | `body` | ✅ | 新密码，长度 8~64，仅支持可见 ASCII 字符（不含空格与中文），不可与当前密码相同 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功"
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` / `INVALID_CURRENT_PASSWORD` / `PASSWORD_UNCHANGED` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
+| `404` | `USER_NOT_FOUND` |
+| `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## GET /internal/v1/users/{userId}
+
+内部跨服务接口（不经网关暴露），按账号主键直查用户基础摘要（不限 `accountType`，封禁或停用账号照常返回）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `userId` | `long` | `path` | ✅ | 账号主键 ID，须大于 0 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "id": 1928374655123456001,
+    "accountType": "USER",
+    "username": "yozora_fan",
+    "nickname": "夜空旅人",
+    "avatarUrl": "http://localhost:9000/yozora-public/images/2026/12/1928374655123456001.png",
+    "status": "ACTIVE"
+  }
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` |
+| `404` | `USER_NOT_FOUND` |
+
+---
+
+## POST /internal/v1/users/batch-query
+
+内部跨服务接口（不经网关暴露），按账号 ID 列表去重批量查询基础摘要（不存在的 ID 自动跳过）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `userIds` | `long[]` | `body` | ✅ | 账号主键 ID 列表，非空，单次最多 100 条，元素须为正数 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": [
+    {
+      "id": 1928374655123456001,
+      "accountType": "USER",
+      "username": "yozora_fan",
+      "nickname": "夜空旅人",
+      "avatarUrl": "http://localhost:9000/yozora-public/images/2026/12/1928374655123456001.png",
+      "status": "ACTIVE"
+    }
+  ]
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
