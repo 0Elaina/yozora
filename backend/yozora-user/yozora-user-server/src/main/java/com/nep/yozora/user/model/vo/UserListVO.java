@@ -20,12 +20,12 @@ public record UserListVO(
         OffsetDateTime lastLoginAt,
         OffsetDateTime createdAt) {
 
-    public static UserListVO of(UserAccount account) {
+    public static UserListVO of(UserAccount account, String avatarUrl) {
         return builder()
                 .id(String.valueOf(account.getId()))
                 .username(account.getUsername())
                 .nickname(account.getNickname())
-                .avatarUrl(account.getAvatarUrl())
+                .avatarUrl(avatarUrl)
                 .status(account.getStatus())
                 .lastLoginAt(account.getLastLoginAt())
                 .createdAt(account.getCreatedAt())

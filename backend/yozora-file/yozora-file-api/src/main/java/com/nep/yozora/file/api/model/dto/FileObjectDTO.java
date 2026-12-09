@@ -49,6 +49,7 @@ public record FileObjectDTO(
         return isAvailable() &&
                 isTargetCategory(targetCategory) &&
                 visibility == FileVisibility.PUBLIC &&
+                StringUtils.hasText(objectKey) &&
                 StringUtils.hasText(url);
     }
 }

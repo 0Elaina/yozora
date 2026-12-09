@@ -16,6 +16,7 @@ import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.jwt.JwtTokenCodec;
 import com.nep.yozora.common.jwt.model.JwtRefreshPayload;
+import com.nep.yozora.common.web.file.FileUrlResolver;
 import com.nep.yozora.user.api.constants.UserApiCode;
 import com.nep.yozora.user.api.model.enums.AccountStatus;
 import com.nep.yozora.user.api.model.enums.Gender;
@@ -50,6 +51,7 @@ public class AuthServiceImpl implements AuthService {
     private final JwtTokenCodec jwtTokenCodec;
     private final AuthSessionService authSessionService;
     private final TransactionTemplate transactionTemplate;
+    private final FileUrlResolver fileUrlResolver;
 
     /**
      * 注册普通用户并初始化资料与登录会话
@@ -243,7 +245,7 @@ public class AuthServiceImpl implements AuthService {
 
         // 校验账号状态正常后转换为视图对象返回
         assertAccountActive(account);
-        return AuthAccountVO.of(account);
+        return AuthAccountVO.of(account, fileUrlResolver.resolvePublicUrl(account.getAvatarObjectKey()));
     }
 
     /**

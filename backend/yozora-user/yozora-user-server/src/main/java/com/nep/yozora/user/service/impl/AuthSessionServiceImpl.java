@@ -15,6 +15,7 @@ import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.jwt.JwtTokenCodec;
 import com.nep.yozora.common.jwt.model.JwtRefreshPayload;
+import com.nep.yozora.common.web.file.FileUrlResolver;
 import com.nep.yozora.user.api.constants.UserApiCode;
 import com.nep.yozora.user.mapper.AuthSessionMapper;
 import com.nep.yozora.user.model.ClientMetadata;
@@ -34,6 +35,7 @@ import lombok.extern.slf4j.Slf4j;
 public class AuthSessionServiceImpl implements AuthSessionService {
     private final AuthSessionMapper authSessionMapper;
     private final JwtTokenCodec jwtTokenCodec;
+    private final FileUrlResolver fileUrlResolver;
 
     /**
      * 创建用户会话并签发认证令牌
@@ -273,7 +275,7 @@ public class AuthSessionServiceImpl implements AuthSessionService {
                 .expiresIn(jwtTokenCodec.accessExpiresInSeconds())
                 .refreshToken(refreshToken)
                 .refreshExpiresIn(jwtTokenCodec.refreshTtl().toSeconds())
-                .account(AuthAccountVO.of(account))
+                .account(AuthAccountVO.of(account, fileUrlResolver.resolvePublicUrl(account.getAvatarObjectKey())))
                 .build();
     }
 }

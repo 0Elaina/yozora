@@ -30,7 +30,7 @@ public class UserAccount {
     private String username;
     private String nickname;
     private Long avatarFileId;
-    private String avatarUrl;
+    private String avatarObjectKey;
     private String passwordHash;
     private RoleCode role;
     private AccountStatus status;
@@ -42,13 +42,13 @@ public class UserAccount {
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private OffsetDateTime updatedAt;
 
-    public UserSummaryDTO toSummaryDTO() {
+    public UserSummaryDTO toSummaryDTO(String resolvedAvatarUrl) {
         return UserSummaryDTO.builder()
                 .id(id)
                 .accountType(accountType)
                 .username(username)
                 .nickname(nickname)
-                .avatarUrl(avatarUrl)
+                .avatarUrl(resolvedAvatarUrl)
                 .status(status)
                 .build();
     }
