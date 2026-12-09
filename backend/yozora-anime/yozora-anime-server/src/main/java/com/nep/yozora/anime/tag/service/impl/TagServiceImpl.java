@@ -11,7 +11,7 @@ import java.util.Set;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -61,6 +61,7 @@ public class TagServiceImpl implements TagService {
     private final TagMapper tagMapper;
     private final RedisHelper redisHelper;
     private final AnimeCacheProperties animeCacheProperties;
+    private final TransactionTemplate transactionTemplate;
 
     /**
      * 查询公开可用的番剧标签选项列表，支持按推荐状态过滤并优先读取缓存
@@ -164,7 +165,6 @@ public class TagServiceImpl implements TagService {
      * @return 批量创建结果，包含成功数量与跳过的名称列表
      */
     @Override
-    @Transactional
     public BatchCreateTagsVO batchCreateTags(BatchCreateTagsRequest request) {
         // 按小写名称对入参去重，重复项记入跳过列表
         Map<String, String> uniqueByLower = new LinkedHashMap<>();
@@ -194,10 +194,10 @@ public class TagServiceImpl implements TagService {
             toInsert.add(tag);
         }
 
-        // 存在待插入记录时批量落库并清理公开标签缓存
+        // 存在待插入记录时在事务内批量落库，提交后再清理公开标签缓存
         if (!toInsert.isEmpty()) {
             try {
-                tagMapper.insert(toInsert);
+                transactionTemplate.executeWithoutResult(status -> tagMapper.insert(toInsert));
             } catch (DuplicateKeyException ex) {
                 throw new BusinessException(AnimeApiCode.TAG_NAME_ALREADY_EXISTS);
             }
