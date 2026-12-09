@@ -1,4 +1,4 @@
-# 用户个人中心与内部查询接口文档（`yozora-user`）
+# 用户个人中心、管理端治理与内部查询接口文档（`yozora-user`）
 
 通用错误码与统一响应结构参见 [00-error-codes.md](00-error-codes.md)，账号状态类错误码（`ACCOUNT_BANNED` / `ACCOUNT_DISABLED`）参见 [02-auth-api.md](02-auth-api.md)。对外浏览器端接口（`/api/v1/**`）所有雪花 ID 字段均序列化为 `String`，访问受保护接口需在请求头携带 `Authorization: Bearer <accessToken>`；内部跨服务接口（`/internal/v1/**`）不经网关暴露，仅由微服务通过 `yozora-user-api` OpenFeign 调用。
 
@@ -173,6 +173,161 @@
 | `401` | `UNAUTHORIZED` |
 | `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
 | `404` | `USER_NOT_FOUND` |
+| `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## GET /api/v1/admin/users
+
+管理员分页检索普通用户列表（固定限定 `AccountType.USER`，按创建时间与 ID 降序排列）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `page` | `long` | `query` | ❌ | 页码，默认 `1`，最小 `1` |
+| `size` | `long` | `query` | ❌ | 每页条数，默认 `20`，范围 `1`~`100` |
+| `status` | `string` | `query` | ❌ | 账号状态筛选：`ACTIVE`=正常，`BANNED`=封禁，`DISABLED`=停用 |
+| `keyword` | `string` | `query` | ❌ | 用户名或昵称模糊匹配关键词，最大 100 字符 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "items": [
+      {
+        "id": "1928374655123456001",
+        "username": "yozora_fan",
+        "nickname": "夜空旅人",
+        "avatarUrl": "http://localhost:9000/yozora-public/images/2026/12/1928374655123456001.png",
+        "status": "ACTIVE",
+        "lastLoginAt": "2026-12-09T12:00:00Z",
+        "createdAt": "2026-12-08T14:00:00Z"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "size": 20
+  }
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` |
+| `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## GET /api/v1/admin/users/{userId}
+
+管理员查看指定普通用户的完整详情（联查账号基础信息与资料扩展信息）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `userId` | `long` | `path` | ✅ | 普通用户主键 ID，须大于 0 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "id": "1928374655123456001",
+    "username": "yozora_fan",
+    "nickname": "夜空旅人",
+    "avatarUrl": "http://localhost:9000/yozora-public/images/2026/12/1928374655123456001.png",
+    "status": "ACTIVE",
+    "bio": "每季必追轻百合与原创番",
+    "gender": "UNKNOWN",
+    "birthday": "2000-01-01",
+    "lastLoginAt": "2026-12-09T12:00:00Z",
+    "createdAt": "2026-12-08T14:00:00Z"
+  }
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` |
+| `404` | `USER_NOT_FOUND` |
+| `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## PUT /api/v1/admin/users/{userId}/status
+
+管理员更新单个普通用户状态（仅允许 `ACTIVE` / `BANNED`，幂等；封禁时同事务全量吊销活跃会话）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `userId` | `long` | `path` | ✅ | 普通用户主键 ID，须大于 0 |
+| `status` | `string` | `body` | ✅ | 目标状态，仅支持 `ACTIVE`=正常、`BANNED`=封禁 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功"
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` |
+| `404` | `USER_NOT_FOUND` |
+| `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## PUT /api/v1/admin/users/batch-status
+
+管理员批量封禁或解封普通用户（去重批量 SQL 幂等更新，跳过不存在、已同状态或非普通用户 ID；封禁时同事务批量吊销活跃会话）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `userIds` | `string[]` | `body` | ✅ | 普通用户雪花 ID 字符串列表，非空，单次最多 100 条，每项须为正整数 |
+| `status` | `string` | `body` | ✅ | 目标状态，仅支持 `ACTIVE`=正常、`BANNED`=封禁 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功"
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` |
 | `429` | `TOO_MANY_REQUESTS` |
 
 ---

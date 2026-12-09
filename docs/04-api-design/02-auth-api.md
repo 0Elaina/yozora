@@ -362,3 +362,71 @@
 | `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
 | `401` | `REFRESH_TOKEN_INVALID` |
 | `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## GET /api/v1/admin/auth/me
+
+管理员查询本人最新基础信息摘要（需处于 `ACTIVE` 状态）。
+
+**请求参数**
+
+无请求参数（需在请求头携带有效管理员 `Authorization: Bearer <accessToken>`）。
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "id": "1928374655123456000",
+    "accountType": "ADMIN",
+    "username": "admin",
+    "nickname": "超级管理员",
+    "avatarUrl": null,
+    "role": "SUPER_ADMIN"
+  }
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
+| `404` | `USER_NOT_FOUND` |
+| `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## PUT /api/v1/admin/auth/password
+
+管理员修改本人登录密码，并在同一事务中全量吊销本人全部活跃登录会话（前端需清理本地令牌并重新登录）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `currentPassword` | `string` | `body` | ✅ | 当前登录密码，非空，最大 128 字符 |
+| `newPassword` | `string` | `body` | ✅ | 新密码，长度 8~64，仅支持可见 ASCII 字符（不含空格与中文），不可与当前密码相同 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功"
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` / `INVALID_CURRENT_PASSWORD` / `PASSWORD_UNCHANGED` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
+| `404` | `USER_NOT_FOUND` |
+| `429` | `TOO_MANY_REQUESTS` |
