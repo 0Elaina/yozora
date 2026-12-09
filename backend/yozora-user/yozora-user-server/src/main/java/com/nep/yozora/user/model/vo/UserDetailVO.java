@@ -1,0 +1,43 @@
+package com.nep.yozora.user.model.vo;
+
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+
+import com.nep.yozora.user.api.model.enums.AccountStatus;
+import com.nep.yozora.user.api.model.enums.Gender;
+import com.nep.yozora.user.model.entity.UserAccount;
+import com.nep.yozora.user.model.entity.UserProfile;
+
+import lombok.Builder;
+
+/**
+ * 管理端普通用户详情视图
+ */
+@Builder
+public record UserDetailVO(
+        String id,
+        String username,
+        String nickname,
+        String avatarUrl,
+        AccountStatus status,
+        String bio,
+        Gender gender,
+        LocalDate birthday,
+        OffsetDateTime lastLoginAt,
+        OffsetDateTime createdAt) {
+
+    public static UserDetailVO of(UserAccount account, UserProfile profile) {
+        return builder()
+                .id(String.valueOf(account.getId()))
+                .username(account.getUsername())
+                .nickname(account.getNickname())
+                .avatarUrl(account.getAvatarUrl())
+                .status(account.getStatus())
+                .bio(profile.getBio())
+                .gender(profile.getGender())
+                .birthday(profile.getBirthday())
+                .lastLoginAt(account.getLastLoginAt())
+                .createdAt(account.getCreatedAt())
+                .build();
+    }
+}
