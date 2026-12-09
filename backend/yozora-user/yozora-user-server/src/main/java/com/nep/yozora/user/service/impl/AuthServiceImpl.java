@@ -22,6 +22,7 @@ import com.nep.yozora.user.api.model.enums.RoleCode;
 import com.nep.yozora.user.mapper.UserAccountMapper;
 import com.nep.yozora.user.mapper.UserProfileMapper;
 import com.nep.yozora.user.model.ClientMetadata;
+import com.nep.yozora.user.model.dto.ChangePasswordRequest;
 import com.nep.yozora.user.model.dto.LoginRequest;
 import com.nep.yozora.user.model.dto.RefreshTokenRequest;
 import com.nep.yozora.user.model.dto.RegisterRequest;
@@ -158,6 +159,48 @@ public class AuthServiceImpl implements AuthService {
 
         // 轮换刷新令牌标识并签发新的令牌对
         return authSessionService.rotateAndIssueTokens(session.getId(), payload.jti(), account, client);
+    }
+
+    /**
+     * 修改账号密码并吊销所有活跃会话
+     *
+     * @param accountId    账号 ID
+     * @param expectedType 预期账号类型
+     * @param request      修改密码请求参数
+     */
+    @Override
+    @Transactional
+    public void changePassword(Long accountId, AccountType expectedType, ChangePasswordRequest request) {
+        // 查询账号并校验账号类型是否匹配
+        UserAccount account = userAccountMapper.selectById(accountId);
+        if (account == null || account.getAccountType() != expectedType) {
+            throw new BusinessException(UserApiCode.USER_NOT_FOUND);
+        }
+
+        // 校验账号是否处于正常可用状态
+        assertAccountActive(account);
+
+        // 校验当前密码是否正确
+        if (!passwordEncoder.matches(request.currentPassword(), account.getPasswordHash())) {
+            throw new BusinessException(UserApiCode.INVALID_CURRENT_PASSWORD);
+        }
+
+        // 校验新密码是否与当前密码相同
+        if (request.newPassword().equals(request.currentPassword())) {
+            throw new BusinessException(UserApiCode.PASSWORD_UNCHANGED);
+        }
+
+        // 获取当前 UTC 时间
+        OffsetDateTime now = TimeUtils.utcNow();
+
+        // 更新加密后的新密码与更新时间
+        userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
+                .eq(UserAccount::getId, account.getId())
+                .set(UserAccount::getPasswordHash, passwordEncoder.encode(request.newPassword()))
+                .set(UserAccount::getUpdatedAt, now));
+
+        // 吊销该账号下所有活跃会话，强制重新登录
+        authSessionService.revokeAllActiveSessions(account.getId(), expectedType);
     }
 
     /**
