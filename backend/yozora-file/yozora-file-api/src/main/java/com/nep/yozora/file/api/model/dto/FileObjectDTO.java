@@ -2,6 +2,8 @@ package com.nep.yozora.file.api.model.dto;
 
 import java.time.OffsetDateTime;
 
+import org.springframework.util.StringUtils;
+
 import com.nep.yozora.common.core.context.AccountType;
 import com.nep.yozora.file.api.model.enums.FileCategory;
 import com.nep.yozora.file.api.model.enums.FileStatus;
@@ -36,6 +38,17 @@ public record FileObjectDTO(
     }
 
     public boolean isImage() {
-        return category == FileCategory.IMAGE;
+        return isTargetCategory(FileCategory.IMAGE);
+    }
+
+    public boolean isTargetCategory(FileCategory targetCategory) {
+        return category == targetCategory;
+    }
+
+    public boolean isAvailablePublicAsset(FileCategory targetCategory) {
+        return isAvailable() &&
+                isTargetCategory(targetCategory) &&
+                visibility == FileVisibility.PUBLIC &&
+                StringUtils.hasText(url);
     }
 }

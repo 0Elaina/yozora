@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.nep.yozora.common.core.context.AccountType;
+import com.nep.yozora.user.api.model.dto.UserSummaryDTO;
 import com.nep.yozora.user.api.model.enums.AccountStatus;
 import com.nep.yozora.user.api.model.enums.RoleCode;
 
@@ -40,4 +41,15 @@ public class UserAccount {
 
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private OffsetDateTime updatedAt;
+
+    public UserSummaryDTO toSummaryDTO() {
+        return UserSummaryDTO.builder()
+                .id(id)
+                .accountType(accountType)
+                .username(username)
+                .nickname(nickname)
+                .avatarUrl(avatarUrl)
+                .status(status)
+                .build();
+    }
 }
