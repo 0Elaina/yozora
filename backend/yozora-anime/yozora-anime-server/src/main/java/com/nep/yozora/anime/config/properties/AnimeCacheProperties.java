@@ -1,0 +1,19 @@
+package com.nep.yozora.anime.config.properties;
+
+import java.time.Duration;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+/**
+ * 番剧服务缓存过期时间配置
+ */
+@ConfigurationProperties(prefix = "yozora.anime.cache")
+public record AnimeCacheProperties(
+        Duration taxonomyTtl) {
+
+    public AnimeCacheProperties {
+        if (taxonomyTtl == null || !taxonomyTtl.isPositive()) {
+            taxonomyTtl = Duration.ofMinutes(30);
+        }
+    }
+}
