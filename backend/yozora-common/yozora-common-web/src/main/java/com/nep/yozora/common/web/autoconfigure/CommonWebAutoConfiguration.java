@@ -3,6 +3,7 @@ package com.nep.yozora.common.web.autoconfigure;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.Ordered;
@@ -12,6 +13,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import com.nep.yozora.common.web.exception.GlobalExceptionHandler;
 import com.nep.yozora.common.web.filter.RequestIdFilter;
 import com.nep.yozora.common.web.interceptor.AuthContextInterceptor;
+import com.nep.yozora.common.web.file.FileUrlResolver;
+import com.nep.yozora.common.web.properties.YozoraFileProperties;
 
 /**
  * 通用 Web 自动配置类
@@ -19,6 +22,7 @@ import com.nep.yozora.common.web.interceptor.AuthContextInterceptor;
  */
 @AutoConfiguration
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@EnableConfigurationProperties(YozoraFileProperties.class)
 public class CommonWebAutoConfiguration {
 
     /**
@@ -93,5 +97,17 @@ public class CommonWebAutoConfiguration {
         filterRegistrationBean.addUrlPatterns("/*");
         filterRegistrationBean.setOrder(Ordered.HIGHEST_PRECEDENCE);
         return filterRegistrationBean;
+    }
+
+    /**
+     * 注册公开文件地址解析器
+     *
+     * @param properties 公共文件访问配置属性
+     * @return 文件地址解析器实例
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    FileUrlResolver fileUrlResolver(YozoraFileProperties properties) {
+        return new FileUrlResolver(properties);
     }
 }
