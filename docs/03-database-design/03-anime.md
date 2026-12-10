@@ -32,7 +32,7 @@
 
 | 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
 | :--- | :--- | :--- | :--- |
-| 1:N（无外键） | 后续番剧主表（同库 `yozora_anime`） | `categories.id` | 分类作为番剧主分类字典独立维护，后续由番剧主表以 `category_id` 逻辑关联 |
+| 1:N（无外键） | `animes`（同库 `yozora_anime`） | `categories.id` → `animes.category_id` | 分类作为番剧主分类字典独立维护，删除分类前校验不存在未逻辑删除的关联番剧 |
 
 **建表 SQL**
 
@@ -90,7 +90,7 @@ COMMENT ON COLUMN categories.updated_at IS '更新时间 (UTC)';
 
 | 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
 | :--- | :--- | :--- | :--- |
-| N:M（无外键） | 后续番剧关联表（同库 `yozora_anime`） | `tags.id` | 标签作为题材字典独立维护，后续通过多对多关联表与番剧主表逻辑关联 |
+| N:M（无外键） | `anime_tags`（同库 `yozora_anime`） | `tags.id` → `anime_tags.tag_id` | 标签作为题材字典独立维护，通过多对多关联表绑定番剧，删除标签时事务内同步解绑 |
 
 **建表 SQL**
 
@@ -116,4 +116,193 @@ COMMENT ON COLUMN tags.sort_order IS '排序权重';
 COMMENT ON COLUMN tags.status IS '启用状态';
 COMMENT ON COLUMN tags.created_at IS '创建时间 (UTC)';
 COMMENT ON COLUMN tags.updated_at IS '更新时间 (UTC)';
+```
+
+---
+
+## animes 表
+
+存储番剧核心元数据、封面与头图文件引用、放送安排、连载状态及平台上下架状态（支持显式逻辑删除）。
+
+**字段**
+
+| 字段名 | 类型 | 约束 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | `PK` | 主键 ID（应用层雪花算法生成） |
+| `title` | `VARCHAR(256)` | `NOT NULL` | 番剧中文标题（业务校验上限 120，库层放宽至 256） |
+| `original_title` | `VARCHAR(256)` | | 番剧原名（业务校验上限 120，库层放宽至 256） |
+| `aliases` | `JSONB` | `NOT NULL, DEFAULT '[]'::jsonb` | 番剧别名字符串数组（由 `PgJsonbTypeHandler` 映射 `List<String>`） |
+| `summary` | `TEXT` | | 番剧简介（业务校验上限 2000） |
+| `category_id` | `BIGINT` | `NOT NULL` | 所属主分类 ID（逻辑关联 `categories.id`） |
+| `cover_file_id` | `BIGINT` | | 封面文件 ID（逻辑关联 `yozora_file.file_objects.id`） |
+| `cover_object_key` | `VARCHAR(512)` | | 封面对象相对路径（读取时由 `FileUrlResolver` 拼接访问地址） |
+| `banner_file_id` | `BIGINT` | | 头图文件 ID（逻辑关联 `yozora_file.file_objects.id`） |
+| `banner_object_key` | `VARCHAR(512)` | | 头图对象相对路径（读取时由 `FileUrlResolver` 拼接访问地址） |
+| `studio` | `VARCHAR(128)` | | 动画制作公司（业务校验上限 64，库层放宽至 128） |
+| `region` | `VARCHAR(32)` | | 制作国家或地区：`JAPAN`=日本，`CHINA`=中国，`WESTERN`=欧美，`OTHER`=其他 |
+| `release_date` | `DATE` | | 首播或上映日期 |
+| `release_year` | `SMALLINT` | | 首播年份（未显式传参时由 `release_date` 自动推导） |
+| `release_season` | `VARCHAR(32)` | | 放送季度：`WINTER`=冬季（1月），`SPRING`=春季（4月），`SUMMER`=夏季（7月），`AUTUMN`=秋季（10月） |
+| `broadcast_weekday` | `VARCHAR(32)` | | 周更放送星期：`MONDAY`~`SUNDAY`（`java.time.DayOfWeek`） |
+| `total_episodes` | `INTEGER` | | 总集数（业务范围 `1`~`9999`，未知时可空） |
+| `broadcast_status` | `VARCHAR(32)` | `NOT NULL, DEFAULT 'UPCOMING'` | 连载放送状态：`UPCOMING`=即将开播，`AIRING`=连载中，`FINISHED`=已完结 |
+| `publish_status` | `VARCHAR(32)` | `NOT NULL, DEFAULT 'DRAFT'` | 平台上下架状态：`DRAFT`=草稿，`PUBLISHED`=已上架，`OFFLINE`=已下架 |
+| `deleted_at` | `TIMESTAMPTZ` | | 逻辑删除时间（UTC，`NULL` 表示未删除） |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 更新时间（UTC） |
+
+**索引**
+
+| 索引名 | 类型 | 字段 | 理由 |
+| :--- | :--- | :--- | :--- |
+| `idx_animes_public_latest` | 部分普通索引 | `(release_date DESC NULLS LAST, release_year DESC NULLS LAST, id DESC) WHERE deleted_at IS NULL AND publish_status = 'PUBLISHED'` | 支撑 C 端已发布番剧列表默认按首播时间倒序分页检索 |
+| `idx_animes_public_filter` | 部分普通索引 | `(category_id, release_year, release_season, region, broadcast_status) WHERE deleted_at IS NULL AND publish_status = 'PUBLISHED'` | 支撑 C 端按分类、年份、季度、地区与连载状态组合筛选 |
+| `idx_animes_calendar` | 部分普通索引 | `(broadcast_weekday, release_date DESC NULLS LAST, id DESC) WHERE deleted_at IS NULL AND publish_status = 'PUBLISHED' AND broadcast_status = 'AIRING' AND broadcast_weekday IS NOT NULL` | 支撑 C 端追番放送日历全量查询并按星期与首播日期排序 |
+| `idx_animes_admin_query` | 部分普通索引 | `(publish_status, category_id, created_at DESC, id DESC) WHERE deleted_at IS NULL` | 支撑管理端按发布状态、分类筛选并按创建时间倒序分页 |
+| `idx_animes_category_active` | 部分普通索引 | `(category_id) WHERE deleted_at IS NULL` | 支撑分类删除前快速校验是否存在未逻辑删除的关联番剧 |
+
+**关系**
+
+| 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
+| :--- | :--- | :--- | :--- |
+| N:1（无外键） | `categories`（同库 `yozora_anime`） | `animes.category_id` → `categories.id` | 每部番剧归属一个主分类 |
+| N:M（无外键） | `tags`（经由 `anime_tags`） | `animes.id` → `anime_tags.anime_id` | 一部番剧可关联最多 20 个标签 |
+| N:1（跨库逻辑引用） | `yozora-file` / `file_objects` | `cover_file_id`、`banner_file_id` | 关联公开图片资产，替换或逻辑删除番剧后静默触发旧文件逻辑删除 |
+
+**建表 SQL**
+
+```sql
+CREATE TABLE animes (
+    id BIGINT PRIMARY KEY,
+    title VARCHAR(256) NOT NULL,
+    original_title VARCHAR(256),
+    aliases JSONB NOT NULL DEFAULT '[]'::jsonb,
+    summary TEXT,
+    category_id BIGINT NOT NULL,
+    cover_file_id BIGINT,
+    cover_object_key VARCHAR(512),
+    banner_file_id BIGINT,
+    banner_object_key VARCHAR(512),
+    studio VARCHAR(128),
+    region VARCHAR(32),
+    release_date DATE,
+    release_year SMALLINT,
+    release_season VARCHAR(32),
+    broadcast_weekday VARCHAR(32),
+    total_episodes INTEGER,
+    broadcast_status VARCHAR(32) NOT NULL DEFAULT 'UPCOMING',
+    publish_status VARCHAR(32) NOT NULL DEFAULT 'DRAFT',
+    deleted_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_animes_public_latest ON animes (
+    release_date DESC NULLS LAST,
+    release_year DESC NULLS LAST,
+    id DESC
+)
+WHERE deleted_at IS NULL
+    AND publish_status = 'PUBLISHED';
+
+CREATE INDEX idx_animes_public_filter ON animes (
+    category_id,
+    release_year,
+    release_season,
+    region,
+    broadcast_status
+)
+WHERE deleted_at IS NULL
+    AND publish_status = 'PUBLISHED';
+
+CREATE INDEX idx_animes_calendar ON animes (
+    broadcast_weekday,
+    release_date DESC NULLS LAST,
+    id DESC
+)
+WHERE deleted_at IS NULL
+    AND publish_status = 'PUBLISHED'
+    AND broadcast_status = 'AIRING'
+    AND broadcast_weekday IS NOT NULL;
+
+CREATE INDEX idx_animes_admin_query ON animes (
+    publish_status,
+    category_id,
+    created_at DESC,
+    id DESC
+)
+WHERE deleted_at IS NULL;
+
+CREATE INDEX idx_animes_category_active ON animes (category_id)
+WHERE deleted_at IS NULL;
+
+COMMENT ON TABLE animes IS '番剧主表';
+COMMENT ON COLUMN animes.id IS '主键 ID (雪花算法)';
+COMMENT ON COLUMN animes.title IS '番剧中文标题';
+COMMENT ON COLUMN animes.original_title IS '番剧原名';
+COMMENT ON COLUMN animes.aliases IS '番剧别名列表';
+COMMENT ON COLUMN animes.summary IS '番剧简介';
+COMMENT ON COLUMN animes.category_id IS '所属主分类 ID';
+COMMENT ON COLUMN animes.cover_file_id IS '封面文件 ID';
+COMMENT ON COLUMN animes.cover_object_key IS '封面对象相对路径';
+COMMENT ON COLUMN animes.banner_file_id IS '头图文件 ID';
+COMMENT ON COLUMN animes.banner_object_key IS '头图对象相对路径';
+COMMENT ON COLUMN animes.studio IS '动画制作公司';
+COMMENT ON COLUMN animes.region IS '制作国家或地区';
+COMMENT ON COLUMN animes.release_date IS '首播或上映日期';
+COMMENT ON COLUMN animes.release_year IS '首播年份';
+COMMENT ON COLUMN animes.release_season IS '放送季度';
+COMMENT ON COLUMN animes.broadcast_weekday IS '周更放送星期';
+COMMENT ON COLUMN animes.total_episodes IS '总集数';
+COMMENT ON COLUMN animes.broadcast_status IS '连载放送状态';
+COMMENT ON COLUMN animes.publish_status IS '平台上下架状态';
+COMMENT ON COLUMN animes.deleted_at IS '逻辑删除时间 (UTC)';
+COMMENT ON COLUMN animes.created_at IS '创建时间 (UTC)';
+COMMENT ON COLUMN animes.updated_at IS '更新时间 (UTC)';
+```
+
+---
+
+## anime_tags 表
+
+存储番剧与标签的多对多关联关系（使用复合主键天然防重）。
+
+**字段**
+
+| 字段名 | 类型 | 约束 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `anime_id` | `BIGINT` | `PK, NOT NULL` | 番剧 ID（逻辑关联 `animes.id`） |
+| `tag_id` | `BIGINT` | `PK, NOT NULL` | 标签 ID（逻辑关联 `tags.id`） |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 关联创建时间（UTC） |
+
+**索引**
+
+| 索引名 | 类型 | 字段 | 理由 |
+| :--- | :--- | :--- | :--- |
+| `anime_tags_pkey` | 复合主键 | `(anime_id, tag_id)` | 保证同一番剧不重复绑定同一标签，并支撑按番剧批量加载关联标签与编辑重建 |
+| `idx_anime_tags_tag_anime` | 普通索引 | `(tag_id, anime_id)` | 支撑 C 端按多标签 `AND` 交集检索番剧以及删除标签时按 `tag_id` 快速解绑 |
+
+**关系**
+
+| 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
+| :--- | :--- | :--- | :--- |
+| N:1（无外键） | `animes`（同库 `yozora_anime`） | `anime_tags.anime_id` → `animes.id` | 番剧逻辑删除时同步清理对应关联记录 |
+| N:1（无外键） | `tags`（同库 `yozora_anime`） | `anime_tags.tag_id` → `tags.id` | 标签物理删除时同步解绑对应关联记录 |
+
+**建表 SQL**
+
+```sql
+CREATE TABLE anime_tags (
+    anime_id BIGINT NOT NULL,
+    tag_id BIGINT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (anime_id, tag_id)
+);
+
+CREATE INDEX idx_anime_tags_tag_anime ON anime_tags (tag_id, anime_id);
+
+COMMENT ON TABLE anime_tags IS '番剧标签关联表';
+COMMENT ON COLUMN anime_tags.anime_id IS '番剧 ID';
+COMMENT ON COLUMN anime_tags.tag_id IS '标签 ID';
+COMMENT ON COLUMN anime_tags.created_at IS '关联创建时间 (UTC)';
 ```

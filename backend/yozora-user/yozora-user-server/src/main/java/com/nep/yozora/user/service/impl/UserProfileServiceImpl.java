@@ -9,12 +9,9 @@ import org.springframework.util.StringUtils;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.common.core.context.AccountType;
 import com.nep.yozora.common.core.exception.BusinessException;
-import com.nep.yozora.common.core.response.ApiCode;
-import com.nep.yozora.common.core.response.ApiResponse;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.web.file.FileUrlResolver;
-import com.nep.yozora.file.api.client.FileInternalClient;
-import com.nep.yozora.file.api.constants.FileApiCode;
+import com.nep.yozora.file.api.helper.FileAssetHelper;
 import com.nep.yozora.file.api.model.dto.FileObjectDTO;
 import com.nep.yozora.file.api.model.enums.FileCategory;
 import com.nep.yozora.user.api.constants.UserApiCode;
@@ -27,17 +24,14 @@ import com.nep.yozora.user.model.entity.UserProfile;
 import com.nep.yozora.user.model.vo.UserProfileVO;
 import com.nep.yozora.user.service.UserProfileService;
 
-import feign.FeignException;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserProfileServiceImpl implements UserProfileService {
     private final UserAccountMapper userAccountMapper;
     private final UserProfileMapper userProfileMapper;
-    private final FileInternalClient fileInternalClient;
+    private final FileAssetHelper fileAssetHelper;
     private final FileUrlResolver fileUrlResolver;
 
     /**
@@ -109,8 +103,12 @@ public class UserProfileServiceImpl implements UserProfileService {
             return;
         }
 
-        // 获取并校验新头像文件的合法性，同时获取当前 UTC 时间
-        FileObjectDTO file = fetchAndValidateAvatarFile(userId, newAvatarFileId);
+        // 获取并校验新头像文件为当前用户上传的公开图片资源
+        FileObjectDTO file = fileAssetHelper.requirePublicAsset(
+                newAvatarFileId, FileCategory.IMAGE, UserApiCode.AVATAR_FILE_INVALID);
+        if (!file.isOwnedBy(userId, AccountType.USER)) {
+            throw new BusinessException(UserApiCode.AVATAR_FILE_INVALID);
+        }
         OffsetDateTime now = TimeUtils.utcNow();
 
         // 更新账号表中的头像文件 ID、对象相对路径与更新时间
@@ -121,9 +119,7 @@ public class UserProfileServiceImpl implements UserProfileService {
                 .set(UserAccount::getUpdatedAt, now));
 
         // 存在旧头像文件时静默清理
-        if (oldAvatarFileId != null) {
-            deleteOldAvatarQuietly(oldAvatarFileId, userId);
-        }
+        fileAssetHelper.deleteQuietly(oldAvatarFileId);
     }
 
     /**
@@ -150,9 +146,7 @@ public class UserProfileServiceImpl implements UserProfileService {
                 .set(UserAccount::getUpdatedAt, TimeUtils.utcNow()));
 
         // 存在旧头像文件时静默清理
-        if (oldAvatarFileId != null) {
-            deleteOldAvatarQuietly(oldAvatarFileId, userId);
-        }
+        fileAssetHelper.deleteQuietly(oldAvatarFileId);
     }
 
     /**
@@ -192,53 +186,6 @@ public class UserProfileServiceImpl implements UserProfileService {
             throw new BusinessException(UserApiCode.USER_NOT_FOUND);
         }
         return profile;
-    }
-
-    /**
-     * 获取并校验用户头像文件是否合法
-     *
-     * @param userId 用户 ID
-     * @param fileId 文件 ID
-     * @return 校验通过的文件对象
-     */
-    private FileObjectDTO fetchAndValidateAvatarFile(Long userId, Long fileId) {
-        ApiResponse<FileObjectDTO> response;
-        try {
-            // 调用内部文件服务查询文件元信息
-            response = fileInternalClient.getFile(fileId);
-        } catch (BusinessException ex) {
-            // 文件不存在时转换为头像文件无效异常
-            if (FileApiCode.FILE_NOT_FOUND.code().equals(ex.getApiCode().code())) {
-                throw new BusinessException(UserApiCode.AVATAR_FILE_INVALID);
-            }
-            throw ex;
-        } catch (FeignException ex) {
-            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "文件服务暂不可用, 请稍后重试", ex);
-        }
-
-        // 校验文件存在、为可用的公开图片资源且归属于当前用户
-        FileObjectDTO file = response != null ? response.data() : null;
-        if (file == null ||
-                !file.isAvailablePublicAsset(FileCategory.IMAGE) ||
-                !file.isOwnedBy(userId, AccountType.USER)) {
-            throw new BusinessException(UserApiCode.AVATAR_FILE_INVALID);
-        }
-        return file;
-    }
-
-    /**
-     * 静默删除用户旧头像文件，失败仅记录告警日志
-     *
-     * @param fileId 旧头像文件 ID
-     * @param userId 用户 ID
-     */
-    private void deleteOldAvatarQuietly(Long fileId, Long userId) {
-        try {
-            // 调用内部文件服务删除旧头像
-            fileInternalClient.deleteFile(fileId);
-        } catch (Exception ex) {
-            log.warn("清理用户旧头像文件失败: userId={}, fileId={}", userId, fileId, ex);
-        }
     }
 
 }

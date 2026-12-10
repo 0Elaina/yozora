@@ -19,6 +19,10 @@
         </dependency>
         <dependency>
             <groupId>com.nep.yozora</groupId>
+            <artifactId>yozora-file-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.nep.yozora</groupId>
             <artifactId>yozora-common-web</artifactId>
         </dependency>
         <dependency>

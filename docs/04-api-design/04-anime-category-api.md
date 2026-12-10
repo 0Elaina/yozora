@@ -8,6 +8,7 @@
 | :--- | :--- | :--- |
 | `404` | `CATEGORY_NOT_FOUND` | 分类不存在 |
 | `409` | `CATEGORY_ALREADY_EXISTS` | 分类编码或名称已存在 |
+| `409` | `CATEGORY_IN_USE` | 分类下存在关联番剧，无法删除 |
 
 ---
 
@@ -227,7 +228,7 @@ C 端公开查询全部启用状态的分类列表（按 `sortOrder` 升序、`i
 
 ## DELETE /api/v1/admin/categories/{categoryId}
 
-管理员物理删除单个分类，成功后清理 C 端分类缓存。
+管理员物理删除单个分类（存在未逻辑删除的关联番剧时拒绝删除），成功后清理 C 端分类缓存。
 
 **请求参数**
 
@@ -252,13 +253,14 @@ C 端公开查询全部启用状态的分类列表（按 `sortOrder` 升序、`i
 | `401` | `UNAUTHORIZED` |
 | `403` | `FORBIDDEN` |
 | `404` | `CATEGORY_NOT_FOUND` |
+| `409` | `CATEGORY_IN_USE` |
 | `429` | `TOO_MANY_REQUESTS` |
 
 ---
 
 ## POST /api/v1/admin/categories/batch-delete
 
-管理员批量物理删除分类（去重幂等跳过不存在 ID，有实际删除时清理 C 端分类缓存）。
+管理员批量物理删除分类（存在未逻辑删除的关联番剧时整体拒绝删除；去重幂等跳过不存在 ID，有实际删除时清理 C 端分类缓存）。
 
 **请求参数**
 
@@ -282,4 +284,5 @@ C 端公开查询全部启用状态的分类列表（按 `sortOrder` 升序、`i
 | `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
 | `401` | `UNAUTHORIZED` |
 | `403` | `FORBIDDEN` |
+| `409` | `CATEGORY_IN_USE` |
 | `429` | `TOO_MANY_REQUESTS` |

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nep.yozora.anime.catalog.mapper.AnimeMapper">
+
+    <sql id="PublicListColumns">
+        id,
+        title,
+        original_title,
+        category_id,
+        cover_object_key,
+        region,
+        release_date,
+        release_year,
+        release_season,
+        broadcast_weekday,
+        total_episodes,
+        broadcast_status
+    </sql>
+
+    <select id="selectPublicPage" resultType="com.nep.yozora.anime.catalog.model.entity.Anime">
+        SELECT
+            <include refid="PublicListColumns"/>
+        FROM animes
+        WHERE deleted_at IS NULL
+          AND publish_status = 'PUBLISHED'
+        <if test="query.categoryId != null">
+            AND category_id = #{query.categoryId}
+        </if>
+        <if test="query.year != null">
+            AND release_year = #{query.year}
+        </if>
+        <if test="query.season != null">
+            AND release_season = #{query.season}
+        </if>
+        <if test="query.region != null">
+            AND region = #{query.region}
+        </if>
+        <if test="query.broadcastStatus != null">
+            AND broadcast_status = #{query.broadcastStatus}
+        </if>
+        <if test="tagIds != null and tagCount > 0">
+            AND id IN (
+                SELECT anime_id
+                FROM anime_tags
+                WHERE tag_id IN
+                <foreach collection="tagIds" item="tagId" open="(" separator="," close=")">
+                    #{tagId}
+                </foreach>
+                GROUP BY anime_id
+                HAVING COUNT(*) = #{tagCount}
+            )
+        </if>
+        <choose>
+            <when test="sort != null and sort.name() == 'NEWEST'">
+                ORDER BY created_at DESC, id DESC
+            </when>
+            <otherwise>
+                ORDER BY release_date DESC NULLS LAST,
+                         release_year DESC NULLS LAST,
+                         id DESC
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="selectCalendarAnimes" resultType="com.nep.yozora.anime.catalog.model.entity.Anime">
+        SELECT
+            <include refid="PublicListColumns"/>
+        FROM animes
+        WHERE deleted_at IS NULL
+          AND publish_status = 'PUBLISHED'
+          AND broadcast_status = 'AIRING'
+          AND broadcast_weekday IS NOT NULL
+        ORDER BY broadcast_weekday ASC,
+                 release_date DESC NULLS LAST,
+                 id DESC
+    </select>
+
+</mapper>

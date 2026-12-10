@@ -2,6 +2,7 @@ package com.nep.yozora.anime.category.service.impl;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.springframework.dao.DuplicateKeyException;
@@ -11,6 +12,11 @@ import org.springframework.util.StringUtils;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
+import com.nep.yozora.anime.catalog.constants.CatalogRedisConstants;
+import com.nep.yozora.anime.catalog.mapper.AnimeMapper;
+import com.nep.yozora.anime.catalog.model.entity.Anime;
+import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
+import com.nep.yozora.anime.category.constants.CategoryRedisConstants;
 import com.nep.yozora.anime.category.mapper.CategoryMapper;
 import com.nep.yozora.anime.category.model.dto.BatchDeleteCategoriesRequest;
 import com.nep.yozora.anime.category.model.dto.BatchUpdateCategoryStatusRequest;
@@ -30,7 +36,6 @@ import com.nep.yozora.common.core.utils.SqlUtils;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.utils.PageUtils;
 import com.nep.yozora.common.redis.helper.RedisHelper;
-import com.nep.yozora.common.redis.utils.RedisKeyUtils;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,14 +48,10 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class CategoryServiceImpl implements CategoryService {
 
-    /**
-     * 公开番剧分类列表缓存键
-     */
-    private static final String PUBLIC_CACHE_KEY = RedisKeyUtils.of("anime", "categories", "public");
-
     private final CategoryMapper categoryMapper;
     private final RedisHelper redisHelper;
     private final AnimeCacheProperties animeCacheProperties;
+    private final AnimeMapper animeMapper;
 
     /**
      * 查询公开可用的番剧分类选项列表，优先读取缓存
@@ -60,7 +61,8 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     public List<CategoryOptionVO> listPublicCategories() {
         // 优先从 Redis 缓存获取公开分类列表
-        Optional<List<CategoryOptionVO>> cached = redisHelper.getJsonList(PUBLIC_CACHE_KEY, CategoryOptionVO.class);
+        Optional<List<CategoryOptionVO>> cached = redisHelper.getJsonList(CategoryRedisConstants.PUBLIC_LIST_KEY,
+                CategoryOptionVO.class);
         if (cached.isPresent()) {
             return cached.get();
         }
@@ -75,7 +77,7 @@ public class CategoryServiceImpl implements CategoryService {
                 .toList();
 
         // 回填缓存并返回分类选项列表
-        redisHelper.setJson(PUBLIC_CACHE_KEY, options, animeCacheProperties.taxonomyTtl());
+        redisHelper.setJson(CategoryRedisConstants.PUBLIC_LIST_KEY, options, animeCacheProperties.taxonomyTtl());
         return options;
     }
 
@@ -135,7 +137,7 @@ public class CategoryServiceImpl implements CategoryService {
         }
 
         // 清理公开分类缓存并记录操作日志
-        redisHelper.delete(PUBLIC_CACHE_KEY);
+        redisHelper.delete(CategoryRedisConstants.PUBLIC_LIST_KEY);
         log.info("管理端新增分类成功: operatorId={}, categoryId={}, code={}, name={}",
                 AuthContext.currentAccountId(), category.getId(), code, name);
         return String.valueOf(category.getId());
@@ -149,6 +151,12 @@ public class CategoryServiceImpl implements CategoryService {
      */
     @Override
     public void updateCategory(Long categoryId, SaveCategoryRequest request) {
+        // 查询旧分类记录，不存在时直接返回 404
+        Category existing = categoryMapper.selectById(categoryId);
+        if (existing == null) {
+            throw new BusinessException(AnimeApiCode.CATEGORY_NOT_FOUND);
+        }
+
         // 规范化编码、名称与默认排序值
         String code = request.code().strip().toLowerCase(Locale.ROOT);
         String name = request.name().strip();
@@ -167,13 +175,27 @@ public class CategoryServiceImpl implements CategoryService {
             throw new BusinessException(AnimeApiCode.CATEGORY_ALREADY_EXISTS);
         }
 
-        // 未命中任何记录时抛出分类不存在异常
+        // 并发删除兜底：未命中任何记录时抛出分类不存在异常
         if (updated == 0) {
             throw new BusinessException(AnimeApiCode.CATEGORY_NOT_FOUND);
         }
 
-        // 清理公开分类缓存并记录操作日志
-        redisHelper.delete(PUBLIC_CACHE_KEY);
+        // 清理公开分类缓存；仅当编码或名称变化时联动清理关联已上架番剧的目录缓存
+        redisHelper.delete(CategoryRedisConstants.PUBLIC_LIST_KEY);
+        boolean displayChanged = !Objects.equals(existing.getCode(), code) || !Objects.equals(existing.getName(), name);
+        if (displayChanged) {
+            List<Long> affectedAnimeIds = animeMapper.selectList(new LambdaQueryWrapper<Anime>()
+                            .select(Anime::getId)
+                            .eq(Anime::getCategoryId, categoryId)
+                            .eq(Anime::getPublishStatus, PublishStatus.PUBLISHED)
+                            .isNull(Anime::getDeletedAt))
+                    .stream()
+                    .map(Anime::getId)
+                    .toList();
+            if (!affectedAnimeIds.isEmpty()) {
+                redisHelper.delete(CatalogRedisConstants.publicKeys(affectedAnimeIds));
+            }
+        }
         log.info("管理端编辑分类成功: operatorId={}, categoryId={}, code={}, name={}",
                 AuthContext.currentAccountId(), categoryId, code, name);
     }
@@ -186,29 +208,7 @@ public class CategoryServiceImpl implements CategoryService {
      */
     @Override
     public void updateCategoryStatus(Long categoryId, UpdateCategoryStatusRequest request) {
-        // 查询分类记录，不存在时抛出异常
-        Category category = categoryMapper.selectById(categoryId);
-        if (category == null) {
-            throw new BusinessException(AnimeApiCode.CATEGORY_NOT_FOUND);
-        }
-
-        // 目标状态与当前状态一致时直接跳过更新
-        CategoryStatus targetStatus = request.status();
-        if (category.getStatus() == targetStatus) {
-            log.debug("分类状态未发生变化，跳过更新: categoryId={}, status={}", categoryId, targetStatus);
-            return;
-        }
-
-        // 更新分类状态与更新时间
-        categoryMapper.update(null, new LambdaUpdateWrapper<Category>()
-                .eq(Category::getId, categoryId)
-                .set(Category::getStatus, targetStatus)
-                .set(Category::getUpdatedAt, TimeUtils.utcNow()));
-
-        // 清理公开分类缓存并记录操作日志
-        redisHelper.delete(PUBLIC_CACHE_KEY);
-        log.info("管理端更新分类状态成功: operatorId={}, categoryId={}, oldStatus={}, newStatus={}",
-                AuthContext.currentAccountId(), categoryId, category.getStatus(), targetStatus);
+        updateCategoryStatuses(List.of(categoryId), request.status(), true);
     }
 
     /**
@@ -218,25 +218,7 @@ public class CategoryServiceImpl implements CategoryService {
      */
     @Override
     public void batchUpdateCategoryStatus(BatchUpdateCategoryStatusRequest request) {
-        // 提取目标状态并对分类 ID 列表去重
-        CategoryStatus targetStatus = request.status();
-        List<Long> distinctIds = request.categoryIds().stream().distinct().toList();
-
-        // 批量更新状态发生变更的分类记录
-        int updated = categoryMapper.update(null, new LambdaUpdateWrapper<Category>()
-                .in(Category::getId, distinctIds)
-                .ne(Category::getStatus, targetStatus)
-                .set(Category::getStatus, targetStatus)
-                .set(Category::getUpdatedAt, TimeUtils.utcNow()));
-
-        // 存在实际更新记录时清理公开分类缓存
-        if (updated > 0) {
-            redisHelper.delete(PUBLIC_CACHE_KEY);
-        }
-
-        // 记录批量更新状态的操作日志
-        log.info("管理端批量更新分类状态完成: operatorId={}, requestedCount={}, updatedCount={}, targetStatus={}",
-                AuthContext.currentAccountId(), distinctIds.size(), updated, targetStatus);
+        updateCategoryStatuses(request.categoryIds(), request.status(), false);
     }
 
     /**
@@ -246,35 +228,74 @@ public class CategoryServiceImpl implements CategoryService {
      */
     @Override
     public void deleteCategory(Long categoryId) {
-        // 根据 ID 删除分类，不存在时抛出异常
-        int deleted = categoryMapper.deleteById(categoryId);
-        if (deleted == 0) {
-            throw new BusinessException(AnimeApiCode.CATEGORY_NOT_FOUND);
-        }
-
-        // 清理公开分类缓存并记录操作日志
-        redisHelper.delete(PUBLIC_CACHE_KEY);
-        log.info("管理端删除分类成功: operatorId={}, categoryId={}", AuthContext.currentAccountId(), categoryId);
+        deleteCategoriesByIds(List.of(categoryId), true);
     }
 
     /**
-     * 批量删除番剧分类，有删除记录时清理公开分类缓存
+     * 批量删除番剧分类并清理公开分类缓存
      *
      * @param request 批量删除分类请求参数
      */
     @Override
     public void batchDeleteCategories(BatchDeleteCategoriesRequest request) {
-        // 去重后批量删除指定分类
-        List<Long> distinctIds = request.categoryIds().stream().distinct().toList();
+        deleteCategoriesByIds(request.categoryIds(), false);
+    }
+
+    /**
+     * 按 ID 集合更新分类启停状态并在有变更时清理公开分类缓存
+     *
+     * @param categoryIds   目标分类 ID 列表
+     * @param targetStatus  目标状态
+     * @param requireExists 是否要求目标分类必须存在
+     */
+    private void updateCategoryStatuses(List<Long> categoryIds, CategoryStatus targetStatus, boolean requireExists) {
+        List<Long> distinctIds = categoryIds.stream().distinct().toList();
+        if (requireExists && !categoryMapper.exists(new LambdaQueryWrapper<Category>().in(Category::getId, distinctIds))) {
+            throw new BusinessException(AnimeApiCode.CATEGORY_NOT_FOUND);
+        }
+
+        // 仅更新状态发生变化的分类记录
+        int updated = categoryMapper.update(null, new LambdaUpdateWrapper<Category>()
+                .in(Category::getId, distinctIds)
+                .ne(Category::getStatus, targetStatus)
+                .set(Category::getStatus, targetStatus)
+                .set(Category::getUpdatedAt, TimeUtils.utcNow()));
+        if (updated > 0) {
+            redisHelper.delete(CategoryRedisConstants.PUBLIC_LIST_KEY);
+        }
+
+        log.info("管理端更新分类状态完成: operatorId={}, requestedCount={}, updatedCount={}, targetStatus={}",
+                AuthContext.currentAccountId(), distinctIds.size(), updated, targetStatus);
+    }
+
+    /**
+     * 按 ID 集合校验无番剧引用后删除分类并清理公开分类缓存
+     *
+     * @param categoryIds   待删除分类 ID 列表
+     * @param requireExists 是否要求目标分类必须存在
+     */
+    private void deleteCategoriesByIds(List<Long> categoryIds, boolean requireExists) {
+        // 去重并校验分类是否仍被有效番剧引用
+        List<Long> distinctIds = categoryIds.stream().distinct().toList();
+        boolean inUse = animeMapper.exists(new LambdaQueryWrapper<Anime>()
+                .in(Anime::getCategoryId, distinctIds)
+                .isNull(Anime::getDeletedAt));
+        if (inUse) {
+            throw new BusinessException(AnimeApiCode.CATEGORY_IN_USE);
+        }
+
+        // 删除目标分类，单条删除未命中时抛出不存在异常
         int deleted = categoryMapper.deleteByIds(distinctIds);
+        if (requireExists && deleted == 0) {
+            throw new BusinessException(AnimeApiCode.CATEGORY_NOT_FOUND);
+        }
 
         // 存在实际删除记录时清理公开分类缓存
         if (deleted > 0) {
-            redisHelper.delete(PUBLIC_CACHE_KEY);
+            redisHelper.delete(CategoryRedisConstants.PUBLIC_LIST_KEY);
         }
 
-        // 记录批量删除分类的操作日志
-        log.info("管理端批量删除分类完成: operatorId={}, requestedCount={}, deletedCount={}",
+        log.info("管理端删除分类完成: operatorId={}, requestedCount={}, deletedCount={}",
                 AuthContext.currentAccountId(), distinctIds.size(), deleted);
     }
 }
