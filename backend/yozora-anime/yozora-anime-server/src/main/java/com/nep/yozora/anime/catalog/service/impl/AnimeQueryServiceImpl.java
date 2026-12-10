@@ -18,6 +18,7 @@ import org.springframework.util.StringUtils;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
+import com.nep.yozora.anime.catalog.constants.CatalogRedisConstants;
 import com.nep.yozora.anime.catalog.mapper.AnimeMapper;
 import com.nep.yozora.anime.catalog.mapper.AnimeTagMapper;
 import com.nep.yozora.anime.catalog.model.dto.AnimePageQuery;
@@ -45,7 +46,6 @@ import com.nep.yozora.common.core.response.PageResult;
 import com.nep.yozora.common.core.utils.SqlUtils;
 import com.nep.yozora.common.mybatis.utils.PageUtils;
 import com.nep.yozora.common.redis.helper.RedisHelper;
-import com.nep.yozora.common.redis.utils.RedisKeyUtils;
 import com.nep.yozora.common.web.file.FileUrlResolver;
 
 import lombok.RequiredArgsConstructor;
@@ -53,8 +53,6 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class AnimeQueryServiceImpl implements AnimeQueryService {
-    private static final String CALENDAR_CACHE_KEY = RedisKeyUtils.of("anime", "catalog", "calendar");
-
     private final AnimeMapper animeMapper;
     private final AnimeTagMapper animeTagMapper;
     private final CategoryMapper categoryMapper;
@@ -108,6 +106,12 @@ public class AnimeQueryServiceImpl implements AnimeQueryService {
      */
     @Override
     public AnimeDetailVO getPublicAnimeDetail(Long animeId) {
+        String cacheKey = CatalogRedisConstants.detailKey(animeId);
+        Optional<AnimeDetailVO> cached = redisHelper.getJson(cacheKey, AnimeDetailVO.class);
+        if (cached.isPresent()) {
+            return cached.get();
+        }
+
         // 查询未删除且已发布的番剧记录，不存在时抛出异常
         Anime anime = animeMapper.selectOne(new LambdaQueryWrapper<Anime>()
                 .eq(Anime::getId, animeId)
@@ -121,13 +125,15 @@ public class AnimeQueryServiceImpl implements AnimeQueryService {
         AnimeCategoryBriefVO category = loadCategoryMap(List.of(anime)).get(anime.getCategoryId());
         List<AnimeTagBriefVO> tags = loadTagMap(List.of(anime), true).getOrDefault(animeId, List.of());
 
-        // 解析封面与横幅地址并组装详情视图对象返回
-        return AnimeDetailVO.of(
+        // 解析封面与横幅地址并组装详情视图对象，回填缓存后返回
+        AnimeDetailVO detail = AnimeDetailVO.of(
                 anime,
                 fileUrlResolver.resolvePublicUrl(anime.getCoverObjectKey()),
                 fileUrlResolver.resolvePublicUrl(anime.getBannerObjectKey()),
                 category,
                 tags);
+        redisHelper.setJson(cacheKey, detail, animeCacheProperties.detailTtl());
+        return detail;
     }
 
     /**
@@ -139,7 +145,7 @@ public class AnimeQueryServiceImpl implements AnimeQueryService {
     public List<AnimeCalendarDayVO> listCalendar() {
         // 优先从 Redis 缓存获取追番日历数据
         Optional<List<AnimeCalendarDayVO>> cached = redisHelper.getJsonList(
-                CALENDAR_CACHE_KEY,
+                CatalogRedisConstants.CALENDAR_KEY,
                 AnimeCalendarDayVO.class);
         if (cached.isPresent()) {
             return cached.get();
@@ -164,7 +170,7 @@ public class AnimeQueryServiceImpl implements AnimeQueryService {
         // 按周一至周日顺序组装日历视图，回填缓存后返回
         List<AnimeCalendarDayVO> calendar = Arrays.stream(DayOfWeek.values())
                 .map(day -> new AnimeCalendarDayVO(day, grouped.getOrDefault(day, List.of()))).toList();
-        redisHelper.setJson(CALENDAR_CACHE_KEY, calendar, animeCacheProperties.calendarTtl());
+        redisHelper.setJson(CatalogRedisConstants.CALENDAR_KEY, calendar, animeCacheProperties.calendarTtl());
         return calendar;
     }
 
@@ -240,15 +246,6 @@ public class AnimeQueryServiceImpl implements AnimeQueryService {
                 fileUrlResolver.resolvePublicUrl(anime.getBannerObjectKey()),
                 loadCategoryMap(List.of(anime)).get(anime.getCategoryId()),
                 loadTagMap(List.of(anime), false).getOrDefault(animeId, List.of()));
-    }
-
-    /**
-     * 清理追番日历缓存
-     */
-    @Override
-    public void evictCalendarCache() {
-        // 删除 Redis 中的追番日历缓存键
-        redisHelper.delete(CALENDAR_CACHE_KEY);
     }
 
     /**

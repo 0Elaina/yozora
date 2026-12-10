@@ -13,6 +13,7 @@ import org.springframework.util.StringUtils;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
+import com.nep.yozora.anime.catalog.constants.CatalogRedisConstants;
 import com.nep.yozora.anime.catalog.mapper.AnimeMapper;
 import com.nep.yozora.anime.catalog.mapper.AnimeTagMapper;
 import com.nep.yozora.anime.catalog.model.dto.BatchDeleteAnimesRequest;
@@ -21,7 +22,6 @@ import com.nep.yozora.anime.catalog.model.entity.Anime;
 import com.nep.yozora.anime.catalog.model.entity.AnimeTag;
 import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
 import com.nep.yozora.anime.catalog.service.AnimeManageService;
-import com.nep.yozora.anime.catalog.service.AnimeQueryService;
 import com.nep.yozora.anime.category.mapper.CategoryMapper;
 import com.nep.yozora.anime.category.model.entity.Category;
 import com.nep.yozora.anime.tag.mapper.TagMapper;
@@ -30,6 +30,7 @@ import com.nep.yozora.common.core.context.AuthContext;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.handler.PgJsonbTypeHandler;
+import com.nep.yozora.common.redis.helper.RedisHelper;
 import com.nep.yozora.file.api.helper.FileAssetHelper;
 import com.nep.yozora.file.api.model.dto.FileObjectDTO;
 import com.nep.yozora.file.api.model.enums.FileCategory;
@@ -46,7 +47,7 @@ public class AnimeManageServiceImpl implements AnimeManageService {
     private final CategoryMapper categoryMapper;
     private final TagMapper tagMapper;
     private final FileAssetHelper fileAssetHelper;
-    private final AnimeQueryService animeQueryService;
+    private final RedisHelper redisHelper;
     private final TransactionTemplate transactionTemplate;
 
     /**
@@ -253,9 +254,9 @@ public class AnimeManageServiceImpl implements AnimeManageService {
             }
         });
 
-        // 已发布番剧同步刷新排期缓存
+        // 已发布番剧同步刷新公开缓存（放送日历与详情）
         if (existing.getPublishStatus() == PublishStatus.PUBLISHED) {
-            animeQueryService.evictCalendarCache();
+            redisHelper.delete(CatalogRedisConstants.publicKeys(animeId));
         }
 
         // 静默清理不再被引用的旧图片文件

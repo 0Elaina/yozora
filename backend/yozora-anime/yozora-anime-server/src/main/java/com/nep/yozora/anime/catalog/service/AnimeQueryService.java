@@ -51,9 +51,4 @@ public interface AnimeQueryService {
      * @return 番剧详情视图对象
      */
     AnimeManageDetailVO getManageAnimeDetail(Long animeId);
-
-    /**
-     * 清理追番日历缓存
-     */
-    void evictCalendarCache();
 }
