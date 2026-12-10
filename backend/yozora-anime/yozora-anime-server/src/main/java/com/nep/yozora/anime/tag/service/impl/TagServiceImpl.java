@@ -1,6 +1,7 @@
 package com.nep.yozora.anime.tag.service.impl;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,6 +18,7 @@ import org.springframework.util.StringUtils;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
+import com.nep.yozora.anime.catalog.constants.CatalogRedisConstants;
 import com.nep.yozora.anime.catalog.mapper.AnimeTagMapper;
 import com.nep.yozora.anime.catalog.model.entity.AnimeTag;
 import com.nep.yozora.anime.config.properties.AnimeCacheProperties;
@@ -239,187 +241,198 @@ public class TagServiceImpl implements TagService {
             throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
         }
 
-        // 清理公开标签缓存并记录操作日志
+        // 清理公开标签缓存与关联番剧目录缓存并记录操作日志
         redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
+        evictCatalogCaches(findBoundAnimeIds(List.of(tagId)));
         log.info("管理端编辑标签成功: operatorId={}, tagId={}, name={}, featured={}",
                 AuthContext.currentAccountId(), tagId, name, featured);
     }
 
     /**
-     * 更新单个番剧标签状态并清理公开标签缓存
+     * 更新单个番剧标签状态并清理公开标签及目录缓存
      *
      * @param tagId   标签 ID
      * @param request 更新标签状态请求参数
      */
     @Override
     public void updateTagStatus(Long tagId, UpdateTagStatusRequest request) {
-        // 查询标签记录，不存在时抛出异常
-        Tag tag = tagMapper.selectById(tagId);
-        if (tag == null) {
-            throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
-        }
-
-        // 目标状态与当前状态一致时直接跳过更新
-        TagStatus targetStatus = request.status();
-        if (tag.getStatus() == targetStatus) {
-            log.debug("标签状态未发生变化，跳过更新: tagId={}, status={}", tagId, targetStatus);
-            return;
-        }
-
-        // 更新标签状态与更新时间
-        tagMapper.update(null, new LambdaUpdateWrapper<Tag>()
-                .eq(Tag::getId, tagId)
-                .set(Tag::getStatus, targetStatus)
-                .set(Tag::getUpdatedAt, TimeUtils.utcNow()));
-
-        // 清理公开标签缓存并记录操作日志
-        redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
-        log.info("管理端更新标签状态成功: operatorId={}, tagId={}, oldStatus={}, newStatus={}",
-                AuthContext.currentAccountId(), tagId, tag.getStatus(), targetStatus);
+        updateTagStatuses(List.of(tagId), request.status(), true);
     }
 
     /**
-     * 批量更新番剧标签状态，有变更时清理公开标签缓存
+     * 批量更新番剧标签状态，有变更时清理公开标签及目录缓存
      *
      * @param request 批量更新标签状态请求参数
      */
     @Override
     public void batchUpdateTagStatus(BatchUpdateTagStatusRequest request) {
-        // 提取目标状态并对标签 ID 列表去重
-        TagStatus targetStatus = request.status();
-        List<Long> distinctIds = request.tagIds().stream().distinct().toList();
-
-        // 批量更新状态发生变更的标签记录
-        int updated = tagMapper.update(null, new LambdaUpdateWrapper<Tag>()
-                .in(Tag::getId, distinctIds)
-                .ne(Tag::getStatus, targetStatus)
-                .set(Tag::getStatus, targetStatus)
-                .set(Tag::getUpdatedAt, TimeUtils.utcNow()));
-
-        // 存在实际更新记录时清理公开标签缓存
-        if (updated > 0) {
-            redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
-        }
-
-        // 记录批量更新状态的操作日志
-        log.info("管理端批量更新标签状态完成: operatorId={}, requestedCount={}, updatedCount={}, targetStatus={}",
-                AuthContext.currentAccountId(), distinctIds.size(), updated, targetStatus);
+        updateTagStatuses(request.tagIds(), request.status(), false);
     }
 
     /**
-     * 更新单个番剧标签的推荐状态并清理公开标签缓存
+     * 更新单个番剧标签的推荐状态并清理公开标签及目录缓存
      *
      * @param tagId   标签 ID
      * @param request 更新标签推荐状态请求参数
      */
     @Override
     public void updateTagFeatured(Long tagId, UpdateTagFeaturedRequest request) {
-        // 查询标签记录，不存在时抛出异常
-        Tag tag = tagMapper.selectById(tagId);
-        if (tag == null) {
-            throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
-        }
-
-        // 目标推荐状态与当前状态一致时直接跳过更新
-        Boolean targetFeatured = request.featured();
-        if (targetFeatured.equals(tag.getFeatured())) {
-            log.debug("标签推荐状态未发生变化，跳过更新: tagId={}, featured={}", tagId, targetFeatured);
-            return;
-        }
-
-        // 更新标签推荐状态与更新时间
-        tagMapper.update(null, new LambdaUpdateWrapper<Tag>()
-                .eq(Tag::getId, tagId)
-                .set(Tag::getFeatured, targetFeatured)
-                .set(Tag::getUpdatedAt, TimeUtils.utcNow()));
-
-        // 清理公开标签缓存并记录操作日志
-        redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
-        log.info("管理端更新标签推荐状态成功: operatorId={}, tagId={}, oldFeatured={}, newFeatured={}",
-                AuthContext.currentAccountId(), tagId, tag.getFeatured(), targetFeatured);
+        updateTagsFeatured(List.of(tagId), Boolean.TRUE.equals(request.featured()), true);
     }
 
     /**
-     * 批量更新番剧标签的推荐状态，有变更时清理公开标签缓存
+     * 批量更新番剧标签的推荐状态，有变更时清理公开标签及目录缓存
      *
      * @param request 批量更新标签推荐状态请求参数
      */
     @Override
     public void batchUpdateTagFeatured(BatchUpdateTagFeaturedRequest request) {
-        // 提取目标推荐状态并对标签 ID 列表去重
-        Boolean targetFeatured = request.featured();
-        List<Long> distinctIds = request.tagIds().stream().distinct().toList();
-
-        // 批量更新推荐状态发生变更的标签记录
-        int updated = tagMapper.update(null, new LambdaUpdateWrapper<Tag>()
-                .in(Tag::getId, distinctIds)
-                .ne(Tag::getFeatured, targetFeatured)
-                .set(Tag::getFeatured, targetFeatured)
-                .set(Tag::getUpdatedAt, TimeUtils.utcNow()));
-
-        // 存在实际更新记录时清理公开标签缓存
-        if (updated > 0) {
-            redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
-        }
-
-        // 记录批量更新推荐状态的操作日志
-        log.info("管理端批量更新标签推荐状态完成: operatorId={}, requestedCount={}, updatedCount={}, targetFeatured={}",
-                AuthContext.currentAccountId(), distinctIds.size(), updated, targetFeatured);
+        updateTagsFeatured(request.tagIds(), Boolean.TRUE.equals(request.featured()), false);
     }
 
     /**
-     * 删除单个番剧标签，同步解绑番剧标签关联并清理公开标签缓存
+     * 删除单个番剧标签，同步解绑番剧标签关联并清理公开标签及目录缓存
      *
      * @param tagId 标签 ID
      */
     @Override
     public void deleteTag(Long tagId) {
-        // 在事务内删除标签并同步解绑该标签的全部番剧关联
-        Integer deleted = transactionTemplate.execute(status -> {
-            int count = tagMapper.deleteById(tagId);
-            if (count > 0) {
-                animeTagMapper.delete(new LambdaQueryWrapper<AnimeTag>()
-                        .eq(AnimeTag::getTagId, tagId));
-            }
-            return count;
-        });
-
-        // 目标标签不存在时抛出异常
-        if (deleted == null || deleted == 0) {
-            throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
-        }
-
-        // 事务提交后清理公开标签缓存并记录操作日志
-        redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
-        log.info("管理端删除标签成功: operatorId={}, tagId={}", AuthContext.currentAccountId(), tagId);
+        deleteTagsByIds(List.of(tagId), true);
     }
 
     /**
-     * 批量删除番剧标签，同步解绑番剧标签关联并在有删除记录时清理公开标签缓存
+     * 批量删除番剧标签，同步解绑番剧标签关联并在有删除记录时清理公开标签及目录缓存
      *
      * @param request 批量删除标签请求参数
      */
     @Override
     public void batchDeleteTags(BatchDeleteTagsRequest request) {
-        // 去重后在事务内批量删除标签并同步解绑对应的番剧关联
-        List<Long> distinctIds = request.tagIds().stream().distinct().toList();
+        deleteTagsByIds(request.tagIds(), false);
+    }
+
+    /**
+     * 按 ID 集合更新标签启停状态并联动清理缓存
+     *
+     * @param tagIds        目标标签 ID 列表
+     * @param targetStatus  目标状态
+     * @param requireExists 是否要求目标标签必须存在
+     */
+    private void updateTagStatuses(List<Long> tagIds, TagStatus targetStatus, boolean requireExists) {
+        List<Long> distinctIds = tagIds.stream().distinct().toList();
+        if (requireExists && !tagMapper.exists(new LambdaQueryWrapper<Tag>().in(Tag::getId, distinctIds))) {
+            throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
+        }
+
+        // 仅更新状态发生变化的标签记录
+        int updated = tagMapper.update(null, new LambdaUpdateWrapper<Tag>()
+                .in(Tag::getId, distinctIds)
+                .ne(Tag::getStatus, targetStatus)
+                .set(Tag::getStatus, targetStatus)
+                .set(Tag::getUpdatedAt, TimeUtils.utcNow()));
+        if (updated > 0) {
+            redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
+            evictCatalogCaches(findBoundAnimeIds(distinctIds));
+        }
+
+        log.info("管理端更新标签状态完成: operatorId={}, requestedCount={}, updatedCount={}, targetStatus={}",
+                AuthContext.currentAccountId(), distinctIds.size(), updated, targetStatus);
+    }
+
+    /**
+     * 按 ID 集合更新标签推荐展示标记并联动清理缓存
+     *
+     * @param tagIds         目标标签 ID 列表
+     * @param targetFeatured 目标推荐展示标记
+     * @param requireExists  是否要求目标标签必须存在
+     */
+    private void updateTagsFeatured(List<Long> tagIds, boolean targetFeatured, boolean requireExists) {
+        List<Long> distinctIds = tagIds.stream().distinct().toList();
+        if (requireExists && !tagMapper.exists(new LambdaQueryWrapper<Tag>().in(Tag::getId, distinctIds))) {
+            throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
+        }
+
+        // 仅更新推荐状态发生变化的标签记录
+        int updated = tagMapper.update(null, new LambdaUpdateWrapper<Tag>()
+                .in(Tag::getId, distinctIds)
+                .ne(Tag::getFeatured, targetFeatured)
+                .set(Tag::getFeatured, targetFeatured)
+                .set(Tag::getUpdatedAt, TimeUtils.utcNow()));
+        if (updated > 0) {
+            redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
+            evictCatalogCaches(findBoundAnimeIds(distinctIds));
+        }
+
+        log.info("管理端更新标签推荐状态完成: operatorId={}, requestedCount={}, updatedCount={}, targetFeatured={}",
+                AuthContext.currentAccountId(), distinctIds.size(), updated, targetFeatured);
+    }
+
+    /**
+     * 按 ID 集合删除标签、解绑番剧关联并联动清理缓存
+     *
+     * @param tagIds        待删除标签 ID 列表
+     * @param requireExists 是否要求目标标签必须存在
+     */
+    private void deleteTagsByIds(List<Long> tagIds, boolean requireExists) {
+        List<Long> distinctIds = tagIds.stream().distinct().toList();
+        List<Long> boundAnimeIds = new ArrayList<>();
+
+        // 在事务内删除标签、记录受影响番剧并解绑关联
         Integer deleted = transactionTemplate.execute(status -> {
+            boundAnimeIds.clear();
             int count = tagMapper.deleteByIds(distinctIds);
             if (count > 0) {
-                animeTagMapper.delete(new LambdaQueryWrapper<AnimeTag>()
-                        .in(AnimeTag::getTagId, distinctIds));
+                boundAnimeIds.addAll(findBoundAnimeIds(distinctIds));
+                if (!boundAnimeIds.isEmpty()) {
+                    animeTagMapper.delete(new LambdaQueryWrapper<AnimeTag>()
+                            .in(AnimeTag::getTagId, distinctIds));
+                }
             }
             return count;
         });
 
-        // 事务提交后存在实际删除记录时清理公开标签缓存
         int deletedCount = deleted == null ? 0 : deleted;
-        if (deletedCount > 0) {
-            redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
+        if (requireExists && deletedCount == 0) {
+            throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
         }
 
-        // 记录批量删除标签的操作日志
-        log.info("管理端批量删除标签完成: operatorId={}, requestedCount={}, deletedCount={}",
+        // 事务提交后存在实际删除时清理公开标签与关联番剧目录缓存
+        if (deletedCount > 0) {
+            redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
+            evictCatalogCaches(boundAnimeIds);
+        }
+
+        log.info("管理端删除标签完成: operatorId={}, requestedCount={}, deletedCount={}",
                 AuthContext.currentAccountId(), distinctIds.size(), deletedCount);
+    }
+
+    /**
+     * 查询绑定了指定标签集合的去重番剧 ID 列表
+     *
+     * @param tagIds 标签 ID 集合
+     * @return 去重后的番剧 ID 列表
+     */
+    private List<Long> findBoundAnimeIds(Collection<Long> tagIds) {
+        if (tagIds == null || tagIds.isEmpty()) {
+            return List.of();
+        }
+        return animeTagMapper.selectList(new LambdaQueryWrapper<AnimeTag>()
+                        .select(AnimeTag::getAnimeId)
+                        .in(AnimeTag::getTagId, tagIds))
+                .stream()
+                .map(AnimeTag::getAnimeId)
+                .distinct()
+                .toList();
+    }
+
+    /**
+     * 清理受标签变更影响的番剧放送日历与详情缓存
+     *
+     * @param animeIds 受影响的番剧 ID 集合
+     */
+    private void evictCatalogCaches(Collection<Long> animeIds) {
+        if (animeIds == null || animeIds.isEmpty()) {
+            return;
+        }
+        redisHelper.delete(CatalogRedisConstants.publicKeys(animeIds));
     }
 }
