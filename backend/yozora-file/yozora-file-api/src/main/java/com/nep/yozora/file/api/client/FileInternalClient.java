@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
 import com.nep.yozora.common.core.response.ApiResponse;
+import com.nep.yozora.file.api.model.dto.FileBatchDeleteRequest;
 import com.nep.yozora.file.api.model.dto.FileBatchQueryRequest;
 import com.nep.yozora.file.api.model.dto.FileObjectDTO;
 
@@ -47,4 +48,13 @@ public interface FileInternalClient {
      */
     @DeleteMapping("/{fileId}")
     ApiResponse<Void> deleteFile(@PathVariable Long fileId);
+
+    /**
+     * 批量删除文件
+     *
+     * @param request 批量删除文件请求参数
+     * @return 统一响应结果
+     */
+    @PostMapping("/batch-delete")
+    ApiResponse<Void> batchDeleteFiles(@Valid @RequestBody FileBatchDeleteRequest request);
 }

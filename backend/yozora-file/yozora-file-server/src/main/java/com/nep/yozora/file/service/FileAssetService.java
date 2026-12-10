@@ -166,4 +166,29 @@ public class FileAssetService {
         List<FileObject> files = fileObjectMapper.selectByIds(distinctIds);
         return files.stream().map(item -> item.toDTO(objectStorageService.resolveAccessUrl(item, false))).toList();
     }
+
+    /**
+     * 批量逻辑删除文件
+     *
+     * @param fileIds 文件 ID 列表
+     */
+    public void batchSoftDeleteFiles(List<Long> fileIds) {
+        if (fileIds == null || fileIds.isEmpty()) {
+            return;
+        }
+
+        // 对文件 ID 去重
+        List<Long> distinctIds = fileIds.stream().distinct().toList();
+        OffsetDateTime now = TimeUtils.utcNow();
+
+        // 批量更新未删除文件的状态与删除时间
+        int updated = fileObjectMapper.update(null, new LambdaUpdateWrapper<FileObject>()
+                .in(FileObject::getId, distinctIds)
+                .ne(FileObject::getStatus, FileStatus.DELETED)
+                .set(FileObject::getStatus, FileStatus.DELETED)
+                .set(FileObject::getDeletedAt, now)
+                .set(FileObject::getUpdatedAt, now));
+
+        log.info("内部批量逻辑删除文件完成: requestedCount={}, updatedCount={}", distinctIds.size(), updated);
+    }
 }
