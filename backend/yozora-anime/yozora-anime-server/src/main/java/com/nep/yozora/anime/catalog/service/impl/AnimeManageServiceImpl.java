@@ -1,6 +1,7 @@
 package com.nep.yozora.anime.catalog.service.impl;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -259,18 +260,19 @@ public class AnimeManageServiceImpl implements AnimeManageService {
             redisHelper.delete(CatalogRedisConstants.publicKeys(animeId));
         }
 
-        // 静默清理不再被引用的旧图片文件
+        // 收集被替换或清空的旧图片并静默清理未被其他番剧引用的文件
+        Set<Long> obsoleteFileIds = new HashSet<>();
         if (existing.getCoverFileId() != null
                 && !Objects.equals(existing.getCoverFileId(), newCoverFileId)
                 && !Objects.equals(existing.getCoverFileId(), newBannerFileId)) {
-            fileAssetHelper.deleteQuietly(existing.getCoverFileId());
+            obsoleteFileIds.add(existing.getCoverFileId());
         }
         if (existing.getBannerFileId() != null
-                && !Objects.equals(existing.getBannerFileId(), existing.getCoverFileId())
                 && !Objects.equals(existing.getBannerFileId(), newBannerFileId)
                 && !Objects.equals(existing.getBannerFileId(), newCoverFileId)) {
-            fileAssetHelper.deleteQuietly(existing.getBannerFileId());
+            obsoleteFileIds.add(existing.getBannerFileId());
         }
+        deleteUnreferencedFilesQuietly(obsoleteFileIds);
         log.info("管理端编辑番剧成功: operatorId={}, animeId={}, title={}", AuthContext.currentAccountId(), animeId, title);
     }
 
@@ -281,30 +283,7 @@ public class AnimeManageServiceImpl implements AnimeManageService {
      */
     @Override
     public void deleteAnime(Long animeId) {
-        // 校验番剧存在且处于未发布状态
-        Anime anime = requireActiveAnime(animeId);
-        if (anime.getPublishStatus() == PublishStatus.PUBLISHED) {
-            throw new BusinessException(AnimeApiCode.ANIME_DELETE_FORBIDDEN);
-        }
-        OffsetDateTime now = TimeUtils.utcNow();
-
-        // 在事务内逻辑删除番剧并清理标签关联
-        transactionTemplate.executeWithoutResult(status -> {
-            animeMapper.update(null, new LambdaUpdateWrapper<Anime>()
-                    .eq(Anime::getId, animeId)
-                    .isNull(Anime::getDeletedAt)
-                    .set(Anime::getDeletedAt, now)
-                    .set(Anime::getUpdatedAt, now));
-            animeTagMapper.delete(new LambdaQueryWrapper<AnimeTag>()
-                    .eq(AnimeTag::getAnimeId, animeId));
-        });
-
-        // 静默清理关联的封面与横幅文件
-        fileAssetHelper.deleteQuietly(anime.getCoverFileId());
-        if (anime.getBannerFileId() != null && !Objects.equals(anime.getBannerFileId(), anime.getCoverFileId())) {
-            fileAssetHelper.deleteQuietly(anime.getBannerFileId());
-        }
-        log.info("管理端逻辑删除番剧成功: operatorId={}, animeId={}", AuthContext.currentAccountId(), animeId);
+        deleteAnimesByIds(List.of(animeId), true);
     }
 
     /**
@@ -314,12 +293,25 @@ public class AnimeManageServiceImpl implements AnimeManageService {
      */
     @Override
     public void batchDeleteAnimes(BatchDeleteAnimesRequest request) {
-        // 查询有效番剧并校验是否包含已发布记录
-        List<Long> distinctIds = request.animeIds().stream().distinct().toList();
+        deleteAnimesByIds(request.animeIds(), false);
+    }
+
+    /**
+     * 按 ID 集合逻辑删除未发布的番剧、清理标签关联并静默删除无引用图片
+     *
+     * @param animeIds      待删除的番剧 ID 列表
+     * @param requireExists 是否要求目标番剧必须存在（单条删除为 true，批量删除幂等跳过为 false）
+     */
+    private void deleteAnimesByIds(List<Long> animeIds, boolean requireExists) {
+        // 去重后查询有效番剧并校验存在性与发布状态
+        List<Long> distinctIds = animeIds.stream().distinct().toList();
         List<Anime> targets = animeMapper.selectList(new LambdaQueryWrapper<Anime>()
                 .in(Anime::getId, distinctIds)
                 .isNull(Anime::getDeletedAt));
         if (targets.isEmpty()) {
+            if (requireExists) {
+                throw new BusinessException(AnimeApiCode.ANIME_NOT_FOUND);
+            }
             return;
         }
         if (targets.stream().anyMatch(anime -> anime.getPublishStatus() == PublishStatus.PUBLISHED)) {
@@ -328,7 +320,7 @@ public class AnimeManageServiceImpl implements AnimeManageService {
         List<Long> targetIds = targets.stream().map(Anime::getId).toList();
         OffsetDateTime now = TimeUtils.utcNow();
 
-        // 在事务内批量逻辑删除番剧并清理标签关联
+        // 在事务内逻辑删除番剧并清理标签关联
         transactionTemplate.executeWithoutResult(status -> {
             animeMapper.update(null, new LambdaUpdateWrapper<Anime>()
                     .in(Anime::getId, targetIds)
@@ -339,7 +331,7 @@ public class AnimeManageServiceImpl implements AnimeManageService {
                     .in(AnimeTag::getAnimeId, targetIds));
         });
 
-        // 收集并静默清理关联的封面与横幅文件
+        // 收集关联封面与横幅并在排除其他番剧引用后静默清理
         Set<Long> obsoleteFileIds = new HashSet<>();
         for (Anime anime : targets) {
             if (anime.getCoverFileId() != null) {
@@ -349,9 +341,9 @@ public class AnimeManageServiceImpl implements AnimeManageService {
                 obsoleteFileIds.add(anime.getBannerFileId());
             }
         }
-        fileAssetHelper.deleteAllQuietly(obsoleteFileIds);
-        log.info("管理端批量逻辑删除番剧完成: operatorId={}, requestedCount={}, deletedCount={}", AuthContext.currentAccountId(),
-                distinctIds.size(), targetIds.size());
+        deleteUnreferencedFilesQuietly(obsoleteFileIds);
+        log.info("管理端逻辑删除番剧完成: operatorId={}, requestedCount={}, deletedCount={}",
+                AuthContext.currentAccountId(), distinctIds.size(), targetIds.size());
     }
 
     /**
@@ -388,5 +380,37 @@ public class AnimeManageServiceImpl implements AnimeManageService {
             throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
         }
         return distinctIds;
+    }
+
+    /**
+     * 静默清理未被有效番剧引用的文件
+     *
+     * @param fileIds 待检查的文件 ID 集合
+     */
+    private void deleteUnreferencedFilesQuietly(Collection<Long> fileIds) {
+        if (fileIds == null || fileIds.isEmpty()) {
+            return;
+        }
+        Set<Long> pending = new HashSet<>(fileIds);
+
+        // 查询仍被有效番剧引用的文件记录
+        List<Anime> animes = animeMapper.selectList(new LambdaQueryWrapper<Anime>()
+                .select(Anime::getCoverFileId, Anime::getBannerFileId)
+                .isNull(Anime::getDeletedAt)
+                .and(
+                        w -> w.in(Anime::getCoverFileId, pending)
+                                .or()
+                                .in(Anime::getBannerFileId, pending)));
+
+        // 从待删集合中剔除仍被引用的文件 ID
+        animes.forEach(anime -> {
+            pending.remove(anime.getCoverFileId());
+            pending.remove(anime.getBannerFileId());
+        });
+
+        // 静默批量删除剩余无引用的文件
+        if (!pending.isEmpty()) {
+            fileAssetHelper.deleteAllQuietly(pending);
+        }
     }
 }
