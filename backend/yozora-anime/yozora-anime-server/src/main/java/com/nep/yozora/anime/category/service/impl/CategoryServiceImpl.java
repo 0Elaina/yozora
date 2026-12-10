@@ -11,6 +11,7 @@ import org.springframework.util.StringUtils;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
+import com.nep.yozora.anime.category.constants.CategoryRedisConstants;
 import com.nep.yozora.anime.category.mapper.CategoryMapper;
 import com.nep.yozora.anime.category.model.dto.BatchDeleteCategoriesRequest;
 import com.nep.yozora.anime.category.model.dto.BatchUpdateCategoryStatusRequest;
@@ -30,7 +31,6 @@ import com.nep.yozora.common.core.utils.SqlUtils;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.utils.PageUtils;
 import com.nep.yozora.common.redis.helper.RedisHelper;
-import com.nep.yozora.common.redis.utils.RedisKeyUtils;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,11 +42,6 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 @RequiredArgsConstructor
 public class CategoryServiceImpl implements CategoryService {
-
-    /**
-     * 公开番剧分类列表缓存键
-     */
-    private static final String PUBLIC_CACHE_KEY = RedisKeyUtils.of("anime", "categories", "public");
 
     private final CategoryMapper categoryMapper;
     private final RedisHelper redisHelper;
@@ -60,7 +55,7 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     public List<CategoryOptionVO> listPublicCategories() {
         // 优先从 Redis 缓存获取公开分类列表
-        Optional<List<CategoryOptionVO>> cached = redisHelper.getJsonList(PUBLIC_CACHE_KEY, CategoryOptionVO.class);
+        Optional<List<CategoryOptionVO>> cached = redisHelper.getJsonList(CategoryRedisConstants.PUBLIC_LIST_KEY, CategoryOptionVO.class);
         if (cached.isPresent()) {
             return cached.get();
         }
@@ -75,7 +70,7 @@ public class CategoryServiceImpl implements CategoryService {
                 .toList();
 
         // 回填缓存并返回分类选项列表
-        redisHelper.setJson(PUBLIC_CACHE_KEY, options, animeCacheProperties.taxonomyTtl());
+        redisHelper.setJson(CategoryRedisConstants.PUBLIC_LIST_KEY, options, animeCacheProperties.taxonomyTtl());
         return options;
     }
 
@@ -135,7 +130,7 @@ public class CategoryServiceImpl implements CategoryService {
         }
 
         // 清理公开分类缓存并记录操作日志
-        redisHelper.delete(PUBLIC_CACHE_KEY);
+        redisHelper.delete(CategoryRedisConstants.PUBLIC_LIST_KEY);
         log.info("管理端新增分类成功: operatorId={}, categoryId={}, code={}, name={}",
                 AuthContext.currentAccountId(), category.getId(), code, name);
         return String.valueOf(category.getId());
@@ -173,7 +168,7 @@ public class CategoryServiceImpl implements CategoryService {
         }
 
         // 清理公开分类缓存并记录操作日志
-        redisHelper.delete(PUBLIC_CACHE_KEY);
+        redisHelper.delete(CategoryRedisConstants.PUBLIC_LIST_KEY);
         log.info("管理端编辑分类成功: operatorId={}, categoryId={}, code={}, name={}",
                 AuthContext.currentAccountId(), categoryId, code, name);
     }
@@ -206,7 +201,7 @@ public class CategoryServiceImpl implements CategoryService {
                 .set(Category::getUpdatedAt, TimeUtils.utcNow()));
 
         // 清理公开分类缓存并记录操作日志
-        redisHelper.delete(PUBLIC_CACHE_KEY);
+        redisHelper.delete(CategoryRedisConstants.PUBLIC_LIST_KEY);
         log.info("管理端更新分类状态成功: operatorId={}, categoryId={}, oldStatus={}, newStatus={}",
                 AuthContext.currentAccountId(), categoryId, category.getStatus(), targetStatus);
     }
@@ -231,7 +226,7 @@ public class CategoryServiceImpl implements CategoryService {
 
         // 存在实际更新记录时清理公开分类缓存
         if (updated > 0) {
-            redisHelper.delete(PUBLIC_CACHE_KEY);
+            redisHelper.delete(CategoryRedisConstants.PUBLIC_LIST_KEY);
         }
 
         // 记录批量更新状态的操作日志
@@ -253,7 +248,7 @@ public class CategoryServiceImpl implements CategoryService {
         }
 
         // 清理公开分类缓存并记录操作日志
-        redisHelper.delete(PUBLIC_CACHE_KEY);
+        redisHelper.delete(CategoryRedisConstants.PUBLIC_LIST_KEY);
         log.info("管理端删除分类成功: operatorId={}, categoryId={}", AuthContext.currentAccountId(), categoryId);
     }
 
@@ -270,7 +265,7 @@ public class CategoryServiceImpl implements CategoryService {
 
         // 存在实际删除记录时清理公开分类缓存
         if (deleted > 0) {
-            redisHelper.delete(PUBLIC_CACHE_KEY);
+            redisHelper.delete(CategoryRedisConstants.PUBLIC_LIST_KEY);
         }
 
         // 记录批量删除分类的操作日志

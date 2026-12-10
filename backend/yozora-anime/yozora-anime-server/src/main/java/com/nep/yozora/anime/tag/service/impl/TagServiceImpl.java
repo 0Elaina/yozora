@@ -18,6 +18,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
 import com.nep.yozora.anime.config.properties.AnimeCacheProperties;
+import com.nep.yozora.anime.tag.constants.TagRedisConstants;
 import com.nep.yozora.anime.tag.mapper.TagMapper;
 import com.nep.yozora.anime.tag.model.dto.BatchCreateTagsRequest;
 import com.nep.yozora.anime.tag.model.dto.BatchDeleteTagsRequest;
@@ -40,7 +41,6 @@ import com.nep.yozora.common.core.utils.SqlUtils;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.utils.PageUtils;
 import com.nep.yozora.common.redis.helper.RedisHelper;
-import com.nep.yozora.common.redis.utils.RedisKeyUtils;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -52,11 +52,6 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 @RequiredArgsConstructor
 public class TagServiceImpl implements TagService {
-
-    /**
-     * 公开番剧标签列表缓存键
-     */
-    private static final String PUBLIC_CACHE_KEY = RedisKeyUtils.of("anime", "tags", "public");
 
     private final TagMapper tagMapper;
     private final RedisHelper redisHelper;
@@ -72,7 +67,7 @@ public class TagServiceImpl implements TagService {
     @Override
     public List<TagOptionVO> listPublicTags(Boolean featured) {
         // 优先从 Redis 缓存获取全量公开标签，未命中时查库并回填缓存
-        Optional<List<TagOptionVO>> cached = redisHelper.getJsonList(PUBLIC_CACHE_KEY, TagOptionVO.class);
+        Optional<List<TagOptionVO>> cached = redisHelper.getJsonList(TagRedisConstants.PUBLIC_LIST_KEY, TagOptionVO.class);
         List<TagOptionVO> allOptions;
         if (cached.isPresent()) {
             allOptions = cached.get();
@@ -85,7 +80,7 @@ public class TagServiceImpl implements TagService {
             allOptions = tags.stream()
                     .map(TagOptionVO::of)
                     .toList();
-            redisHelper.setJson(PUBLIC_CACHE_KEY, allOptions, animeCacheProperties.taxonomyTtl());
+            redisHelper.setJson(TagRedisConstants.PUBLIC_LIST_KEY, allOptions, animeCacheProperties.taxonomyTtl());
         }
 
         // 未指定推荐筛选条件时返回全量，否则按推荐状态过滤
@@ -152,7 +147,7 @@ public class TagServiceImpl implements TagService {
         }
 
         // 清理公开标签缓存并记录操作日志
-        redisHelper.delete(PUBLIC_CACHE_KEY);
+        redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
         log.info("管理端新增标签成功: operatorId={}, tagId={}, name={}, featured={}",
                 AuthContext.currentAccountId(), tag.getId(), name, featured);
         return String.valueOf(tag.getId());
@@ -201,7 +196,7 @@ public class TagServiceImpl implements TagService {
             } catch (DuplicateKeyException ex) {
                 throw new BusinessException(AnimeApiCode.TAG_NAME_ALREADY_EXISTS);
             }
-            redisHelper.delete(PUBLIC_CACHE_KEY);
+            redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
         }
 
         // 记录批量新增操作日志并返回统计结果
@@ -242,7 +237,7 @@ public class TagServiceImpl implements TagService {
         }
 
         // 清理公开标签缓存并记录操作日志
-        redisHelper.delete(PUBLIC_CACHE_KEY);
+        redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
         log.info("管理端编辑标签成功: operatorId={}, tagId={}, name={}, featured={}",
                 AuthContext.currentAccountId(), tagId, name, featured);
     }
@@ -275,7 +270,7 @@ public class TagServiceImpl implements TagService {
                 .set(Tag::getUpdatedAt, TimeUtils.utcNow()));
 
         // 清理公开标签缓存并记录操作日志
-        redisHelper.delete(PUBLIC_CACHE_KEY);
+        redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
         log.info("管理端更新标签状态成功: operatorId={}, tagId={}, oldStatus={}, newStatus={}",
                 AuthContext.currentAccountId(), tagId, tag.getStatus(), targetStatus);
     }
@@ -300,7 +295,7 @@ public class TagServiceImpl implements TagService {
 
         // 存在实际更新记录时清理公开标签缓存
         if (updated > 0) {
-            redisHelper.delete(PUBLIC_CACHE_KEY);
+            redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
         }
 
         // 记录批量更新状态的操作日志
@@ -336,7 +331,7 @@ public class TagServiceImpl implements TagService {
                 .set(Tag::getUpdatedAt, TimeUtils.utcNow()));
 
         // 清理公开标签缓存并记录操作日志
-        redisHelper.delete(PUBLIC_CACHE_KEY);
+        redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
         log.info("管理端更新标签推荐状态成功: operatorId={}, tagId={}, oldFeatured={}, newFeatured={}",
                 AuthContext.currentAccountId(), tagId, tag.getFeatured(), targetFeatured);
     }
@@ -361,7 +356,7 @@ public class TagServiceImpl implements TagService {
 
         // 存在实际更新记录时清理公开标签缓存
         if (updated > 0) {
-            redisHelper.delete(PUBLIC_CACHE_KEY);
+            redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
         }
 
         // 记录批量更新推荐状态的操作日志
@@ -383,7 +378,7 @@ public class TagServiceImpl implements TagService {
         }
 
         // 清理公开标签缓存并记录操作日志
-        redisHelper.delete(PUBLIC_CACHE_KEY);
+        redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
         log.info("管理端删除标签成功: operatorId={}, tagId={}", AuthContext.currentAccountId(), tagId);
     }
 
@@ -400,7 +395,7 @@ public class TagServiceImpl implements TagService {
 
         // 存在实际删除记录时清理公开标签缓存
         if (deleted > 0) {
-            redisHelper.delete(PUBLIC_CACHE_KEY);
+            redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
         }
 
         // 记录批量删除标签的操作日志
