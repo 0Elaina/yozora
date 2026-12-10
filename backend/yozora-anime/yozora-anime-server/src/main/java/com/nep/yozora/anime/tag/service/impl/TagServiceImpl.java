@@ -17,6 +17,8 @@ import org.springframework.util.StringUtils;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
+import com.nep.yozora.anime.catalog.mapper.AnimeTagMapper;
+import com.nep.yozora.anime.catalog.model.entity.AnimeTag;
 import com.nep.yozora.anime.config.properties.AnimeCacheProperties;
 import com.nep.yozora.anime.tag.constants.TagRedisConstants;
 import com.nep.yozora.anime.tag.mapper.TagMapper;
@@ -54,6 +56,7 @@ import lombok.extern.slf4j.Slf4j;
 public class TagServiceImpl implements TagService {
 
     private final TagMapper tagMapper;
+    private final AnimeTagMapper animeTagMapper;
     private final RedisHelper redisHelper;
     private final AnimeCacheProperties animeCacheProperties;
     private final TransactionTemplate transactionTemplate;
@@ -365,41 +368,58 @@ public class TagServiceImpl implements TagService {
     }
 
     /**
-     * 删除单个番剧标签并清理公开标签缓存
+     * 删除单个番剧标签，同步解绑番剧标签关联并清理公开标签缓存
      *
      * @param tagId 标签 ID
      */
     @Override
     public void deleteTag(Long tagId) {
-        // 根据 ID 删除标签，不存在时抛出异常
-        int deleted = tagMapper.deleteById(tagId);
-        if (deleted == 0) {
+        // 在事务内删除标签并同步解绑该标签的全部番剧关联
+        Integer deleted = transactionTemplate.execute(status -> {
+            int count = tagMapper.deleteById(tagId);
+            if (count > 0) {
+                animeTagMapper.delete(new LambdaQueryWrapper<AnimeTag>()
+                        .eq(AnimeTag::getTagId, tagId));
+            }
+            return count;
+        });
+
+        // 目标标签不存在时抛出异常
+        if (deleted == null || deleted == 0) {
             throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
         }
 
-        // 清理公开标签缓存并记录操作日志
+        // 事务提交后清理公开标签缓存并记录操作日志
         redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
         log.info("管理端删除标签成功: operatorId={}, tagId={}", AuthContext.currentAccountId(), tagId);
     }
 
     /**
-     * 批量删除番剧标签，有删除记录时清理公开标签缓存
+     * 批量删除番剧标签，同步解绑番剧标签关联并在有删除记录时清理公开标签缓存
      *
      * @param request 批量删除标签请求参数
      */
     @Override
     public void batchDeleteTags(BatchDeleteTagsRequest request) {
-        // 去重后批量删除指定标签
+        // 去重后在事务内批量删除标签并同步解绑对应的番剧关联
         List<Long> distinctIds = request.tagIds().stream().distinct().toList();
-        int deleted = tagMapper.deleteByIds(distinctIds);
+        Integer deleted = transactionTemplate.execute(status -> {
+            int count = tagMapper.deleteByIds(distinctIds);
+            if (count > 0) {
+                animeTagMapper.delete(new LambdaQueryWrapper<AnimeTag>()
+                        .in(AnimeTag::getTagId, distinctIds));
+            }
+            return count;
+        });
 
-        // 存在实际删除记录时清理公开标签缓存
-        if (deleted > 0) {
+        // 事务提交后存在实际删除记录时清理公开标签缓存
+        int deletedCount = deleted == null ? 0 : deleted;
+        if (deletedCount > 0) {
             redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
         }
 
         // 记录批量删除标签的操作日志
         log.info("管理端批量删除标签完成: operatorId={}, requestedCount={}, deletedCount={}",
-                AuthContext.currentAccountId(), distinctIds.size(), deleted);
+                AuthContext.currentAccountId(), distinctIds.size(), deletedCount);
     }
 }

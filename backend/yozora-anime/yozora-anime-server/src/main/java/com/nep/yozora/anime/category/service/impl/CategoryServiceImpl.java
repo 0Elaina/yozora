@@ -11,6 +11,8 @@ import org.springframework.util.StringUtils;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
+import com.nep.yozora.anime.catalog.mapper.AnimeMapper;
+import com.nep.yozora.anime.catalog.model.entity.Anime;
 import com.nep.yozora.anime.category.constants.CategoryRedisConstants;
 import com.nep.yozora.anime.category.mapper.CategoryMapper;
 import com.nep.yozora.anime.category.model.dto.BatchDeleteCategoriesRequest;
@@ -46,6 +48,7 @@ public class CategoryServiceImpl implements CategoryService {
     private final CategoryMapper categoryMapper;
     private final RedisHelper redisHelper;
     private final AnimeCacheProperties animeCacheProperties;
+    private final AnimeMapper animeMapper;
 
     /**
      * 查询公开可用的番剧分类选项列表，优先读取缓存
@@ -55,7 +58,8 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     public List<CategoryOptionVO> listPublicCategories() {
         // 优先从 Redis 缓存获取公开分类列表
-        Optional<List<CategoryOptionVO>> cached = redisHelper.getJsonList(CategoryRedisConstants.PUBLIC_LIST_KEY, CategoryOptionVO.class);
+        Optional<List<CategoryOptionVO>> cached = redisHelper.getJsonList(CategoryRedisConstants.PUBLIC_LIST_KEY,
+                CategoryOptionVO.class);
         if (cached.isPresent()) {
             return cached.get();
         }
@@ -241,6 +245,14 @@ public class CategoryServiceImpl implements CategoryService {
      */
     @Override
     public void deleteCategory(Long categoryId) {
+        // 校验分类是否仍被有效番剧引用
+        boolean inUse = animeMapper.exists(new LambdaQueryWrapper<Anime>()
+                .eq(Anime::getCategoryId, categoryId)
+                .isNull(Anime::getDeletedAt));
+        if (inUse) {
+            throw new BusinessException(AnimeApiCode.CATEGORY_IN_USE);
+        }
+
         // 根据 ID 删除分类，不存在时抛出异常
         int deleted = categoryMapper.deleteById(categoryId);
         if (deleted == 0) {
@@ -253,14 +265,23 @@ public class CategoryServiceImpl implements CategoryService {
     }
 
     /**
-     * 批量删除番剧分类，有删除记录时清理公开分类缓存
+     * 批量删除番剧分类并清理公开分类缓存
      *
      * @param request 批量删除分类请求参数
      */
     @Override
     public void batchDeleteCategories(BatchDeleteCategoriesRequest request) {
-        // 去重后批量删除指定分类
+        // 去重并校验分类是否仍被有效番剧引用
         List<Long> distinctIds = request.categoryIds().stream().distinct().toList();
+
+        boolean inUse = animeMapper.exists(new LambdaQueryWrapper<Anime>()
+                .in(Anime::getCategoryId, distinctIds)
+                .isNull(Anime::getDeletedAt));
+        if (inUse) {
+            throw new BusinessException(AnimeApiCode.CATEGORY_IN_USE);
+        }
+
+        // 批量删除指定分类记录
         int deleted = categoryMapper.deleteByIds(distinctIds);
 
         // 存在实际删除记录时清理公开分类缓存
