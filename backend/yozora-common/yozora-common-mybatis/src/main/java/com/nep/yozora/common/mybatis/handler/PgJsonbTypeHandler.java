@@ -17,6 +17,11 @@ import com.baomidou.mybatisplus.extension.handlers.Jackson3TypeHandler;
 public class PgJsonbTypeHandler extends Jackson3TypeHandler {
 
     /**
+     * MyBatis-Plus UpdateWrapper#set 专用的 JSONB TypeHandler 映射声明
+     */
+    public static final String MAPPING = "typeHandler=" + PgJsonbTypeHandler.class.getName();
+
+    /**
      * 按目标类型构造 JSONB 类型处理器
      *
      * @param type 目标 Java 类型
