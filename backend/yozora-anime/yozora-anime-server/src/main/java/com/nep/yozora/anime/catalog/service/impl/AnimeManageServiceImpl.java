@@ -1,0 +1,295 @@
+package com.nep.yozora.anime.catalog.service.impl;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Objects;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.StringUtils;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.nep.yozora.anime.api.constants.AnimeApiCode;
+import com.nep.yozora.anime.catalog.mapper.AnimeMapper;
+import com.nep.yozora.anime.catalog.mapper.AnimeTagMapper;
+import com.nep.yozora.anime.catalog.model.dto.SaveAnimeRequest;
+import com.nep.yozora.anime.catalog.model.entity.Anime;
+import com.nep.yozora.anime.catalog.model.entity.AnimeTag;
+import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
+import com.nep.yozora.anime.catalog.service.AnimeManageService;
+import com.nep.yozora.anime.catalog.service.AnimeQueryService;
+import com.nep.yozora.anime.category.mapper.CategoryMapper;
+import com.nep.yozora.anime.category.model.entity.Category;
+import com.nep.yozora.anime.tag.mapper.TagMapper;
+import com.nep.yozora.anime.tag.model.entity.Tag;
+import com.nep.yozora.common.core.context.AuthContext;
+import com.nep.yozora.common.core.exception.BusinessException;
+import com.nep.yozora.common.core.utils.TimeUtils;
+import com.nep.yozora.common.mybatis.handler.PgJsonbTypeHandler;
+import com.nep.yozora.file.api.helper.FileAssetHelper;
+import com.nep.yozora.file.api.model.dto.FileObjectDTO;
+import com.nep.yozora.file.api.model.enums.FileCategory;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class AnimeManageServiceImpl implements AnimeManageService {
+    private final AnimeMapper animeMapper;
+    private final AnimeTagMapper animeTagMapper;
+    private final CategoryMapper categoryMapper;
+    private final TagMapper tagMapper;
+    private final FileAssetHelper fileAssetHelper;
+    private final AnimeQueryService animeQueryService;
+    private final TransactionTemplate transactionTemplate;
+
+    /**
+     * 新增番剧
+     *
+     * @param request 番剧保存请求
+     * @return 新增番剧ID
+     */
+    @Override
+    public String createAnime(SaveAnimeRequest request) {
+        // 校验分类与标签
+        if (!categoryMapper.exists(new LambdaQueryWrapper<Category>()
+                .eq(Category::getId, request.categoryId()))) {
+            throw new BusinessException(AnimeApiCode.CATEGORY_NOT_FOUND);
+        }
+        List<Long> tagIds = validateTagIds(request.tagIds());
+
+        // 校验封面与横幅图片资源
+        FileObjectDTO coverFile = null;
+        if (request.coverFileId() != null) {
+            coverFile = fileAssetHelper.requirePublicAsset(
+                    request.coverFileId(),
+                    FileCategory.IMAGE,
+                    AnimeApiCode.ANIME_FILE_INVALID);
+        }
+        FileObjectDTO bannerFile = null;
+        if (request.bannerFileId() != null) {
+            bannerFile = fileAssetHelper.requirePublicAsset(
+                    request.bannerFileId(),
+                    FileCategory.IMAGE,
+                    AnimeApiCode.ANIME_FILE_INVALID);
+        }
+
+        // 清洗别名并去重
+        List<String> aliases = List.of();
+        if (request.aliases() != null) {
+            aliases = request.aliases().stream()
+                    .map(String::strip)
+                    .filter(StringUtils::hasText)
+                    .distinct()
+                    .toList();
+        }
+
+        // 确定首播年份，未显式传入时从首播日期提取
+        Integer releaseYear = null;
+        if (request.releaseYear() != null) {
+            releaseYear = request.releaseYear();
+        } else if (request.releaseDate() != null) {
+            releaseYear = request.releaseDate().getYear();
+        }
+
+        // 组装番剧实体，默认草稿状态
+        Anime anime = new Anime();
+        anime.setTitle(request.title().strip());
+        anime.setOriginalTitle(StringUtils.hasText(request.originalTitle()) ? request.originalTitle().strip() : null);
+        anime.setAliases(aliases);
+        anime.setSummary(StringUtils.hasText(request.summary()) ? request.summary().strip() : null);
+        anime.setCategoryId(request.categoryId());
+        anime.setCoverFileId(coverFile == null ? null : coverFile.id());
+        anime.setCoverObjectKey(coverFile == null ? null : coverFile.objectKey());
+        anime.setBannerFileId(bannerFile == null ? null : bannerFile.id());
+        anime.setBannerObjectKey(bannerFile == null ? null : bannerFile.objectKey());
+        anime.setStudio(StringUtils.hasText(request.studio()) ? request.studio().strip() : null);
+        anime.setRegion(request.region());
+        anime.setReleaseDate(request.releaseDate());
+        anime.setReleaseYear(releaseYear);
+        anime.setReleaseSeason(request.releaseSeason());
+        anime.setBroadcastWeekday(request.broadcastWeekday());
+        anime.setTotalEpisodes(request.totalEpisodes());
+        anime.setBroadcastStatus(request.broadcastStatus());
+        anime.setPublishStatus(PublishStatus.DRAFT);
+
+        // 事务内保存番剧及标签关联
+        return transactionTemplate.execute(status -> {
+            animeMapper.insert(anime);
+            if (!tagIds.isEmpty()) {
+                List<AnimeTag> animeTags = tagIds.stream()
+                        .map(tagId -> {
+                            AnimeTag animeTag = new AnimeTag();
+                            animeTag.setAnimeId(anime.getId());
+                            animeTag.setTagId(tagId);
+                            return animeTag;
+                        })
+                        .toList();
+                animeTagMapper.insert(animeTags);
+            }
+
+            log.info("管理端新增番剧成功: operatorId={}, animeId={}, title={}", AuthContext.currentAccountId(), anime.getId(),
+                    anime.getTitle());
+            return String.valueOf(anime.getId());
+        });
+    }
+
+    /**
+     * 更新番剧信息及关联标签
+     *
+     * @param animeId 番剧 ID
+     * @param request 番剧保存请求参数
+     */
+    @Override
+    public void updateAnime(Long animeId, SaveAnimeRequest request) {
+        // 校验番剧、分类及标签有效性
+        Anime existing = requireActiveAnime(animeId);
+        if (!categoryMapper.exists(new LambdaQueryWrapper<Category>()
+                .eq(Category::getId, request.categoryId()))) {
+            throw new BusinessException(AnimeApiCode.CATEGORY_NOT_FOUND);
+        }
+        List<Long> tagIds = validateTagIds(request.tagIds());
+
+        // 解析并校验封面图文件
+        Long newCoverFileId = null;
+        String newCoverObjectKey = null;
+        if (request.coverFileId() == null) {
+            if (existing.getPublishStatus() == PublishStatus.PUBLISHED) {
+                throw new BusinessException(AnimeApiCode.ANIME_COVER_REQUIRED);
+            }
+        } else if (request.coverFileId().equals(existing.getCoverFileId())) {
+            newCoverFileId = existing.getCoverFileId();
+            newCoverObjectKey = existing.getCoverObjectKey();
+        } else {
+            FileObjectDTO coverFile = fileAssetHelper.requirePublicAsset(
+                    request.coverFileId(),
+                    FileCategory.IMAGE,
+                    AnimeApiCode.ANIME_FILE_INVALID);
+            newCoverFileId = coverFile.id();
+            newCoverObjectKey = coverFile.objectKey();
+        }
+
+        // 解析并校验横幅图文件
+        Long newBannerFileId = null;
+        String newBannerObjectKey = null;
+        if (request.bannerFileId() != null) {
+            if (request.bannerFileId().equals(existing.getBannerFileId())) {
+                newBannerFileId = existing.getBannerFileId();
+                newBannerObjectKey = existing.getBannerObjectKey();
+            } else {
+                FileObjectDTO bannerFile = fileAssetHelper.requirePublicAsset(
+                        request.bannerFileId(),
+                        FileCategory.IMAGE,
+                        AnimeApiCode.ANIME_FILE_INVALID);
+                newBannerFileId = bannerFile.id();
+                newBannerObjectKey = bannerFile.objectKey();
+            }
+        }
+
+        // 清洗文本字段并推导上映年份
+        String title = request.title().strip();
+        String originalTitle = StringUtils.hasText(request.originalTitle()) ? request.originalTitle().strip() : null;
+        List<String> aliases = request.aliases() == null
+                ? List.of()
+                : request.aliases().stream()
+                        .map(String::strip)
+                        .filter(StringUtils::hasText)
+                        .distinct()
+                        .toList();
+        String summary = StringUtils.hasText(request.summary()) ? request.summary().strip() : null;
+        String studio = StringUtils.hasText(request.studio()) ? request.studio().strip() : null;
+        Integer releaseYear = null;
+        if (request.releaseYear() != null) {
+            releaseYear = request.releaseYear();
+        } else if (request.releaseDate() != null) {
+            releaseYear = request.releaseDate().getYear();
+        }
+        OffsetDateTime now = TimeUtils.utcNow();
+
+        // 构建主表更新语句与标签关联列表
+        LambdaUpdateWrapper<Anime> updateWrapper = new LambdaUpdateWrapper<Anime>()
+                .eq(Anime::getId, animeId)
+                .isNull(Anime::getDeletedAt)
+                .set(Anime::getTitle, title)
+                .set(Anime::getOriginalTitle, originalTitle)
+                .set(Anime::getAliases, aliases, PgJsonbTypeHandler.MAPPING)
+                .set(Anime::getSummary, summary)
+                .set(Anime::getCategoryId, request.categoryId())
+                .set(Anime::getCoverFileId, newCoverFileId)
+                .set(Anime::getCoverObjectKey, newCoverObjectKey)
+                .set(Anime::getBannerFileId, newBannerFileId)
+                .set(Anime::getBannerObjectKey, newBannerObjectKey)
+                .set(Anime::getStudio, studio)
+                .set(Anime::getRegion, request.region())
+                .set(Anime::getReleaseDate, request.releaseDate())
+                .set(Anime::getReleaseYear, releaseYear)
+                .set(Anime::getReleaseSeason, request.releaseSeason())
+                .set(Anime::getBroadcastWeekday, request.broadcastWeekday())
+                .set(Anime::getTotalEpisodes, request.totalEpisodes())
+                .set(Anime::getBroadcastStatus, request.broadcastStatus())
+                .set(Anime::getUpdatedAt, now);
+
+        List<AnimeTag> animeTags = tagIds.stream()
+                .map(tagId -> {
+                    AnimeTag animeTag = new AnimeTag();
+                    animeTag.setAnimeId(animeId);
+                    animeTag.setTagId(tagId);
+                    return animeTag;
+                }).toList();
+
+        // 在事务内更新番剧并重建标签关联
+        transactionTemplate.executeWithoutResult(status -> {
+            animeMapper.update(null, updateWrapper);
+            animeTagMapper.delete(new LambdaQueryWrapper<AnimeTag>()
+                    .eq(AnimeTag::getAnimeId, animeId));
+            if (!animeTags.isEmpty()) {
+                animeTagMapper.insert(animeTags);
+            }
+        });
+
+        // 已发布番剧同步刷新排期缓存
+        if (existing.getPublishStatus() == PublishStatus.PUBLISHED) {
+            animeQueryService.evictCalendarCache();
+        }
+
+        // 静默清理不再被引用的旧图片文件
+        if (existing.getCoverFileId() != null
+                && !Objects.equals(existing.getCoverFileId(), newCoverFileId)
+                && !Objects.equals(existing.getCoverFileId(), newBannerFileId)) {
+            fileAssetHelper.deleteQuietly(existing.getCoverFileId());
+        }
+        if (existing.getBannerFileId() != null
+                && !Objects.equals(existing.getBannerFileId(), existing.getCoverFileId())
+                && !Objects.equals(existing.getBannerFileId(), newBannerFileId)
+                && !Objects.equals(existing.getBannerFileId(), newCoverFileId)) {
+            fileAssetHelper.deleteQuietly(existing.getBannerFileId());
+        }
+        log.info("管理端编辑番剧成功: operatorId={}, animeId={}, title={}", AuthContext.currentAccountId(), animeId, title);
+    }
+
+    private Anime requireActiveAnime(Long animeId) {
+        Anime anime = animeMapper.selectOne(new LambdaQueryWrapper<Anime>()
+                .eq(Anime::getId, animeId)
+                .isNull(Anime::getDeletedAt));
+        if (anime == null) {
+            throw new BusinessException(AnimeApiCode.ANIME_NOT_FOUND);
+        }
+        return anime;
+    }
+
+    private List<Long> validateTagIds(List<Long> rawTagIds) {
+        if (rawTagIds == null || rawTagIds.isEmpty()) {
+            return List.of();
+        }
+        List<Long> distinctIds = rawTagIds.stream().distinct().toList();
+        long existingCount = tagMapper.selectCount(new LambdaQueryWrapper<Tag>()
+                .in(Tag::getId, distinctIds));
+        if (existingCount != distinctIds.size()) {
+            throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
+        }
+        return distinctIds;
+    }
+
+}
