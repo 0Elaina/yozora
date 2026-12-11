@@ -33,7 +33,7 @@ public record AnimeDetailVO(
         AnimeSeason releaseSeason,
         DayOfWeek broadcastWeekday,
         Integer totalEpisodes,
-        Integer publishedEpisodeCount,
+        int publishedEpisodeCount,
         BroadcastStatus broadcastStatus,
         OffsetDateTime createdAt) {
 

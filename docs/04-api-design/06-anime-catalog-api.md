@@ -318,7 +318,6 @@ C 端查询指定已上架番剧的完整公开详情（走按 `animeId` 分键�
     "releaseSeason": "AUTUMN",
     "broadcastWeekday": "FRIDAY",
     "totalEpisodes": 28,
-    "publishedEpisodeCount": 28,
     "broadcastStatus": "FINISHED",
     "publishStatus": "PUBLISHED",
     "createdAt": "2026-12-10T10:00:00Z",

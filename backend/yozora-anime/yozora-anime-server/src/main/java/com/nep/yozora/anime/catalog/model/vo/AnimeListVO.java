@@ -26,7 +26,7 @@ public record AnimeListVO(
         AnimeSeason releaseSeason,
         DayOfWeek broadcastWeekday,
         Integer totalEpisodes,
-        Integer publishedEpisodeCount,
+        int publishedEpisodeCount,
         BroadcastStatus broadcastStatus) {
 
     public static AnimeListVO of(Anime anime, String coverUrl, AnimeCategoryBriefVO category,
