@@ -1,5 +1,7 @@
 package com.nep.yozora.anime.episode.model.dto;
 
+import com.nep.yozora.anime.episode.constants.EpisodeConstants;
+
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -14,7 +16,7 @@ public record EpisodeSortOrderItem(
         Long episodeId,
 
         @NotNull(message = "排序权重不能为空")
-        @Min(value = 0, message = "排序权重不能小于 0")
-        @Max(value = 99999, message = "排序权重不能超过 99999")
+        @Min(value = EpisodeConstants.MIN_SORT_ORDER, message = "排序权重不能小于 0")
+        @Max(value = EpisodeConstants.MAX_SORT_ORDER, message = "排序权重不能超过 99999")
         Integer sortOrder) {
 }
