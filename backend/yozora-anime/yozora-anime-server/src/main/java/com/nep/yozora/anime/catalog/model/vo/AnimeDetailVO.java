@@ -33,11 +33,12 @@ public record AnimeDetailVO(
         AnimeSeason releaseSeason,
         DayOfWeek broadcastWeekday,
         Integer totalEpisodes,
+        Integer publishedEpisodeCount,
         BroadcastStatus broadcastStatus,
         OffsetDateTime createdAt) {
 
     public static AnimeDetailVO of(Anime anime, String coverUrl, String bannerUrl,
-            AnimeCategoryBriefVO category, List<AnimeTagBriefVO> tags) {
+            AnimeCategoryBriefVO category, List<AnimeTagBriefVO> tags, int publishedEpisodeCount) {
         return builder()
                 .id(String.valueOf(anime.getId()))
                 .title(anime.getTitle())
@@ -55,6 +56,7 @@ public record AnimeDetailVO(
                 .releaseSeason(anime.getReleaseSeason())
                 .broadcastWeekday(anime.getBroadcastWeekday())
                 .totalEpisodes(anime.getTotalEpisodes())
+                .publishedEpisodeCount(publishedEpisodeCount)
                 .broadcastStatus(anime.getBroadcastStatus())
                 .createdAt(anime.getCreatedAt())
                 .build();
