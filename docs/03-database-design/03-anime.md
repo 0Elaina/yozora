@@ -167,6 +167,7 @@ COMMENT ON COLUMN tags.updated_at IS '更新时间 (UTC)';
 | :--- | :--- | :--- | :--- |
 | N:1（无外键） | `categories`（同库 `yozora_anime`） | `animes.category_id` → `categories.id` | 每部番剧归属一个主分类 |
 | N:M（无外键） | `tags`（经由 `anime_tags`） | `animes.id` → `anime_tags.anime_id` | 一部番剧可关联最多 20 个标签 |
+| 1:N（无外键） | `episodes`（同库 `yozora_anime`） | `animes.id` → `episodes.anime_id` | 番剧逻辑删除时事务内级联逻辑删除关联分集 |
 | N:1（跨库逻辑引用） | `yozora-file` / `file_objects` | `cover_file_id`、`banner_file_id` | 关联公开图片资产，替换或逻辑删除番剧后静默触发旧文件逻辑删除 |
 
 **建表 SQL**
@@ -305,4 +306,94 @@ COMMENT ON TABLE anime_tags IS '番剧标签关联表';
 COMMENT ON COLUMN anime_tags.anime_id IS '番剧 ID';
 COMMENT ON COLUMN anime_tags.tag_id IS '标签 ID';
 COMMENT ON COLUMN anime_tags.created_at IS '关联创建时间 (UTC)';
+```
+
+---
+
+## episodes 表
+
+存储番剧下的分集元数据、排序权重与独立上下架状态（支持显式逻辑删除）。
+
+**字段**
+
+| 字段名 | 类型 | 约束 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | `PK` | 主键 ID（应用层雪花算法生成） |
+| `anime_id` | `BIGINT` | `NOT NULL` | 所属番剧 ID（逻辑关联 `animes.id`） |
+| `episode_type` | `VARCHAR(32)` | `NOT NULL, DEFAULT 'MAIN'` | 分集类型：`MAIN`=正片，`SP`=特别篇/OVA/总集篇，`PV`=预告/宣传片 |
+| `episode_number` | `VARCHAR(32)` | `NOT NULL` | 分集编号（如 `1`、`7.5`、`SP1`，业务校验上限 16，库层放宽至 32，同番剧同类型下大小写不敏感唯一） |
+| `title` | `VARCHAR(256)` | | 分集标题（业务校验上限 120，库层放宽至 256） |
+| `original_title` | `VARCHAR(256)` | | 分集原名（业务校验上限 120，库层放宽至 256） |
+| `summary` | `TEXT` | | 分集简介（业务校验上限 1000） |
+| `air_date` | `DATE` | | 首播日期 |
+| `duration_seconds` | `INTEGER` | | 分集时长（秒，业务范围 `1`~`86400`） |
+| `sort_order` | `INTEGER` | `NOT NULL, DEFAULT 0` | 排序权重（升序排前，业务范围 `0`~`99999`，新增未传时按当前最大值 `+10` 自动追加） |
+| `publish_status` | `VARCHAR(32)` | `NOT NULL, DEFAULT 'DRAFT'` | 平台上下架状态：`DRAFT`=草稿，`PUBLISHED`=已上架，`OFFLINE`=已下架 |
+| `deleted_at` | `TIMESTAMPTZ` | | 逻辑删除时间（UTC，`NULL` 表示未删除） |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 更新时间（UTC） |
+
+**索引**
+
+| 索引名 | 类型 | 字段 | 理由 |
+| :--- | :--- | :--- | :--- |
+| `uk_episodes_anime_type_number` | 部分函数唯一索引 | `(anime_id, episode_type, LOWER(episode_number)) WHERE deleted_at IS NULL` | 保证同番剧同类型下未删除分集编号大小写不敏感唯一，支撑批量新增前按联合键查重及删后重号 |
+| `idx_episodes_public_list` | 部分普通索引 | `(anime_id, sort_order ASC, id ASC) WHERE deleted_at IS NULL AND publish_status = 'PUBLISHED'` | 支撑 C 端分集列表按排序权重升序查询及番剧列表/日历/详情聚合统计已上架正片集数 |
+| `idx_episodes_admin_list` | 部分普通索引 | `(anime_id, sort_order ASC, id ASC) WHERE deleted_at IS NULL` | 支撑管理端分集列表查询、查询当前最大排序权重以及删除番剧时按 `anime_id` 级联逻辑删除 |
+
+**关系**
+
+| 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
+| :--- | :--- | :--- | :--- |
+| N:1（无外键） | `animes`（同库 `yozora_anime`） | `episodes.anime_id` → `animes.id` | 每个分集归属一部番剧；番剧逻辑删除时同步级联逻辑删除其下未删分集 |
+
+**建表 SQL**
+
+```sql
+CREATE TABLE episodes (
+    id BIGINT PRIMARY KEY,
+    anime_id BIGINT NOT NULL,
+    episode_type VARCHAR(32) NOT NULL DEFAULT 'MAIN',
+    episode_number VARCHAR(32) NOT NULL,
+    title VARCHAR(256),
+    original_title VARCHAR(256),
+    summary TEXT,
+    air_date DATE,
+    duration_seconds INTEGER,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    publish_status VARCHAR(32) NOT NULL DEFAULT 'DRAFT',
+    deleted_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE UNIQUE INDEX uk_episodes_anime_type_number ON episodes (
+    anime_id,
+    episode_type,
+    LOWER(episode_number)
+)
+WHERE deleted_at IS NULL;
+
+CREATE INDEX idx_episodes_public_list ON episodes (anime_id, sort_order ASC, id ASC)
+WHERE deleted_at IS NULL
+    AND publish_status = 'PUBLISHED';
+
+CREATE INDEX idx_episodes_admin_list ON episodes (anime_id, sort_order ASC, id ASC)
+WHERE deleted_at IS NULL;
+
+COMMENT ON TABLE episodes IS '番剧分集表';
+COMMENT ON COLUMN episodes.id IS '主键 ID (雪花算法)';
+COMMENT ON COLUMN episodes.anime_id IS '所属番剧 ID';
+COMMENT ON COLUMN episodes.episode_type IS '分集类型';
+COMMENT ON COLUMN episodes.episode_number IS '分集编号';
+COMMENT ON COLUMN episodes.title IS '分集标题';
+COMMENT ON COLUMN episodes.original_title IS '分集原名';
+COMMENT ON COLUMN episodes.summary IS '分集简介';
+COMMENT ON COLUMN episodes.air_date IS '首播日期';
+COMMENT ON COLUMN episodes.duration_seconds IS '分集时长 (秒)';
+COMMENT ON COLUMN episodes.sort_order IS '排序权重';
+COMMENT ON COLUMN episodes.publish_status IS '平台上下架状态';
+COMMENT ON COLUMN episodes.deleted_at IS '逻辑删除时间 (UTC)';
+COMMENT ON COLUMN episodes.created_at IS '创建时间 (UTC)';
+COMMENT ON COLUMN episodes.updated_at IS '更新时间 (UTC)';
 ```
