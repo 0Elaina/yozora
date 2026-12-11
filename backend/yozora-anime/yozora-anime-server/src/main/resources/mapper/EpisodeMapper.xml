@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nep.yozora.anime.episode.mapper.EpisodeMapper">
+    <!-- 查询指定番剧下剧集的最大排序值 -->
+    <select id="selectMaxSortOrderByAnimeId" resultType="Integer">
+        SELECT COALESCE(MAX(sort_order), 0)
+        FROM episodes
+        WHERE anime_id = #{animeId}
+          AND deleted_at IS NULL
+    </select>
+    <!-- 查询指定番剧下已存在的剧集编号键列表 -->
+    <select id="selectExistingNumberKeys" resultType="com.nep.yozora.anime.episode.mapper.model.EpisodeNumberKey">
+        SELECT episode_type, LOWER(episode_number)
+        FROM episodes
+        WHERE anime_id = #{animeId}
+            AND deleted_at IS NULL
+            AND (episode_type, LOWER(episode_number)) IN
+        <foreach collection="keys" item="key" open="(" separator="," close=")">
+            (#{key.episodeType}, #{key.episodeNumber})
+        </foreach>
+    </select>
+    <!-- 批量更新指定番剧下剧集的排序值 -->
+    <update id="batchUpdateSortOrders">
+        UPDATE episodes AS e
+        SET sort_order = v.sort_order,
+            updated_at = #{updatedAt}
+        FROM (VALUES
+        <foreach collection="items" item="item" separator=",">
+            (
+                CAST(#{item.episodeId} AS BIGINT),
+                CAST(#{item.sortOrder} AS INTEGER)
+            )
+        </foreach>
+        ) AS v(id, sort_order)
+        WHERE e.id = v.id
+            AND e.anime_id = #{animeId}
+            AND e.deleted_at IS NULL
+    </update>
+    <!-- 批量统计指定动漫的剧集数量 -->
+    <select id="countByAnimeIds" resultType="com.nep.yozora.anime.episode.mapper.model.AnimeEpisodeCount">
+        SELECT anime_id, CAST(COUNT(*) AS INTEGER)
+        FROM episodes
+        WHERE deleted_at IS NULL
+            AND publish_status = #{publishStatus}
+            AND episode_type = #{episodeType}
+            AND anime_id IN
+        <foreach collection="animeIds" item="animeId" open="(" separator="," close=")">
+            #{animeId}
+        </foreach>
+        GROUP BY anime_id
+    </select>
+</mapper>
