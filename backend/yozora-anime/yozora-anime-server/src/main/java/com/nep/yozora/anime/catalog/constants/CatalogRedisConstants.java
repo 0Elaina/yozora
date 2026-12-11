@@ -5,7 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 
-import com.nep.yozora.common.redis.utils.RedisKeyUtils;
+import com.nep.yozora.anime.constants.AnimeRedisConstants;
 
 /**
  * 番剧目录子域 Redis 缓存键常量与构造工具
@@ -16,7 +16,7 @@ public final class CatalogRedisConstants {
     }
 
     /** C 端放送日历缓存键 */
-    public static final String CALENDAR_KEY = RedisKeyUtils.of("anime", "catalog", "calendar");
+    public static final String CALENDAR_KEY = AnimeRedisConstants.key("catalog", "calendar");
 
     /**
      * 构造 C 端番剧详情缓存键
@@ -25,7 +25,7 @@ public final class CatalogRedisConstants {
      * @return 完整 Redis 键
      */
     public static String detailKey(Long animeId) {
-        return RedisKeyUtils.of("anime", "catalog", "detail", animeId);
+        return AnimeRedisConstants.key("catalog", "detail", animeId);
     }
 
     /**
