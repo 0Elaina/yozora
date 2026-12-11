@@ -25,6 +25,7 @@ import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
 import com.nep.yozora.anime.catalog.service.AnimeManageService;
 import com.nep.yozora.anime.category.mapper.CategoryMapper;
 import com.nep.yozora.anime.category.model.entity.Category;
+import com.nep.yozora.anime.episode.service.EpisodeLifecycleService;
 import com.nep.yozora.anime.tag.mapper.TagMapper;
 import com.nep.yozora.anime.tag.model.entity.Tag;
 import com.nep.yozora.common.core.context.AuthContext;
@@ -50,6 +51,7 @@ public class AnimeManageServiceImpl implements AnimeManageService {
     private final FileAssetHelper fileAssetHelper;
     private final RedisHelper redisHelper;
     private final TransactionTemplate transactionTemplate;
+    private final EpisodeLifecycleService episodeLifecycleService;
 
     /**
      * 新增番剧
@@ -297,10 +299,10 @@ public class AnimeManageServiceImpl implements AnimeManageService {
     }
 
     /**
-     * 按 ID 集合逻辑删除未发布的番剧、清理标签关联并静默删除无引用图片
+     * 按 ID 集合逻辑删除未发布的番剧、级联删除关联剧集、清理标签关联并静默删除无引用图片
      *
      * @param animeIds      待删除的番剧 ID 列表
-     * @param requireExists 是否要求目标番剧必须存在（单条删除为 true，批量删除幂等跳过为 false）
+     * @param requireExists 是否要求目标番剧必须存在，单条删除为 true，批量删除幂等跳过为 false
      */
     private void deleteAnimesByIds(List<Long> animeIds, boolean requireExists) {
         // 去重后查询有效番剧并校验存在性与发布状态
@@ -320,8 +322,8 @@ public class AnimeManageServiceImpl implements AnimeManageService {
         List<Long> targetIds = targets.stream().map(Anime::getId).toList();
         OffsetDateTime now = TimeUtils.utcNow();
 
-        // 在事务内逻辑删除番剧并清理标签关联
-        transactionTemplate.executeWithoutResult(status -> {
+        // 在事务内逻辑删除番剧、清理标签关联并级联删除关联剧集
+        List<Long> deletedEpisodeIds = transactionTemplate.execute(status -> {
             animeMapper.update(null, new LambdaUpdateWrapper<Anime>()
                     .in(Anime::getId, targetIds)
                     .isNull(Anime::getDeletedAt)
@@ -329,7 +331,11 @@ public class AnimeManageServiceImpl implements AnimeManageService {
                     .set(Anime::getUpdatedAt, now));
             animeTagMapper.delete(new LambdaQueryWrapper<AnimeTag>()
                     .in(AnimeTag::getAnimeId, targetIds));
+            return episodeLifecycleService.cascadeDeleteByAnimeIds(targetIds, now);
         });
+
+        // 清理对应番剧及被删除剧集的关联缓存
+        episodeLifecycleService.evictCachesForAnimes(targetIds, deletedEpisodeIds);
 
         // 收集关联封面与横幅并在排除其他番剧引用后静默清理
         Set<Long> obsoleteFileIds = new HashSet<>();

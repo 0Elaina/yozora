@@ -38,6 +38,10 @@ import com.nep.yozora.anime.catalog.service.AnimeQueryService;
 import com.nep.yozora.anime.category.mapper.CategoryMapper;
 import com.nep.yozora.anime.category.model.entity.Category;
 import com.nep.yozora.anime.config.properties.AnimeCacheProperties;
+import com.nep.yozora.anime.episode.mapper.EpisodeMapper;
+import com.nep.yozora.anime.episode.mapper.model.AnimeEpisodeCount;
+import com.nep.yozora.anime.episode.model.enums.EpisodePublishStatus;
+import com.nep.yozora.anime.episode.model.enums.EpisodeType;
 import com.nep.yozora.anime.tag.mapper.TagMapper;
 import com.nep.yozora.anime.tag.model.entity.Tag;
 import com.nep.yozora.anime.tag.model.enums.TagStatus;
@@ -60,6 +64,7 @@ public class AnimeQueryServiceImpl implements AnimeQueryService {
     private final RedisHelper redisHelper;
     private final AnimeCacheProperties animeCacheProperties;
     private final TagMapper tagMapper;
+    private final EpisodeMapper episodeMapper;
 
     /**
      * 按公开检索条件分页查询番剧列表
@@ -85,17 +90,19 @@ public class AnimeQueryServiceImpl implements AnimeQueryService {
             return new PageResult<>(List.of(), page.getTotal(), page.getCurrent(), page.getSize());
         }
 
-        // 批量加载关联的分类信息与启用状态的标签信息
+        // 批量加载关联的分类、启用状态的标签及已发布正片剧集数
         Map<Long, AnimeCategoryBriefVO> categoryMap = loadCategoryMap(records);
         Map<Long, List<AnimeTagBriefVO>> tagMap = loadTagMap(records, true);
+        Map<Long, Integer> publishedEpisodeCountMap = loadPublishedEpisodeCountMap(records);
 
-        // 组装封面地址、分类与标签数据并转换为列表视图对象
+        // 组装封面地址、分类、标签与剧集数并转换为列表视图对象
         return PageUtils.of(page,
                 anime -> AnimeListVO.of(
                         anime,
                         fileUrlResolver.resolvePublicUrl(anime.getCoverObjectKey()),
                         categoryMap.get(anime.getCategoryId()),
-                        tagMap.getOrDefault(anime.getId(), List.of())));
+                        tagMap.getOrDefault(anime.getId(), List.of()),
+                        publishedEpisodeCountMap.getOrDefault(anime.getId(), 0)));
     }
 
     /**
@@ -106,6 +113,7 @@ public class AnimeQueryServiceImpl implements AnimeQueryService {
      */
     @Override
     public AnimeDetailVO getPublicAnimeDetail(Long animeId) {
+        // 优先从缓存获取番剧详情
         String cacheKey = CatalogRedisConstants.detailKey(animeId);
         Optional<AnimeDetailVO> cached = redisHelper.getJson(cacheKey, AnimeDetailVO.class);
         if (cached.isPresent()) {
@@ -121,9 +129,10 @@ public class AnimeQueryServiceImpl implements AnimeQueryService {
             throw new BusinessException(AnimeApiCode.ANIME_NOT_FOUND);
         }
 
-        // 加载番剧关联的分类信息与启用状态的标签列表
+        // 加载番剧关联的分类、启用状态的标签及已发布正片剧集数
         AnimeCategoryBriefVO category = loadCategoryMap(List.of(anime)).get(anime.getCategoryId());
         List<AnimeTagBriefVO> tags = loadTagMap(List.of(anime), true).getOrDefault(animeId, List.of());
+        int publishedEpisodeCount = loadPublishedEpisodeCountMap(List.of(anime)).getOrDefault(animeId, 0);
 
         // 解析封面与横幅地址并组装详情视图对象，回填缓存后返回
         AnimeDetailVO detail = AnimeDetailVO.of(
@@ -131,7 +140,8 @@ public class AnimeQueryServiceImpl implements AnimeQueryService {
                 fileUrlResolver.resolvePublicUrl(anime.getCoverObjectKey()),
                 fileUrlResolver.resolvePublicUrl(anime.getBannerObjectKey()),
                 category,
-                tags);
+                tags,
+                publishedEpisodeCount);
         redisHelper.setJson(cacheKey, detail, animeCacheProperties.detailTtl());
         return detail;
     }
@@ -151,10 +161,11 @@ public class AnimeQueryServiceImpl implements AnimeQueryService {
             return cached.get();
         }
 
-        // 查询追番日历番剧并批量加载分类与启用状态的标签
+        // 查询追番日历番剧并批量加载分类、启用状态的标签及已发布正片剧集数
         List<Anime> animes = animeMapper.selectCalendarAnimes();
         Map<Long, AnimeCategoryBriefVO> categoryMap = loadCategoryMap(animes);
         Map<Long, List<AnimeTagBriefVO>> tagMap = loadTagMap(animes, true);
+        Map<Long, Integer> publishedEpisodeCountMap = loadPublishedEpisodeCountMap(animes);
 
         // 按播出星期分组并转换为番剧列表视图对象
         Map<DayOfWeek, List<AnimeListVO>> grouped = new HashMap<>();
@@ -163,7 +174,8 @@ public class AnimeQueryServiceImpl implements AnimeQueryService {
                     anime,
                     fileUrlResolver.resolvePublicUrl(anime.getCoverObjectKey()),
                     categoryMap.get(anime.getCategoryId()),
-                    tagMap.getOrDefault(anime.getId(), List.of()));
+                    tagMap.getOrDefault(anime.getId(), List.of()),
+                    publishedEpisodeCountMap.getOrDefault(anime.getId(), 0));
             grouped.computeIfAbsent(anime.getBroadcastWeekday(), k -> new ArrayList<>()).add(item);
         }
 
@@ -324,6 +336,30 @@ public class AnimeQueryServiceImpl implements AnimeQueryService {
                             .toList());
         }
         return result;
+    }
+
+    /**
+     * 批量加载番剧已发布正片剧集数量映射
+     *
+     * @param animes 番剧列表
+     * @return 番剧ID到已发布正片剧集数量的映射
+     */
+    private Map<Long, Integer> loadPublishedEpisodeCountMap(List<Anime> animes) {
+        // 番剧列表为空时直接返回空映射
+        if (animes == null || animes.isEmpty()) {
+            return Map.of();
+        }
+        // 提取去重后的番剧ID列表
+        List<Long> animeIds = animes.stream().map(Anime::getId).distinct().toList();
+
+        // 批量统计各番剧已发布的正片剧集数量
+        List<AnimeEpisodeCount> animeEpisodeCount = episodeMapper.countByAnimeIds(
+                animeIds,
+                EpisodePublishStatus.PUBLISHED,
+                EpisodeType.MAIN);
+        // 转换为番剧ID与数量的映射关系
+        return animeEpisodeCount.stream()
+                .collect(Collectors.toMap(AnimeEpisodeCount::animeId, AnimeEpisodeCount::publishedCount));
     }
 
 }

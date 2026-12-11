@@ -41,4 +41,16 @@ public final class AnimeApiCode {
 
     public static final ApiCode ANIME_DELETE_FORBIDDEN = new ApiCode(
             HttpStatus.CONFLICT, "ANIME_DELETE_FORBIDDEN", "已上架番剧不可直接删除，请先下架");
+
+    public static final ApiCode EPISODE_NOT_FOUND = new ApiCode(
+            HttpStatus.NOT_FOUND, "EPISODE_NOT_FOUND", "分集不存在");
+
+    public static final ApiCode EPISODE_NUMBER_ALREADY_EXISTS = new ApiCode(
+            HttpStatus.CONFLICT, "EPISODE_NUMBER_ALREADY_EXISTS", "同番剧同类型下分集编号已存在");
+
+    public static final ApiCode EPISODE_PUBLISH_STATUS_INVALID = new ApiCode(
+            HttpStatus.BAD_REQUEST, "EPISODE_PUBLISH_STATUS_INVALID", "目标上下架状态不合法");
+
+    public static final ApiCode EPISODE_DELETE_FORBIDDEN = new ApiCode(
+            HttpStatus.CONFLICT, "EPISODE_DELETE_FORBIDDEN", "已上架分集不可直接删除，请先下架");
 }

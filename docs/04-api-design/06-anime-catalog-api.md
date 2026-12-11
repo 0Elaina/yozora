@@ -61,6 +61,7 @@ C 端按分类、标签、年份、季度、地区、连载状态与排序方式
         "releaseSeason": "AUTUMN",
         "broadcastWeekday": "FRIDAY",
         "totalEpisodes": 28,
+        "publishedEpisodeCount": 28,
         "broadcastStatus": "FINISHED"
       }
     ],
@@ -123,6 +124,7 @@ C 端查询已上架且处于连载中的追番放送日历（固定按 `MONDAY`
           "releaseSeason": "AUTUMN",
           "broadcastWeekday": "FRIDAY",
           "totalEpisodes": 12,
+          "publishedEpisodeCount": 6,
           "broadcastStatus": "AIRING"
         }
       ]
@@ -183,6 +185,7 @@ C 端查询指定已上架番剧的完整公开详情（走按 `animeId` 分键�
     "releaseSeason": "AUTUMN",
     "broadcastWeekday": "FRIDAY",
     "totalEpisodes": 28,
+    "publishedEpisodeCount": 28,
     "broadcastStatus": "FINISHED",
     "createdAt": "2026-12-10T10:00:00Z"
   }
@@ -431,7 +434,7 @@ C 端查询指定已上架番剧的完整公开详情（走按 `animeId` 分键�
 
 ## PUT /api/v1/admin/animes/{animeId}/publish-status
 
-管理员更新单个番剧上下架状态（仅允许切换为 `PUBLISHED` 或 `OFFLINE`，上架前须已配置封面；目标状态相同时幂等跳过，变更时清理公开缓存）。
+管理员更新单个番剧上下架状态（仅允许切换为 `PUBLISHED` 或 `OFFLINE`，上架前须已配置封面；目标状态相同时幂等跳过，变更时清理公开缓存，下架时同步清理关联分集公开缓存）。
 
 **请求参数**
 
@@ -463,7 +466,7 @@ C 端查询指定已上架番剧的完整公开详情（走按 `animeId` 分键�
 
 ## PUT /api/v1/admin/animes/batch-publish-status
 
-管理员批量更新番剧上下架状态（去重幂等跳过不存在或已同状态 ID，批量上架前校验所有未删除目标均已配置封面，有实际变更时清理公开缓存）。
+管理员批量更新番剧上下架状态（去重幂等跳过不存在或已同状态 ID，批量上架前校验所有未删除目标均已配置封面，有实际变更时清理公开缓存，下架时同步清理关联分集公开缓存）。
 
 **请求参数**
 
@@ -494,7 +497,7 @@ C 端查询指定已上架番剧的完整公开详情（走按 `animeId` 分键�
 
 ## DELETE /api/v1/admin/animes/{animeId}
 
-管理员逻辑删除单个非上架状态番剧（`DRAFT` / `OFFLINE`），事务内同步清理 `anime_tags` 关联并在提交后静默删除关联封面与头图。
+管理员逻辑删除单个非上架状态番剧（`DRAFT` / `OFFLINE`），事务内同步清理 `anime_tags` 并级联逻辑删除关联分集，提交后清理分集缓存并静默删除无引用封面与头图。
 
 **请求参数**
 
@@ -526,7 +529,7 @@ C 端查询指定已上架番剧的完整公开详情（走按 `animeId` 分键�
 
 ## POST /api/v1/admin/animes/batch-delete
 
-管理员批量逻辑删除非上架状态番剧（包含任意 `PUBLISHED` 记录时整体拒绝；去重幂等跳过不存在 ID，提交后批量静默删除关联图片）。
+管理员批量逻辑删除非上架状态番剧（含任意 `PUBLISHED` 记录时整体拒绝；去重幂等跳过不存在 ID，事务内级联逻辑删除关联分集，提交后清理分集缓存并批量静默删除无引用图片）。
 
 **请求参数**
 
