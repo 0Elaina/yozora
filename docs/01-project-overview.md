@@ -4,7 +4,7 @@
 
 Yozora 是一个面向二次元番剧的在线点播与追番平台，提供**独立用户端**与**独立管理端**：
 
-- 覆盖番剧资料维护（支持第三方主动导入与本地编辑）、管理端视频上传与异步 HLS 多清晰度转码播放、追番与观看进度管理、搜索榜单日历等内容发现，以及弹幕、评分、短评与评论等轻量社区能力。
+- 覆盖番剧资料与分集维护、管理端视频上传与异步 HLS 多清晰度转码播放、收藏与观看进度管理、搜索榜单日历等内容发现，以及弹幕、评分、短评与评论等轻量社区能力。
 - 不开放普通用户视频投稿。
 - 定位为个人开发项目，不建设测试基础设施、监控告警、运维体系与集群高可用部署。
 - AI 相关能力在主体业务完成后再独立规划，当前阶段不做任何接口、字段或模块预留。
@@ -52,9 +52,9 @@ flowchart TB
     Admin["管理端 (React)"] --> GW
 
     GW --> User["yozora-user\n认证 / 用户 / 管理员"]
-    GW --> Anime["yozora-anime\n番剧 / 分集 / 标签 / 导入 / 日历"]
+    GW --> Anime["yozora-anime\n番剧 / 分集 / 分类 / 标签 / 日历"]
     GW --> File["yozora-file\n文件资产 / 分片上传 / FFmpeg HLS 转码"]
-    GW --> Inter["yozora-interaction\n追番 / 收藏 / 历史进度 / 弹幕 / 评分 / 评论"]
+    GW --> Inter["yozora-interaction\n收藏 / 历史进度 / 弹幕 / 评分 / 评论"]
     GW --> Search["yozora-search\nES 搜索 / 排行榜"]
 
     User --- PG1[("PG: yozora_user")]
@@ -78,9 +78,9 @@ flowchart TB
 | :--- | :--- | :--- |
 | `yozora-gateway` | 统一路由转发、CORS、限流、`X-Request-Id` 透传、网关统一异常响应、聚合 Swagger UI、无状态 Access Token 验签、路由级 `AccountType` 隔离与认证上下文透传 | 无 |
 | `yozora-user` | 账号注册登录、双 Token 签发与会话管理、前后台角色与封禁管理、用户资料 | `yozora_user` |
-| `yozora-anime` | 番剧与分集元数据、分类与标签、第三方资料主动导入（Bangumi 主源）与本地维护、番剧日历 | `yozora_anime` |
+| `yozora-anime` | 番剧与分集元数据、分类与标签、番剧日历 | `yozora_anime` |
 | `yozora-file` | 对象存储统一收口（图片与视频）、S3 分片直传协调、FFmpeg 异步转码与多清晰度 HLS 产物管理 | `yozora_file` |
-| `yozora-interaction` | 追番状态、独立收藏、观看历史与播放进度、点播时间轴弹幕、番剧评分、短评、评论及点赞互动 | `yozora_interaction` |
+| `yozora-interaction` | 收藏、观看历史与播放进度、点播时间轴弹幕、番剧评分、短评、评论及点赞互动 | `yozora_interaction` |
 | `yozora-search` | 番剧搜索索引维护与全文检索、多维度排行榜 | 无（以 ES + Redis 为主） |
 
 ---
@@ -118,6 +118,6 @@ flowchart TB
 
 ### 核心业务顶层选型
 
-- **第三方资料导入**：以 Bangumi API 为主源，通过统一导入接口抽象解耦外部数据源；由管理员按需主动搜索导入，落库后以本地数据维护为主（支持按需手动刷新，不做全量定时爬取）。
+- **番剧资料维护**：以本地数据库为唯一权威数据源，不侵入后端微服务内置第三方爬虫或外部同步能力（如需批量录入资料可通过外部脚本调用管理端接口完成）。
 - **视频上传与播放**：采用管理端 S3 分片预签名直传 RustFS 私有原片桶 -> RabbitMQ 异步驱动 FFmpeg 转码多清晰度 HLS -> 产物输出至公开只读播放桶，用户端通过 `hls.js` 直连拉流。
-- **弹幕与追番边界**：弹幕采用纯 HTTP 点播时间轴模式（不引入 WebSocket 实时推送）；追番状态与收藏作为两个独立概念维护。
+- **弹幕与收藏边界**：弹幕采用纯 HTTP 点播时间轴模式（不引入 WebSocket 实时推送）；收藏以轻量收藏管理为主，不维护多态追番状态机。
