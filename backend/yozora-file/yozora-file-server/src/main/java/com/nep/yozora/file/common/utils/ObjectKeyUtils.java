@@ -1,6 +1,7 @@
 package com.nep.yozora.file.common.utils;
 
 import java.time.OffsetDateTime;
+import java.util.UUID;
 
 import org.springframework.util.StringUtils;
 
@@ -30,10 +31,30 @@ public final class ObjectKeyUtils {
             FileType fileType,
             Long fileId,
             OffsetDateTime timestamp) {
-        // 拼接分类前缀、年月目录与带扩展名的文件名
+        return buildObjectKey(fileType, String.valueOf(fileId), timestamp);
+    }
+
+    /**
+     * 按文件分类、年月与随机 UUID 生成与主键解耦的标准对象键
+     *
+     * @param fileType  文件类型
+     * @param timestamp 用于按年月分目录的时间戳
+     * @return 标准对象键路径
+     */
+    public static String generateObjectKey(
+            FileType fileType,
+            OffsetDateTime timestamp) {
+        String objectName = UUID.randomUUID().toString().replace("-", "");
+        return buildObjectKey(fileType, objectName, timestamp);
+    }
+
+    private static String buildObjectKey(
+            FileType fileType,
+            String objectName,
+            OffsetDateTime timestamp) {
         String prefix = fileType.getCategory().getKeyPrefix();
         String yearMonth = timestamp.format(TimeUtils.YEAR_MONTH_FORMATTER);
-        return prefix + "/" + yearMonth + "/" + fileId + "." + fileType.getExtension();
+        return prefix + "/" + yearMonth + "/" + objectName + "." + fileType.getExtension();
     }
 
     /**

@@ -9,8 +9,6 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.nep.yozora.common.core.context.AccountType;
 import com.nep.yozora.common.core.context.AuthAccount;
-import com.nep.yozora.file.api.model.enums.FileCategory;
-import com.nep.yozora.file.api.model.enums.FileVisibility;
 import com.nep.yozora.file.multipart.model.enums.UploadSessionStatus;
 
 import lombok.Getter;
@@ -24,8 +22,6 @@ public class FileUploadSession {
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
 
-    private FileCategory category;
-    private FileVisibility visibility;
     private String bucket;
     private String objectKey;
     private String originalName;
@@ -33,7 +29,7 @@ public class FileUploadSession {
     private Long fileSize;
     private Integer partSize;
     private Integer totalParts;
-    private String s3UploadId;
+    private String uploadId;
     private UploadSessionStatus status;
     private Long fileId;
     private Long uploaderId;
