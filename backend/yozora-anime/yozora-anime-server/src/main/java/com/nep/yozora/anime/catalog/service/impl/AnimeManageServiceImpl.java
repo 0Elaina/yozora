@@ -1,9 +1,11 @@
 package com.nep.yozora.anime.catalog.service.impl;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -34,6 +36,7 @@ import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.handler.PgJsonbTypeHandler;
 import com.nep.yozora.common.redis.helper.RedisHelper;
 import com.nep.yozora.file.api.helper.FileAssetHelper;
+import com.nep.yozora.file.api.model.dto.FileClaimItem;
 import com.nep.yozora.file.api.model.dto.FileObjectDTO;
 import com.nep.yozora.file.api.model.enums.FileCategory;
 
@@ -68,21 +71,18 @@ public class AnimeManageServiceImpl implements AnimeManageService {
         }
         List<Long> tagIds = validateTagIds(request.tagIds());
 
-        // 校验封面与横幅图片资源
-        FileObjectDTO coverFile = null;
+        // 批量原子校验并认领封面与横幅图片资源
+        List<FileClaimItem> claimItems = new ArrayList<>(2);
         if (request.coverFileId() != null) {
-            coverFile = fileAssetHelper.requirePublicAsset(
-                    request.coverFileId(),
-                    FileCategory.IMAGE,
-                    AnimeApiCode.ANIME_FILE_INVALID);
+            claimItems.add(FileClaimItem.publicAsset(request.coverFileId(), FileCategory.IMAGE));
         }
-        FileObjectDTO bannerFile = null;
         if (request.bannerFileId() != null) {
-            bannerFile = fileAssetHelper.requirePublicAsset(
-                    request.bannerFileId(),
-                    FileCategory.IMAGE,
-                    AnimeApiCode.ANIME_FILE_INVALID);
+            claimItems.add(FileClaimItem.publicAsset(request.bannerFileId(), FileCategory.IMAGE));
         }
+        Map<Long, FileObjectDTO> claimedFiles = fileAssetHelper.claimAssets(
+                claimItems, AnimeApiCode.ANIME_FILE_INVALID);
+        FileObjectDTO coverFile = request.coverFileId() == null ? null : claimedFiles.get(request.coverFileId());
+        FileObjectDTO bannerFile = request.bannerFileId() == null ? null : claimedFiles.get(request.bannerFileId());
 
         // 清洗别名并去重
         List<String> aliases = List.of();
@@ -160,40 +160,46 @@ public class AnimeManageServiceImpl implements AnimeManageService {
         }
         List<Long> tagIds = validateTagIds(request.tagIds());
 
-        // 解析并校验封面图文件
-        Long newCoverFileId = null;
-        String newCoverObjectKey = null;
-        if (request.coverFileId() == null) {
-            if (existing.getPublishStatus() == PublishStatus.PUBLISHED) {
-                throw new BusinessException(AnimeApiCode.ANIME_COVER_REQUIRED);
-            }
-        } else if (request.coverFileId().equals(existing.getCoverFileId())) {
-            newCoverFileId = existing.getCoverFileId();
-            newCoverObjectKey = existing.getCoverObjectKey();
-        } else {
-            FileObjectDTO coverFile = fileAssetHelper.requirePublicAsset(
-                    request.coverFileId(),
-                    FileCategory.IMAGE,
-                    AnimeApiCode.ANIME_FILE_INVALID);
-            newCoverFileId = coverFile.id();
-            newCoverObjectKey = coverFile.objectKey();
+        // 已上架番剧禁止清空封面（先于文件认领校验，避免误认领横幅图）
+        if (request.coverFileId() == null && existing.getPublishStatus() == PublishStatus.PUBLISHED) {
+            throw new BusinessException(AnimeApiCode.ANIME_COVER_REQUIRED);
         }
 
-        // 解析并校验横幅图文件
+        // 批量原子校验并认领发生变更的封面与横幅图片资源
+        boolean coverChanged = request.coverFileId() != null
+                && !request.coverFileId().equals(existing.getCoverFileId());
+        boolean bannerChanged = request.bannerFileId() != null
+                && !request.bannerFileId().equals(existing.getBannerFileId());
+        List<FileClaimItem> claimItems = new ArrayList<>(2);
+        if (coverChanged) {
+            claimItems.add(FileClaimItem.publicAsset(request.coverFileId(), FileCategory.IMAGE));
+        }
+        if (bannerChanged) {
+            claimItems.add(FileClaimItem.publicAsset(request.bannerFileId(), FileCategory.IMAGE));
+        }
+        Map<Long, FileObjectDTO> claimedFiles = fileAssetHelper.claimAssets(
+                claimItems, AnimeApiCode.ANIME_FILE_INVALID);
+
+        Long newCoverFileId = null;
+        String newCoverObjectKey = null;
+        if (coverChanged) {
+            FileObjectDTO coverFile = claimedFiles.get(request.coverFileId());
+            newCoverFileId = coverFile.id();
+            newCoverObjectKey = coverFile.objectKey();
+        } else if (request.coverFileId() != null) {
+            newCoverFileId = existing.getCoverFileId();
+            newCoverObjectKey = existing.getCoverObjectKey();
+        }
+
         Long newBannerFileId = null;
         String newBannerObjectKey = null;
-        if (request.bannerFileId() != null) {
-            if (request.bannerFileId().equals(existing.getBannerFileId())) {
-                newBannerFileId = existing.getBannerFileId();
-                newBannerObjectKey = existing.getBannerObjectKey();
-            } else {
-                FileObjectDTO bannerFile = fileAssetHelper.requirePublicAsset(
-                        request.bannerFileId(),
-                        FileCategory.IMAGE,
-                        AnimeApiCode.ANIME_FILE_INVALID);
-                newBannerFileId = bannerFile.id();
-                newBannerObjectKey = bannerFile.objectKey();
-            }
+        if (bannerChanged) {
+            FileObjectDTO bannerFile = claimedFiles.get(request.bannerFileId());
+            newBannerFileId = bannerFile.id();
+            newBannerObjectKey = bannerFile.objectKey();
+        } else if (request.bannerFileId() != null) {
+            newBannerFileId = existing.getBannerFileId();
+            newBannerObjectKey = existing.getBannerObjectKey();
         }
 
         // 清洗文本字段并推导上映年份

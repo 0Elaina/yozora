@@ -103,12 +103,9 @@ public class UserProfileServiceImpl implements UserProfileService {
             return;
         }
 
-        // 获取并校验新头像文件为当前用户上传的公开图片资源
-        FileObjectDTO file = fileAssetHelper.requirePublicAsset(
-                newAvatarFileId, FileCategory.IMAGE, UserApiCode.AVATAR_FILE_INVALID);
-        if (!file.isOwnedBy(userId, AccountType.USER)) {
-            throw new BusinessException(UserApiCode.AVATAR_FILE_INVALID);
-        }
+        // 原子校验并认领当前用户上传的公开图片头像资源
+        FileObjectDTO file = fileAssetHelper.claimPublicAsset(
+                newAvatarFileId, FileCategory.IMAGE, userId, AccountType.USER, UserApiCode.AVATAR_FILE_INVALID);
         OffsetDateTime now = TimeUtils.utcNow();
 
         // 更新账号表中的头像文件 ID、对象相对路径与更新时间
