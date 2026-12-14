@@ -92,6 +92,7 @@
     "status": "AVAILABLE",
     "uploaderId": "1001",
     "uploaderType": "USER",
+    "boundAt": null,
     "createdAt": "2026-12-04T16:00:00Z"
   }
 }
@@ -140,6 +141,7 @@
     "status": "AVAILABLE",
     "uploaderId": "1001",
     "uploaderType": "USER",
+    "boundAt": null,
     "createdAt": "2026-12-04T16:00:00Z"
   }
 }
@@ -228,6 +230,7 @@
     "status": "AVAILABLE",
     "uploaderId": "1",
     "uploaderType": "ADMIN",
+    "boundAt": null,
     "createdAt": "2026-12-04T16:00:00Z"
   }
 }
@@ -284,6 +287,7 @@
         "status": "AVAILABLE",
         "uploaderId": "1",
         "uploaderType": "ADMIN",
+        "boundAt": "2026-12-04T16:01:00Z",
         "createdAt": "2026-12-04T16:00:00Z"
       }
     ],
@@ -332,6 +336,7 @@
     "status": "AVAILABLE",
     "uploaderId": "1",
     "uploaderType": "ADMIN",
+    "boundAt": null,
     "createdAt": "2026-12-04T16:00:00Z"
   }
 }
@@ -540,6 +545,7 @@
     "status": "AVAILABLE",
     "uploaderId": "1",
     "uploaderType": "ADMIN",
+    "boundAt": null,
     "createdAt": "2026-12-14T12:20:00Z"
   }
 }
@@ -674,6 +680,56 @@
 | 状态码 | 错误码 |
 | :--- | :--- |
 | `400` | `VALIDATION_FAILED` |
+
+---
+
+## POST /internal/v1/files/batch-claim
+
+内部跨服务接口（不经网关暴露），在行级排他锁保护下按条目批量核验文件存在性、可用状态及调用方前置断言并原子回写 `bound_at`（任意一项不满足整体拒绝，已认领记录幂等放行）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `items` | `object[]` | `body` | ✅ | 待认领文件项列表，非空，单次最多 100 条 |
+| `items[].fileId` | `long` | `body` | ✅ | 文件主键 ID，须大于 0 |
+| `items[].category` | `string` | `body` | ❌ | 期望文件大类：`IMAGE` / `VIDEO` |
+| `items[].visibility` | `string` | `body` | ❌ | 期望访问可见性：`PUBLIC` / `PRIVATE` |
+| `items[].uploaderId` | `long` | `body` | ❌ | 期望上传者账号 ID |
+| `items[].uploaderType` | `string` | `body` | ❌ | 期望上传者账号类型：`USER` / `ADMIN` |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": [
+    {
+      "id": 1928374655123456001,
+      "category": "IMAGE",
+      "visibility": "PUBLIC",
+      "objectKey": "images/2026/12/1928374655123456001.png",
+      "url": "http://localhost:9000/yozora-public/images/2026/12/1928374655123456001.png",
+      "originalName": "avatar.png",
+      "contentType": "image/png",
+      "fileSize": 102400,
+      "status": "AVAILABLE",
+      "uploaderId": 1001,
+      "uploaderType": "USER",
+      "createdAt": "2026-12-04T16:00:00Z"
+    }
+  ]
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` |
+| `404` | `FILE_NOT_FOUND` |
+| `409` | `FILE_INVALID_STATUS` |
 
 ---
 

@@ -25,6 +25,7 @@
 | `uploader_id` | `BIGINT` | `NOT NULL` | 上传者账号 ID |
 | `uploader_type` | `VARCHAR(32)` | `NOT NULL` | 上传者账号类型：`USER`=普通用户，`ADMIN`=管理员 |
 | `expires_at` | `TIMESTAMPTZ` | — | 预签名上传过期时间（UTC） |
+| `bound_at` | `TIMESTAMPTZ` | — | 业务认领绑定时间（UTC，为空表示尚未被业务认领，超时由定时任务逻辑删除） |
 | `deleted_at` | `TIMESTAMPTZ` | — | 逻辑删除时间（UTC） |
 | `purged_at` | `TIMESTAMPTZ` | — | 底层对象存储物理清理完成时间（UTC，未清理前为空） |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
@@ -38,6 +39,7 @@
 | `idx_file_objects_admin_query` | 普通索引 | `(status, category, visibility, created_at DESC)` | 支撑管理端分页检索按状态、大类、可见性筛选并按创建时间倒序展示 |
 | `idx_file_objects_uploader_created` | 普通索引 | `(uploader_id, uploader_type, created_at DESC)` | 支撑按上传者检索文件列表与归属排查 |
 | `idx_file_objects_uploading_expires` | 部分索引 | `(expires_at) WHERE status = 'UPLOADING'` | 专供定时清理任务快速扫描超过 `expires_at` 仍未确认的上传记录 |
+| `idx_file_objects_available_unbound` | 部分索引 | `(created_at) WHERE status = 'AVAILABLE' AND bound_at IS NULL` | 专供定时清理任务按创建时间正序扫描超过宽限期仍未被业务认领的可用文件并互斥逻辑删除 |
 | `idx_file_objects_deleted_unpurged` | 部分索引 | `(deleted_at) WHERE status = 'DELETED' AND purged_at IS NULL` | 专供定时物理清理任务扫描超过删除宽限期且未回收的已删对象 |
 
 **关系**
@@ -45,7 +47,7 @@
 | 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
 | :--- | :--- | :--- | :--- |
 | 逻辑关联（无外键） | `yozora_user` 账号体系 | `uploader_id`, `uploader_type` | 标识文件上传者归属，跨库不建物理外键 |
-| 被逻辑引用（无外键） | `yozora_user` / `yozora_anime` 等下游业务表 | 下游业务表存 `file_id` + 冗余 `object_key` | 下游写时经 `yozora-file-api` 校验归属与可用性，读时直接拼公开前缀零 RPC |
+| 被逻辑引用（无外键） | `yozora_user` / `yozora_anime` 等下游业务表 | 下游业务表存 `file_id` + 冗余 `object_key` | 下游写时经 `yozora-file-api` 原子校验并认领（回写 `bound_at`），读时直接拼公开前缀零 RPC |
 
 **建表 SQL**
 
@@ -64,6 +66,7 @@ CREATE TABLE file_objects (
     uploader_id BIGINT NOT NULL,
     uploader_type VARCHAR(32) NOT NULL,
     expires_at TIMESTAMPTZ,
+    bound_at TIMESTAMPTZ,
     deleted_at TIMESTAMPTZ,
     purged_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -75,6 +78,9 @@ CREATE INDEX idx_file_objects_admin_query ON file_objects (status, category, vis
 CREATE INDEX idx_file_objects_uploader_created ON file_objects (uploader_id, uploader_type, created_at DESC);
 CREATE INDEX idx_file_objects_uploading_expires ON file_objects (expires_at)
 WHERE status = 'UPLOADING';
+CREATE INDEX idx_file_objects_available_unbound ON file_objects (created_at)
+WHERE status = 'AVAILABLE'
+    AND bound_at IS NULL;
 CREATE INDEX idx_file_objects_deleted_unpurged ON file_objects (deleted_at)
 WHERE status = 'DELETED'
     AND purged_at IS NULL;
@@ -93,6 +99,7 @@ COMMENT ON COLUMN file_objects.status IS '文件生命周期状态';
 COMMENT ON COLUMN file_objects.uploader_id IS '上传者账号 ID';
 COMMENT ON COLUMN file_objects.uploader_type IS '上传者账号类型';
 COMMENT ON COLUMN file_objects.expires_at IS '预签名上传过期时间 (UTC)';
+COMMENT ON COLUMN file_objects.bound_at IS '业务认领绑定时间 (UTC)';
 COMMENT ON COLUMN file_objects.deleted_at IS '逻辑删除时间 (UTC)';
 COMMENT ON COLUMN file_objects.purged_at IS '底层对象物理清理时间 (UTC)';
 COMMENT ON COLUMN file_objects.created_at IS '创建时间 (UTC)';
