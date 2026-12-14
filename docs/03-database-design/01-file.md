@@ -13,10 +13,10 @@
 | 字段名 | 类型 | 约束 | 说明 |
 | :--- | :--- | :--- | :--- |
 | `id` | `BIGINT` | `PK` | 主键 ID（应用层雪花算法生成） |
-| `category` | `VARCHAR(32)` | `NOT NULL` | 文件大类：`IMAGE`=图片（后续视频分支扩展 `VIDEO`） |
+| `category` | `VARCHAR(32)` | `NOT NULL` | 文件大类：`IMAGE`=图片，`VIDEO`=视频 |
 | `visibility` | `VARCHAR(32)` | `NOT NULL` | 访问可见性：`PUBLIC`=公开只读，`PRIVATE`=私有受控 |
 | `bucket` | `VARCHAR(128)` | `NOT NULL` | 对象存储桶名称（如 `yozora-public` / `yozora-private`） |
-| `object_key` | `VARCHAR(512)` | `NOT NULL` | 桶内对象相对路径（不含协议与域名，格式 `<prefix>/yyyy/MM/<id>.<ext>`） |
+| `object_key` | `VARCHAR(512)` | `NOT NULL` | 桶内对象相对路径（不含协议与域名，单文件格式 `<prefix>/yyyy/MM/<id>.<ext>`，分片上传格式 `<prefix>/yyyy/MM/<uuid>.<ext>`） |
 | `original_name` | `VARCHAR(512)` | `NOT NULL` | 上传时的原始文件名（业务校验上限 255，库层放宽至 512 兜底） |
 | `content_type` | `VARCHAR(128)` | `NOT NULL` | 文件 MIME 类型（确认后以魔数检测结果落定） |
 | `file_size` | `BIGINT` | `NOT NULL` | 文件大小（字节，确认后以对象存储真实长度落定） |
@@ -97,4 +97,92 @@ COMMENT ON COLUMN file_objects.deleted_at IS '逻辑删除时间 (UTC)';
 COMMENT ON COLUMN file_objects.purged_at IS '底层对象物理清理时间 (UTC)';
 COMMENT ON COLUMN file_objects.created_at IS '创建时间 (UTC)';
 COMMENT ON COLUMN file_objects.updated_at IS '更新时间 (UTC)';
+```
+
+---
+
+## file_upload_sessions 表
+
+存储管理端大文件分片直传的独立上传会话元数据与生命周期状态（合片校验通过后才向 `file_objects` 写入正式资产记录并回写 `file_id`，已传分片明细直接由对象存储 `ListParts` 提供）。
+
+**字段**
+
+| 字段名 | 类型 | 约束 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | `PK` | 主键 ID（应用层雪花算法生成，即 `sessionId`） |
+| `bucket` | `VARCHAR(128)` | `NOT NULL` | 目标对象存储桶名称（固定私有桶 `yozora-private`） |
+| `object_key` | `VARCHAR(512)` | `NOT NULL` | 桶内对象相对路径（`<prefix>/yyyy/MM/<32位uuid>.<ext>`，与数据库主键解耦） |
+| `original_name` | `VARCHAR(512)` | `NOT NULL` | 上传时的原始文件名（业务校验上限 255，库层放宽至 512 兜底） |
+| `content_type` | `VARCHAR(128)` | `NOT NULL` | 规范化的文件 MIME 类型 |
+| `file_size` | `BIGINT` | `NOT NULL` | 初始化时声明的文件总大小（字节，合片后与真实体积严格比对） |
+| `part_size` | `INTEGER` | `NOT NULL` | 服务端计算的单分片大小（字节，默认 10MB，大文件自动按需向上对齐） |
+| `total_parts` | `INTEGER` | `NOT NULL` | 预期总分片数（范围 `1`~`10000`） |
+| `upload_id` | `VARCHAR(256)` | `NOT NULL` | 对象存储侧分片上传会话标识（`CreateMultipartUpload` 返回） |
+| `status` | `VARCHAR(32)` | `NOT NULL` | 上传会话状态：`INITIATED`=上传中，`COMPLETED`=已合片转正，`ABORTED`=已主动中止，`EXPIRED`=已超时过期，`FAILED`=合片校验失败 |
+| `file_id` | `BIGINT` | — | 合片校验通过后落库生成的 `file_objects.id`（未完成前为空） |
+| `uploader_id` | `BIGINT` | `NOT NULL` | 上传者账号 ID |
+| `uploader_type` | `VARCHAR(32)` | `NOT NULL` | 上传者账号类型：`ADMIN`=管理员 |
+| `expires_at` | `TIMESTAMPTZ` | `NOT NULL` | 上传会话过期时间（UTC，默认 24 小时） |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 更新时间（UTC） |
+
+**索引**
+
+| 索引名 | 类型 | 字段 | 理由 |
+| :--- | :--- | :--- | :--- |
+| `uk_file_upload_sessions_bucket_key` | 唯一约束 | `(bucket, object_key)` | 保证同存储桶内分片目标路径唯一，防止对象覆盖冲突 |
+| `idx_file_upload_sessions_initiated_expires` | 部分索引 | `(expires_at) WHERE status = 'INITIATED'` | 专供 `MultipartSessionCleanupTask` 按过期时间正序扫描超时未完成分片会话并中止回收 |
+| `idx_file_upload_sessions_uploader_created` | 普通索引 | `(uploader_id, uploader_type, created_at DESC)` | 支撑按上传者检索分片上传会话与归属排查 |
+
+**关系**
+
+| 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
+| :--- | :--- | :--- | :--- |
+| 1:1（无外键，可选） | `file_objects`（同库 `yozora_file`） | `file_upload_sessions.file_id` → `file_objects.id` | 仅在合片且内容校验通过后于短事务内创建 `AVAILABLE` 资产记录并回写 `file_id`，支撑重复合片幂等返回 |
+| 逻辑关联（无外键） | `yozora_user` 账号体系 | `uploader_id`, `uploader_type` | 标识会话发起者归属，跨库不建物理外键 |
+
+**建表 SQL**
+
+```sql
+CREATE TABLE file_upload_sessions (
+    id BIGINT PRIMARY KEY,
+    bucket VARCHAR(128) NOT NULL,
+    object_key VARCHAR(512) NOT NULL,
+    original_name VARCHAR(512) NOT NULL,
+    content_type VARCHAR(128) NOT NULL,
+    file_size BIGINT NOT NULL,
+    part_size INTEGER NOT NULL,
+    total_parts INTEGER NOT NULL,
+    upload_id VARCHAR(256) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    file_id BIGINT,
+    uploader_id BIGINT NOT NULL,
+    uploader_type VARCHAR(32) NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_file_upload_sessions_bucket_key UNIQUE (bucket, object_key)
+);
+
+CREATE INDEX idx_file_upload_sessions_initiated_expires ON file_upload_sessions (expires_at)
+WHERE status = 'INITIATED';
+CREATE INDEX idx_file_upload_sessions_uploader_created ON file_upload_sessions (uploader_id, uploader_type, created_at DESC);
+
+COMMENT ON TABLE file_upload_sessions IS '分片上传会话表';
+COMMENT ON COLUMN file_upload_sessions.id IS '主键 ID (雪花算法)';
+COMMENT ON COLUMN file_upload_sessions.bucket IS '对象存储桶名称';
+COMMENT ON COLUMN file_upload_sessions.object_key IS '桶内对象相对路径';
+COMMENT ON COLUMN file_upload_sessions.original_name IS '上传时的原始文件名';
+COMMENT ON COLUMN file_upload_sessions.content_type IS '文件 MIME 类型';
+COMMENT ON COLUMN file_upload_sessions.file_size IS '声明的文件大小 (字节)';
+COMMENT ON COLUMN file_upload_sessions.part_size IS '单分片大小 (字节)';
+COMMENT ON COLUMN file_upload_sessions.total_parts IS '总分片数';
+COMMENT ON COLUMN file_upload_sessions.upload_id IS '对象存储分片上传标识';
+COMMENT ON COLUMN file_upload_sessions.status IS '上传会话状态';
+COMMENT ON COLUMN file_upload_sessions.file_id IS '转正后关联的文件资产 ID';
+COMMENT ON COLUMN file_upload_sessions.uploader_id IS '上传者账号 ID';
+COMMENT ON COLUMN file_upload_sessions.uploader_type IS '上传者账号类型';
+COMMENT ON COLUMN file_upload_sessions.expires_at IS '上传会话过期时间 (UTC)';
+COMMENT ON COLUMN file_upload_sessions.created_at IS '创建时间 (UTC)';
+COMMENT ON COLUMN file_upload_sessions.updated_at IS '更新时间 (UTC)';
 ```
