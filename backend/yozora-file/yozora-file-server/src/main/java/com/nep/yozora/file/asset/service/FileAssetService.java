@@ -2,9 +2,13 @@ package com.nep.yozora.file.asset.service;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -18,6 +22,7 @@ import com.nep.yozora.common.core.utils.SqlUtils;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.utils.PageUtils;
 import com.nep.yozora.file.api.constants.FileApiCode;
+import com.nep.yozora.file.api.model.dto.FileClaimItem;
 import com.nep.yozora.file.api.model.dto.FileObjectDTO;
 import com.nep.yozora.file.api.model.enums.FileStatus;
 import com.nep.yozora.file.asset.mapper.FileObjectMapper;
@@ -169,6 +174,68 @@ public class FileAssetService {
     }
 
     /**
+     * 供内部服务批量校验并原子认领文件资产（任意一项不符合条件时整体拒绝）
+     * 通过主键升序行锁与条件更新确保与未认领清理任务严格互斥
+     *
+     * @param items 待认领文件校验项列表
+     * @return 已认领的文件数据传输对象列表
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public List<FileObjectDTO> batchClaimFiles(List<FileClaimItem> items) {
+        if (items == null || items.isEmpty()) {
+            return List.of();
+        }
+
+        // 去重并按主键升序排列，避免并发批量认领交叉加锁引发死锁
+        List<Long> distinctIds = items.stream()
+                .map(FileClaimItem::fileId)
+                .distinct()
+                .sorted()
+                .toList();
+
+        List<FileObject> lockedFiles = fileObjectMapper.selectByIdsForUpdate(distinctIds);
+        Map<Long, FileObject> fileMap = lockedFiles.stream()
+                .collect(Collectors.toMap(FileObject::getId, Function.identity()));
+
+        // 在行级排他锁保护下逐项核验存在性、可用状态及调用方前置断言
+        for (FileClaimItem item : items) {
+            FileObject file = fileMap.get(item.fileId());
+            if (file == null) {
+                log.debug("内部批量认领目标文件不存在: fileId={}", item.fileId());
+                throw new BusinessException(FileApiCode.FILE_NOT_FOUND);
+            }
+            if (file.getStatus() != FileStatus.AVAILABLE) {
+                log.warn("内部批量认领文件状态不可用: fileId={}, status={}", file.getId(), file.getStatus());
+                throw new BusinessException(FileApiCode.FILE_INVALID_STATUS);
+            }
+            if (!matchesClaimItem(file, item)) {
+                log.warn("内部批量认领文件不符合前置条件: fileId={}, expectedCategory={}, actualCategory={}, expectedVisibility={}, actualVisibility={}, expectedUploaderId={}, actualUploaderId={}, expectedUploaderType={}, actualUploaderType={}",
+                        file.getId(), item.category(), file.getCategory(), item.visibility(), file.getVisibility(),
+                        item.uploaderId(), file.getUploaderId(), item.uploaderType(), file.getUploaderType());
+                throw new BusinessException(FileApiCode.FILE_INVALID_STATUS, "文件不符合认领条件");
+            }
+        }
+
+        // 仅对尚未认领的记录回写认领时间（已认领记录幂等放行，不依赖更新受影响行数判断成功）
+        List<Long> unboundIds = lockedFiles.stream()
+                .filter(file -> file.getBoundAt() == null)
+                .map(FileObject::getId)
+                .toList();
+        if (!unboundIds.isEmpty()) {
+            OffsetDateTime now = TimeUtils.utcNow();
+            fileObjectMapper.update(null, new LambdaUpdateWrapper<FileObject>()
+                    .in(FileObject::getId, unboundIds)
+                    .eq(FileObject::getStatus, FileStatus.AVAILABLE)
+                    .isNull(FileObject::getBoundAt)
+                    .set(FileObject::getBoundAt, now)
+                    .set(FileObject::getUpdatedAt, now));
+            log.info("内部批量原子认领文件完成: totalCount={}, newlyBoundCount={}", distinctIds.size(), unboundIds.size());
+        }
+
+        return lockedFiles.stream().map(file -> file.toDTO(resolveAccessUrl(file, false))).toList();
+    }
+
+    /**
      * 批量逻辑删除文件
      *
      * @param fileIds 文件 ID 列表
@@ -208,6 +275,22 @@ public class FileAssetService {
                     ex);
             throw new BusinessException(FileApiCode.FILE_INVALID_STATUS, "文件存储路径已存在");
         }
+    }
+
+    private boolean matchesClaimItem(FileObject file, FileClaimItem item) {
+        if (item.category() != null && file.getCategory() != item.category()) {
+            return false;
+        }
+        if (item.visibility() != null && file.getVisibility() != item.visibility()) {
+            return false;
+        }
+        if (item.uploaderId() != null && !item.uploaderId().equals(file.getUploaderId())) {
+            return false;
+        }
+        if (item.uploaderType() != null && file.getUploaderType() != item.uploaderType()) {
+            return false;
+        }
+        return true;
     }
 
     private String resolveAccessUrl(FileObject fileObject, boolean includePrivateUrl) {

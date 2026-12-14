@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.nep.yozora.common.core.response.ApiResponse;
+import com.nep.yozora.file.api.model.dto.FileBatchClaimRequest;
 import com.nep.yozora.file.api.model.dto.FileBatchDeleteRequest;
 import com.nep.yozora.file.api.model.dto.FileBatchQueryRequest;
 import com.nep.yozora.file.api.model.dto.FileObjectDTO;
@@ -54,6 +55,17 @@ public class InternalFileController {
     public ApiResponse<List<FileObjectDTO>> batchGetFiles(@Valid @RequestBody FileBatchQueryRequest request) {
         // 按文件 ID 列表批量获取内部文件元数据
         return ApiResponse.success(fileAssetService.batchGetInternalFiles(request.fileIds()));
+    }
+
+    /**
+     * 内部批量校验并原子认领文件资产
+     *
+     * @param request 批量认领请求参数
+     * @return 已认领的文件数据传输对象列表响应
+     */
+    @PostMapping("/batch-claim")
+    public ApiResponse<List<FileObjectDTO>> batchClaimFiles(@Valid @RequestBody FileBatchClaimRequest request) {
+        return ApiResponse.success(fileAssetService.batchClaimFiles(request.items()));
     }
 
     /**
