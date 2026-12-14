@@ -12,6 +12,7 @@ import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.file.api.constants.FileApiCode;
 import com.nep.yozora.file.common.enums.FileType;
 import com.nep.yozora.file.common.storage.MultipartStorageService;
+import com.nep.yozora.file.common.storage.ObjectStorageService;
 import com.nep.yozora.file.common.storage.model.PresignedPartResult;
 import com.nep.yozora.file.common.storage.model.UploadedPartMeta;
 import com.nep.yozora.file.common.utils.ObjectKeyUtils;
@@ -35,6 +36,7 @@ import lombok.extern.slf4j.Slf4j;
 public class MultipartUploadService {
     private final FileUploadSessionMapper fileUploadSessionMapper;
     private final MultipartStorageService multipartStorageService;
+    private final ObjectStorageService objectStorageService;
     private final MultipartSessionSupport multipartSessionSupport;
     private final FileProperties fileProperties;
 
@@ -155,8 +157,13 @@ public class MultipartUploadService {
                 session.getObjectKey(),
                 session.getUploadId()).orElse(null);
 
-        // 远端上传会话不存在时将本地会话标记为已过期
+        // 远端上传会话不存在时补查目标对象：已合并则保留会话供重试确认，未合并才收敛为已过期
         if (uploadedPartMetas == null) {
+            if (objectStorageService.headObject(session.getBucket(), session.getObjectKey()).isPresent()) {
+                log.warn("远端分片会话已不存在但目标对象已合并，保留会话等待重试合片确认: sessionId={}, bucket={}, objectKey={}",
+                        sessionId, session.getBucket(), session.getObjectKey());
+                throw new BusinessException(FileApiCode.FILE_INVALID_STATUS, "分片对象已合并待确认，请直接重试合片确认");
+            }
             multipartSessionSupport.expireSession(session, false);
             throw new BusinessException(FileApiCode.FILE_UPLOAD_EXPIRED);
         }

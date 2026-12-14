@@ -102,26 +102,32 @@ public class MultipartCompleteService {
                 session.getUploadId(),
                 completedParts);
 
-        // 远端会话不存在时先回查数据库，区分并发已合片与真实过期
+        // 远端会话不存在时先回查数据库与目标对象，区分并发已合片、合片后瞬断可恢复与真实过期
+        StoredObjectMeta meta;
         if (mergedEtagOpt.isEmpty()) {
             FileUploadSession latest = fileUploadSessionMapper.selectById(sessionId);
             if (latest != null && latest.getStatus() == UploadSessionStatus.COMPLETED && latest.getFileId() != null) {
                 log.debug("并发合片已由其他请求完成，回查幂等返回: sessionId={}, fileId={}", sessionId, latest.getFileId());
                 return fileAssetService.getFile(latest.getFileId());
             }
-            multipartSessionSupport.expireSession(session, false);
-            throw new BusinessException(FileApiCode.FILE_UPLOAD_EXPIRED);
+            meta = objectStorageService.headObject(session.getBucket(), session.getObjectKey()).orElse(null);
+            if (meta == null) {
+                multipartSessionSupport.expireSession(session, false);
+                throw new BusinessException(FileApiCode.FILE_UPLOAD_EXPIRED);
+            }
+            log.warn("远端分片会话已不存在但目标对象已合并，继续执行校验与转正恢复: sessionId={}, bucket={}, objectKey={}",
+                    sessionId, session.getBucket(), session.getObjectKey());
+        } else {
+            // 查询合片后存储对象真实元信息
+            meta = objectStorageService.headObject(
+                    session.getBucket(),
+                    session.getObjectKey())
+                    .orElseThrow(() -> {
+                        log.error("分片合并后查询存储对象不存在: sessionId={}, bucket={}, objectKey={}",
+                                sessionId, session.getBucket(), session.getObjectKey());
+                        return new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "查询合并后的存储对象失败");
+                    });
         }
-
-        // 查询合片后存储对象真实元信息
-        StoredObjectMeta meta = objectStorageService.headObject(
-                session.getBucket(),
-                session.getObjectKey())
-                .orElseThrow(() -> {
-                    log.error("分片合并后查询存储对象不存在: sessionId={}, bucket={}, objectKey={}",
-                            sessionId, session.getBucket(), session.getObjectKey());
-                    return new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "查询合并后的存储对象失败");
-                });
 
         // 校验合片后真实体积是否超过配置上限及是否与声明大小严格一致
         long maxFileSizeBytes = fileProperties.multipart().maxFileSize().toBytes();
@@ -157,7 +163,7 @@ public class MultipartCompleteService {
         }
 
         // 规范化最终落库 ETag 并组装可用文件资产实体
-        String rawEtag = StringUtils.hasText(meta.eTag()) ? meta.eTag() : mergedEtagOpt.get();
+        String rawEtag = StringUtils.hasText(meta.eTag()) ? meta.eTag() : mergedEtagOpt.orElse(null);
         String normalizedEtag = StringUtils.hasText(rawEtag) ? rawEtag.replace("\"", "") : null;
 
         FileObject fileObject = new FileObject();

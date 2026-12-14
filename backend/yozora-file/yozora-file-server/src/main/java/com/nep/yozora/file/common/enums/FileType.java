@@ -27,20 +27,31 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public enum FileType {
 
-    JPEG("image/jpeg", "jpg", FileCategory.IMAGE, Set.of("jpg", "jpeg"), Set.of("image/jpg", "image/jpeg")),
-    PNG("image/png", "png", FileCategory.IMAGE, Set.of("png"), Set.of("image/png")),
-    WEBP("image/webp", "webp", FileCategory.IMAGE, Set.of("webp"), Set.of("image/webp")),
-    MP4("video/mp4", "mp4", FileCategory.VIDEO, Set.of("mp4", "m4v"), Set.of("video/mp4", "video/x-m4v")),
-    MKV("video/x-matroska", "mkv", FileCategory.VIDEO, Set.of("mkv"),
+    JPEG("image/jpeg", "jpg", FileCategory.IMAGE,
+            Set.of("jpg", "jpeg"), Set.of("image/jpg", "image/jpeg"), Set.of("image/jpeg")),
+    PNG("image/png", "png", FileCategory.IMAGE,
+            Set.of("png"), Set.of("image/png"), Set.of("image/png")),
+    WEBP("image/webp", "webp", FileCategory.IMAGE,
+            Set.of("webp"), Set.of("image/webp"), Set.of("image/webp")),
+    MP4("video/mp4", "mp4", FileCategory.VIDEO,
+            Set.of("mp4", "m4v"), Set.of("video/mp4", "video/x-m4v"),
+            Set.of("video/mp4", "video/x-m4v", "video/quicktime")),
+    MKV("video/x-matroska", "mkv", FileCategory.VIDEO,
+            Set.of("mkv"), Set.of("video/x-matroska", "application/x-matroska"),
             Set.of("video/x-matroska", "application/x-matroska")),
-    WEBM("video/webm", "webm", FileCategory.VIDEO, Set.of("webm"), Set.of("video/webm")),
-    MOV("video/quicktime", "mov", FileCategory.VIDEO, Set.of("mov"), Set.of("video/quicktime"));
+    WEBM("video/webm", "webm", FileCategory.VIDEO,
+            Set.of("webm"), Set.of("video/webm"),
+            Set.of("video/webm", "application/x-matroska", "video/x-matroska")),
+    MOV("video/quicktime", "mov", FileCategory.VIDEO,
+            Set.of("mov"), Set.of("video/quicktime"),
+            Set.of("video/quicktime", "video/mp4"));
 
     private final String mimeType;
     private final String extension;
     private final FileCategory category;
     private final Set<String> acceptedExtensions;
     private final Set<String> acceptedMimeTypes;
+    private final Set<String> detectedMimeTypes;
 
     private static final String OCTET_STREAM_MIME = "application/octet-stream";
 
@@ -133,6 +144,25 @@ public enum FileType {
             return true;
         }
         return acceptedExtensions.contains(ext.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * 校验内容嗅探识别出的 MIME 类型是否与当前声明类型兼容
+     *
+     * @param detectedMime Tika 魔数嗅探结果
+     * @return 命中兼容集合时返回 true
+     */
+    public boolean matchesDetectedMime(String detectedMime) {
+        if (!StringUtils.hasText(detectedMime)) {
+            return false;
+        }
+        try {
+            MimeType parsed = MimeTypeUtils.parseMimeType(detectedMime.strip());
+            String normalized = parsed.getType() + "/" + parsed.getSubtype();
+            return detectedMimeTypes.contains(normalized);
+        } catch (InvalidMimeTypeException ex) {
+            return false;
+        }
     }
 
     /**

@@ -48,16 +48,14 @@ public class FileContentInspector {
             throw new BusinessException(FileApiCode.FILE_CONTENT_INVALID, "上传文件内容为空或格式不受支持");
         }
 
-        // 基于 Tika 魔数识别真实 MIME 类型并映射为内部枚举
+        // 基于 Tika 魔数识别真实 MIME 类型并按容器兼容集合校验
         String detectedMime = tika.detect(headerBytes);
-        FileType detectedType = FileType.findByMime(detectedMime).orElse(null);
-
-        if (detectedType == null || detectedType != expectedType) {
+        if (!expectedType.matchesDetectedMime(detectedMime)) {
             log.warn("文件真实类型校验未通过: bucket={}, objectKey={}, expected={}, detected={}", bucket, objectKey,
                     expectedType.getMimeType(), detectedMime);
             throw new BusinessException(FileApiCode.FILE_CONTENT_INVALID);
         }
 
-        return detectedType;
+        return expectedType;
     }
 }
