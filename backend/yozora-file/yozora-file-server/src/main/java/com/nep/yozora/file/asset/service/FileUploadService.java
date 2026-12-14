@@ -213,7 +213,7 @@ public class FileUploadService {
                         resolveAccessUrl(latest, authAccount.isAdminAccount()));
             }
             // 并发失效（如已被定时任务标为过期）时回滚刚拷入正式路径的孤儿对象
-            deleteObjectQuietly(fileObject.getBucket(), fileObject.getObjectKey());
+            objectStorageService.deleteObjectQuietly(fileObject.getBucket(), fileObject.getObjectKey());
             log.warn("确认上传发生并发状态冲突: fileId={}, latestStatus={}",
                     fileId, latest != null ? latest.getStatus() : null);
             throw new BusinessException(FileApiCode.FILE_INVALID_STATUS);
@@ -249,20 +249,6 @@ public class FileUploadService {
         if (updated > 0) {
             log.warn("上传记录已标记为异常终态，暂存对象将由生命周期规则自动清理: fileId={}, targetStatus={}, objectKey={}",
                     fileObject.getId(), targetStatus, fileObject.getObjectKey());
-        }
-    }
-
-    /**
-     * 静默删除指定对象，用于并发冲突时回滚刚转正的正式路径对象
-     *
-     * @param bucket    存储桶名称
-     * @param objectKey 对象键
-     */
-    private void deleteObjectQuietly(String bucket, String objectKey) {
-        try {
-            objectStorageService.deleteObject(bucket, objectKey);
-        } catch (RuntimeException ex) {
-            log.warn("并发冲突回滚正式对象失败: bucket={}, objectKey={}", bucket, objectKey, ex);
         }
     }
 

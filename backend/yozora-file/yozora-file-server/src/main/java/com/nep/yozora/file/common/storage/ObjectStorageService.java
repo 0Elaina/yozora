@@ -10,7 +10,6 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -21,6 +20,7 @@ import com.nep.yozora.file.api.model.enums.FileStatus;
 import com.nep.yozora.file.api.model.enums.FileVisibility;
 import com.nep.yozora.file.common.storage.model.PresignedUploadResult;
 import com.nep.yozora.file.common.storage.model.StoredObjectMeta;
+import com.nep.yozora.file.common.utils.S3ExceptionUtils;
 import com.nep.yozora.file.config.properties.FileProperties;
 
 import lombok.RequiredArgsConstructor;
@@ -151,7 +151,7 @@ public class ObjectStorageService {
             return Optional.empty();
         } catch (S3Exception ex) {
             // 兼容返回 404 状态码的 S3 实现
-            if (ex.statusCode() == HttpStatus.NOT_FOUND.value()) {
+            if (S3ExceptionUtils.isNotFound(ex)) {
                 return Optional.empty();
             }
             log.error("查询存储对象元信息失败: bucket={}, objectKey={}, status={}",
@@ -192,15 +192,15 @@ public class ObjectStorageService {
         } catch (NoSuchKeyException ex) {
             throw new BusinessException(FileApiCode.FILE_OBJECT_NOT_UPLOADED, "存储对象不存在或尚未上传完成");
         } catch (S3Exception ex) {
-            if (ex.statusCode() == HttpStatus.NOT_FOUND.value()) {
+            if (S3ExceptionUtils.isNotFound(ex)) {
                 throw new BusinessException(FileApiCode.FILE_OBJECT_NOT_UPLOADED, "存储对象不存在或尚未上传完成");
             }
             // 空文件请求字节范围会返回 416，视为读取到空内容
-            if (ex.statusCode() == HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE.value()) {
+            if (S3ExceptionUtils.isRangeNotSatisfiable(ex)) {
                 return new byte[0];
             }
             // If-Match 校验失败说明对象在校验期间被并发覆盖
-            if (ex.statusCode() == HttpStatus.PRECONDITION_FAILED.value()) {
+            if (S3ExceptionUtils.isPreconditionFailed(ex)) {
                 log.warn("存储对象在读取校验期间发生变更: bucket={}, objectKey={}, expectedEtag={}",
                         bucket, objectKey, expectedEtag);
                 throw new BusinessException(FileApiCode.FILE_INVALID_STATUS, "上传文件在校验期间发生变更，请重试");
@@ -250,10 +250,10 @@ public class ObjectStorageService {
         } catch (NoSuchKeyException ex) {
             throw new BusinessException(FileApiCode.FILE_OBJECT_NOT_UPLOADED);
         } catch (S3Exception ex) {
-            if (ex.statusCode() == HttpStatus.NOT_FOUND.value()) {
+            if (S3ExceptionUtils.isNotFound(ex)) {
                 throw new BusinessException(FileApiCode.FILE_OBJECT_NOT_UPLOADED);
             }
-            if (ex.statusCode() == HttpStatus.PRECONDITION_FAILED.value()) {
+            if (S3ExceptionUtils.isPreconditionFailed(ex)) {
                 log.warn("暂存对象在转正拷贝期间发生变更: sourceBucket={}, sourceKey={}, expectedEtag={}",
                         sourceBucket, sourceKey, expectedSourceEtag);
                 throw new BusinessException(FileApiCode.FILE_INVALID_STATUS, "上传文件在确认期间发生变更，请重试");
@@ -283,6 +283,20 @@ public class ObjectStorageService {
         } catch (SdkException ex) {
             log.error("删除存储对象失败: bucket={}, objectKey={}", bucket, objectKey, ex);
             throw new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "删除存储对象失败");
+        }
+    }
+
+    /**
+     * 静默删除指定存储对象（异常仅记录告警日志，不向外抛出）
+     *
+     * @param bucket    存储桶名称
+     * @param objectKey 对象键
+     */
+    public void deleteObjectQuietly(String bucket, String objectKey) {
+        try {
+            deleteObject(bucket, objectKey);
+        } catch (RuntimeException ex) {
+            log.warn("静默删除存储对象失败: bucket={}, objectKey={}", bucket, objectKey, ex);
         }
     }
 

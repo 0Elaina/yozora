@@ -25,7 +25,7 @@ public class FileContentInspector {
     /**
      * 用于魔数嗅探的头部最大读取字节数
      */
-    private static final int HEADER_INSPECT_BYTES = 1024;
+    private static final int HEADER_INSPECT_BYTES = 4096;
 
     /**
      * 嗅探存储对象真实文件类型并校验是否与预期一致

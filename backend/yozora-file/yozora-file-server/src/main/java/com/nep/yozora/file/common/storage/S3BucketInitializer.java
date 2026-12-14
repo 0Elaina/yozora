@@ -5,15 +5,16 @@ import java.util.List;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 import com.nep.yozora.file.common.utils.ObjectKeyUtils;
+import com.nep.yozora.file.common.utils.S3ExceptionUtils;
 import com.nep.yozora.file.config.properties.FileProperties;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.AbortIncompleteMultipartUpload;
 import software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException;
 import software.amazon.awssdk.services.s3.model.BucketLifecycleConfiguration;
 import software.amazon.awssdk.services.s3.model.CORSConfiguration;
@@ -68,6 +69,11 @@ public class S3BucketInitializer implements ApplicationRunner {
     private static final String STAGING_LIFECYCLE_RULE_ID = "expire-staging-objects";
 
     /**
+     * 私有存储桶未完成分片上传自动中止规则 ID
+     */
+    private static final String MULTIPART_ABORT_LIFECYCLE_RULE_ID = "abort-incomplete-multipart-uploads";
+
+    /**
      * 私有存储桶暂存目录对象过期天数
      */
     private static final int STAGING_EXPIRE_DAYS = 1;
@@ -89,7 +95,7 @@ public class S3BucketInitializer implements ApplicationRunner {
         ensureBucketExists(publicBucket);
         ensureBucketExists(privateBucket);
         applyPublicReadPolicy(publicBucket);
-        applyPrivateStagingLifecycle(privateBucket);
+        applyPrivateBucketLifecycle(privateBucket);
 
         // 仅在配置了允许的跨域来源时同步 CORS 规则
         List<String> allowedOrigins = storage.corsAllowedOrigins();
@@ -114,7 +120,7 @@ public class S3BucketInitializer implements ApplicationRunner {
             createBucket(bucket);
         } catch (S3Exception ex) {
             // 兼容返回 404 状态码的 S3 实现
-            if (ex.statusCode() == HttpStatus.NOT_FOUND.value()) {
+            if (S3ExceptionUtils.isNotFound(ex)) {
                 createBucket(bucket);
                 return;
             }
@@ -155,11 +161,11 @@ public class S3BucketInitializer implements ApplicationRunner {
     }
 
     /**
-     * 为私有存储桶暂存目录配置自动过期生命周期规则
+     * 为私有存储桶配置暂存目录自动过期与未完成分片自动中止生命周期规则
      *
      * @param bucket 私有存储桶名称
      */
-    private void applyPrivateStagingLifecycle(String bucket) {
+    private void applyPrivateBucketLifecycle(String bucket) {
         LifecycleRule stagingExpireRule = LifecycleRule.builder()
                 .id(STAGING_LIFECYCLE_RULE_ID)
                 .filter(LifecycleRuleFilter.builder()
@@ -171,14 +177,26 @@ public class S3BucketInitializer implements ApplicationRunner {
                         .build())
                 .build();
 
+        int abortDays = fileProperties.multipart().resolveIncompleteAbortDays();
+        LifecycleRule multipartAbortRule = LifecycleRule.builder()
+                .id(MULTIPART_ABORT_LIFECYCLE_RULE_ID)
+                .filter(LifecycleRuleFilter.builder()
+                        .prefix("")
+                        .build())
+                .status(ExpirationStatus.ENABLED)
+                .abortIncompleteMultipartUpload(AbortIncompleteMultipartUpload.builder()
+                        .daysAfterInitiation(abortDays)
+                        .build())
+                .build();
+
         s3Client.putBucketLifecycleConfiguration(PutBucketLifecycleConfigurationRequest.builder()
                 .bucket(bucket)
                 .lifecycleConfiguration(BucketLifecycleConfiguration.builder()
-                        .rules(stagingExpireRule)
+                        .rules(stagingExpireRule, multipartAbortRule)
                         .build())
                 .build());
-        log.info("已同步 S3 私有桶暂存目录生命周期规则: bucket={}, prefix={}, expireDays={}",
-                bucket, ObjectKeyUtils.STAGING_PREFIX, STAGING_EXPIRE_DAYS);
+        log.info("已同步 S3 私有桶生命周期规则: bucket={}, stagingPrefix={}, stagingExpireDays={}, multipartAbortDays={}",
+                bucket, ObjectKeyUtils.STAGING_PREFIX, STAGING_EXPIRE_DAYS, abortDays);
     }
 
     /**
