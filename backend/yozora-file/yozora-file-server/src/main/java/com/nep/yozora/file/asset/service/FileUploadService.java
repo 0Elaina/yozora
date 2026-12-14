@@ -62,7 +62,7 @@ public class FileUploadService {
 
         // 校验声明的 MIME 类型、原始文件名扩展名与文件大小限制
         FileType fileType = FileType.requireByMimeType(request.contentType());
-        String originalName = sanitizeOriginalName(request.originalName());
+        String originalName = ObjectKeyUtils.sanitizeOriginalName(request.originalName());
         if (!fileType.matchesFilename(originalName)) {
             throw new BusinessException(FileApiCode.FILE_TYPE_NOT_SUPPORTED, "文件扩展名与声明的文件类型不匹配");
         }
@@ -264,25 +264,6 @@ public class FileUploadService {
         } catch (RuntimeException ex) {
             log.warn("并发冲突回滚正式对象失败: bucket={}, objectKey={}", bucket, objectKey, ex);
         }
-    }
-
-    /**
-     * 清洗原始文件名，移除换行符与目录路径前缀
-     *
-     * @param originalName 原始文件名
-     * @return 清洗后的纯文件名
-     */
-    private String sanitizeOriginalName(String originalName) {
-        // 替换换行符并截取最后一个路径分隔符后的文件名
-        String cleaned = originalName.strip().replace('\r', ' ').replace('\n', ' ');
-        int slashIndex = Math.max(cleaned.lastIndexOf('/'), cleaned.lastIndexOf('\\'));
-        if (slashIndex >= 0) {
-            cleaned = cleaned.substring(slashIndex + 1).strip();
-        }
-        if (!StringUtils.hasText(cleaned)) {
-            throw new BusinessException(ApiCode.BAD_REQUEST, "原始文件名不能为空");
-        }
-        return cleaned;
     }
 
     private String resolveAccessUrl(FileObject fileObject, boolean includePrivateUrl) {

@@ -29,13 +29,20 @@ public enum FileType {
 
     JPEG("image/jpeg", "jpg", FileCategory.IMAGE, Set.of("jpg", "jpeg"), Set.of("image/jpg", "image/jpeg")),
     PNG("image/png", "png", FileCategory.IMAGE, Set.of("png"), Set.of("image/png")),
-    WEBP("image/webp", "webp", FileCategory.IMAGE, Set.of("webp"), Set.of("image/webp"));
+    WEBP("image/webp", "webp", FileCategory.IMAGE, Set.of("webp"), Set.of("image/webp")),
+    MP4("video/mp4", "mp4", FileCategory.VIDEO, Set.of("mp4", "m4v"), Set.of("video/mp4", "video/x-m4v")),
+    MKV("video/x-matroska", "mkv", FileCategory.VIDEO, Set.of("mkv"),
+            Set.of("video/x-matroska", "application/x-matroska")),
+    WEBM("video/webm", "webm", FileCategory.VIDEO, Set.of("webm"), Set.of("video/webm")),
+    MOV("video/quicktime", "mov", FileCategory.VIDEO, Set.of("mov"), Set.of("video/quicktime"));
 
     private final String mimeType;
     private final String extension;
     private final FileCategory category;
     private final Set<String> acceptedExtensions;
     private final Set<String> acceptedMimeTypes;
+
+    private static final String OCTET_STREAM_MIME = "application/octet-stream";
 
     /**
      * MIME 类型到文件类型的不可变映射表
@@ -126,6 +133,43 @@ public enum FileType {
             return true;
         }
         return acceptedExtensions.contains(ext.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * 根据上传请求的 Content-Type 和原始文件名解析文件类型
+     *
+     * @param contentType  请求头中的 Content-Type
+     * @param originalName 原始文件名
+     * @return 解析后的文件类型
+     */
+    public static FileType resolveForUpload(String contentType, String originalName) {
+        // Content-Type 为空时回退通过文件名推断文件类型
+        if (!StringUtils.hasText(contentType)) {
+            return findByFilename(originalName)
+                    .orElseThrow(() -> new BusinessException(FileApiCode.FILE_TYPE_NOT_SUPPORTED));
+        }
+
+        // 解析并规范化 MIME 类型以去除字符集等附加参数
+        MimeType parsed;
+        try {
+            parsed = MimeTypeUtils.parseMimeType(contentType.strip());
+        } catch (InvalidMimeTypeException ex) {
+            throw new BusinessException(FileApiCode.FILE_TYPE_NOT_SUPPORTED);
+        }
+        String normalized = parsed.getType() + "/" + parsed.getSubtype();
+
+        // 通用二进制流类型时通过文件名推断文件类型
+        if (OCTET_STREAM_MIME.equals(normalized)) {
+            return findByFilename(originalName)
+                    .orElseThrow(() -> new BusinessException(FileApiCode.FILE_TYPE_NOT_SUPPORTED));
+        }
+
+        // 获取目标文件类型并校验扩展名是否与声明类型一致
+        FileType fileType = requireByMimeType(normalized);
+        if (!fileType.matchesFilename(originalName)) {
+            throw new BusinessException(FileApiCode.FILE_TYPE_NOT_SUPPORTED, "文件扩展名与声明的文件类型不匹配");
+        }
+        return fileType;
     }
 
 }

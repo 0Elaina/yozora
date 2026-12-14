@@ -2,6 +2,10 @@ package com.nep.yozora.file.common.utils;
 
 import java.time.OffsetDateTime;
 
+import org.springframework.util.StringUtils;
+
+import com.nep.yozora.common.core.exception.BusinessException;
+import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.file.common.enums.FileType;
 
@@ -46,6 +50,25 @@ public final class ObjectKeyUtils {
             return normalized;
         }
         return STAGING_PREFIX + normalized;
+    }
+
+    /**
+     * 清洗原始文件名，移除换行符与目录路径前缀
+     *
+     * @param originalName 原始文件名
+     * @return 清洗后的纯文件名
+     */
+    public static String sanitizeOriginalName(String originalName) {
+        // 替换换行符并截取最后一个路径分隔符后的文件名
+        String cleaned = originalName.strip().replace('\r', ' ').replace('\n', ' ');
+        int slashIndex = Math.max(cleaned.lastIndexOf('/'), cleaned.lastIndexOf('\\'));
+        if (slashIndex >= 0) {
+            cleaned = cleaned.substring(slashIndex + 1).strip();
+        }
+        if (!StringUtils.hasText(cleaned)) {
+            throw new BusinessException(ApiCode.BAD_REQUEST, "原始文件名不能为空");
+        }
+        return cleaned;
     }
 
 }

@@ -8,7 +8,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public enum FileCategory {
 
-    IMAGE("images");
+    IMAGE("images"),
+    VIDEO("videos");
 
     private final String keyPrefix;
 }

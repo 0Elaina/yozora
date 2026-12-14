@@ -35,4 +35,13 @@ public final class FileApiCode {
 
     public static final ApiCode FILE_STORAGE_UNAVAILABLE = new ApiCode(
             HttpStatus.SERVICE_UNAVAILABLE, "FILE_STORAGE_UNAVAILABLE", "对象存储服务暂不可用");
+
+    public static final ApiCode FILE_UPLOAD_SESSION_NOT_FOUND = new ApiCode(
+            HttpStatus.NOT_FOUND, "FILE_UPLOAD_SESSION_NOT_FOUND", "分片上传会话不存在");
+
+    public static final ApiCode FILE_PART_INVALID = new ApiCode(
+            HttpStatus.BAD_REQUEST, "FILE_PART_INVALID", "分片参数不合法");
+
+    public static final ApiCode FILE_PART_INCOMPLETE = new ApiCode(
+            HttpStatus.CONFLICT, "FILE_PART_INCOMPLETE", "分片未完整上传或校验不匹配");
 }
