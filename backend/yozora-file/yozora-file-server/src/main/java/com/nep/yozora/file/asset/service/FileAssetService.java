@@ -3,6 +3,7 @@ package com.nep.yozora.file.asset.service;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -190,6 +191,23 @@ public class FileAssetService {
                 .set(FileObject::getUpdatedAt, now));
 
         log.info("内部批量逻辑删除文件完成: requestedCount={}, updatedCount={}", distinctIds.size(), updated);
+    }
+
+    /**
+     * 持久化已校验转正的新文件资产记录
+     *
+     * @param fileObject 待落库的文件对象实体
+     * @return 落库后的文件对象实体
+     */
+    public FileObject createFile(FileObject fileObject) {
+        try {
+            fileObjectMapper.insert(fileObject);
+            return fileObject;
+        } catch (DuplicateKeyException ex) {
+            log.warn("创建文件记录发生存储路径唯一键冲突: bucket={}, objectKey={}", fileObject.getBucket(), fileObject.getObjectKey(),
+                    ex);
+            throw new BusinessException(FileApiCode.FILE_INVALID_STATUS, "文件存储路径已存在");
+        }
     }
 
     private String resolveAccessUrl(FileObject fileObject, boolean includePrivateUrl) {
