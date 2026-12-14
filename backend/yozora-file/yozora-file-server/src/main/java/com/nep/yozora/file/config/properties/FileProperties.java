@@ -71,8 +71,17 @@ public record FileProperties(
             @NotNull Boolean enabled,
             @NotBlank String cron,
             @NotNull Duration deleteGracePeriod,
+            @NotNull Duration unboundExpire,
             @NotNull @Positive Integer batchSize) {
 
+        public Cleanup {
+            if (deleteGracePeriod != null && !deleteGracePeriod.isPositive()) {
+                throw new IllegalArgumentException("已删文件物理清理宽限期必须大于 0");
+            }
+            if (unboundExpire != null && !unboundExpire.isPositive()) {
+                throw new IllegalArgumentException("未认领文件超时回收时长必须大于 0");
+            }
+        }
     }
 
     public record Multipart(

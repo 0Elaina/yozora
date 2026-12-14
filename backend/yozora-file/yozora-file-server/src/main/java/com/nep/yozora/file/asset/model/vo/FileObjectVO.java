@@ -23,6 +23,7 @@ public record FileObjectVO(
         FileStatus status,
         String uploaderId,
         AccountType uploaderType,
+        OffsetDateTime boundAt,
         OffsetDateTime createdAt) {
 
     public static FileObjectVO of(FileObject file, String url) {
@@ -38,6 +39,7 @@ public record FileObjectVO(
                 .status(file.getStatus())
                 .uploaderId(String.valueOf(file.getUploaderId()))
                 .uploaderType(file.getUploaderType())
+                .boundAt(file.getBoundAt())
                 .createdAt(file.getCreatedAt())
                 .build();
     }
