@@ -40,7 +40,7 @@ public class FileCleanupTask {
 
     /**
      * 定时调度入口
-     * 按顺序执行超时状态收敛与已删正式文件延迟物理清理
+     * 按顺序执行超时上传收敛、超时未认领文件逻辑删除与已删正式文件延迟物理清理
      * 各阶段共用单次批次上限，防止大批量扫描引发慢查询或对象存储限流
      */
     @Scheduled(cron = "${yozora.file.cleanup.cron}")
@@ -49,6 +49,7 @@ public class FileCleanupTask {
         OffsetDateTime now = TimeUtils.utcNow();
         int batchSize = fileProperties.cleanup().batchSize();
         expireTimeoutUploads(now, batchSize);
+        softDeleteUnboundFiles(now, batchSize);
         purgeDeletedFiles(now, batchSize);
     }
 
@@ -62,6 +63,20 @@ public class FileCleanupTask {
         int expired = fileObjectMapper.expireTimeoutUploads(now, batchSize);
         if (expired > 0) {
             log.info("已将超时未确认的上传记录标记为过期: expired={}", expired);
+        }
+    }
+
+    /**
+     * 批量逻辑删除超过宽限期仍未被业务认领的可用文件（与认领行锁保持条件更新互斥）
+     *
+     * @param now       当前基准时间
+     * @param batchSize 单次最大更新条数
+     */
+    private void softDeleteUnboundFiles(OffsetDateTime now, int batchSize) {
+        OffsetDateTime deadline = now.minus(fileProperties.cleanup().unboundExpire());
+        int deleted = fileObjectMapper.softDeleteUnboundFiles(deadline, now, batchSize);
+        if (deleted > 0) {
+            log.info("已将超时未认领的可用文件标记为删除: deleted={}", deleted);
         }
     }
 

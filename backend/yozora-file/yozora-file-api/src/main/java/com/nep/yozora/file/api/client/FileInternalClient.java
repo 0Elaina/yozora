@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
 import com.nep.yozora.common.core.response.ApiResponse;
+import com.nep.yozora.file.api.model.dto.FileBatchClaimRequest;
 import com.nep.yozora.file.api.model.dto.FileBatchDeleteRequest;
 import com.nep.yozora.file.api.model.dto.FileBatchQueryRequest;
 import com.nep.yozora.file.api.model.dto.FileObjectDTO;
@@ -39,6 +40,15 @@ public interface FileInternalClient {
      */
     @PostMapping("/batch-query")
     ApiResponse<List<FileObjectDTO>> batchGetFiles(@Valid @RequestBody FileBatchQueryRequest request);
+
+    /**
+     * 批量校验并原子认领文件资产
+     *
+     * @param request 批量认领请求参数
+     * @return 认领成功的文件对象列表响应结果
+     */
+    @PostMapping("/batch-claim")
+    ApiResponse<List<FileObjectDTO>> batchClaimFiles(@Valid @RequestBody FileBatchClaimRequest request);
 
     /**
      * 根据文件ID删除指定文件
