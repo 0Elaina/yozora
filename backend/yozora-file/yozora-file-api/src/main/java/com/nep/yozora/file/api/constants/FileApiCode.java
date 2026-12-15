@@ -44,4 +44,16 @@ public final class FileApiCode {
 
     public static final ApiCode FILE_PART_INCOMPLETE = new ApiCode(
             HttpStatus.CONFLICT, "FILE_PART_INCOMPLETE", "分片未完整上传或校验不匹配");
+
+    public static final ApiCode FILE_JOB_NOT_FOUND = new ApiCode(
+            HttpStatus.NOT_FOUND, "FILE_JOB_NOT_FOUND", "文件处理任务不存在");
+
+    public static final ApiCode FILE_JOB_ALREADY_RUNNING = new ApiCode(
+            HttpStatus.CONFLICT, "FILE_JOB_ALREADY_RUNNING", "该文件已有相同规格的处理任务正在进行");
+
+    public static final ApiCode FILE_JOB_IDEMPOTENCY_CONFLICT = new ApiCode(
+            HttpStatus.CONFLICT, "FILE_JOB_IDEMPOTENCY_CONFLICT", "幂等键已绑定其他处理任务参数");
+
+    public static final ApiCode FILE_JOB_INVALID_STATUS = new ApiCode(
+            HttpStatus.CONFLICT, "FILE_JOB_INVALID_STATUS", "当前任务状态不允许此操作");
 }
