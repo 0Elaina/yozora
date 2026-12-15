@@ -8,6 +8,7 @@ import org.springframework.util.StringUtils;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.utils.TimeUtils;
+import com.nep.yozora.file.api.model.enums.FileJobType;
 import com.nep.yozora.file.common.enums.FileType;
 
 public final class ObjectKeyUtils {
@@ -90,6 +91,54 @@ public final class ObjectKeyUtils {
             throw new BusinessException(ApiCode.BAD_REQUEST, "原始文件名不能为空");
         }
         return cleaned;
+    }
+
+    /**
+     * 按任务类型、年月与任务 ID 生成标准产物目录前缀（固定以 / 结尾）
+     *
+     * @param jobType   处理任务类型
+     * @param jobId     处理任务 ID
+     * @param timestamp 用于按年月分目录的时间戳
+     * @return 产物目录对象前缀
+     */
+    public static String generateJobOutputPrefix(FileJobType jobType, Long jobId, OffsetDateTime timestamp) {
+        if (jobType == null) {
+            throw new IllegalArgumentException("处理任务类型不能为空");
+        }
+        if (jobId == null || jobId <= 0) {
+            throw new IllegalArgumentException("任务 ID 必须为正数");
+        }
+        if (timestamp == null) {
+            throw new IllegalArgumentException("时间戳不能为空");
+        }
+        String yearMonth = timestamp.format(TimeUtils.YEAR_MONTH_FORMATTER);
+        return jobType.getOutputDirPrefix() + "/" + yearMonth + "/" + jobId + "/";
+    }
+
+    /**
+     * 规范化并校验对象目录前缀
+     * 去除首尾空白字符及开头的斜杠，并拦截空值、不以斜杠结尾或包含上级目录跳转的非法路径
+     *
+     * @param prefix 原始对象目录前缀
+     * @return 规范化后的目录前缀
+     */
+    public static String normalizeDirectoryPrefix(String prefix) {
+        // 校验原始前缀是否为空白
+        if (!StringUtils.hasText(prefix)) {
+            throw new IllegalArgumentException("对象目录前缀不能为空");
+        }
+
+        // 去除首尾空白并移除开头的所有斜杠
+        String normalized = prefix.strip().replaceAll("^/+", "");
+
+        // 校验处理后的结果，要求非空、必须以斜杠结尾且不包含路径穿越
+        if (!StringUtils.hasText(normalized)
+                || !normalized.endsWith("/")
+                || normalized.contains("..")) {
+            throw new IllegalArgumentException("对象目录前缀不合法: " + prefix);
+        }
+
+        return normalized;
     }
 
 }
