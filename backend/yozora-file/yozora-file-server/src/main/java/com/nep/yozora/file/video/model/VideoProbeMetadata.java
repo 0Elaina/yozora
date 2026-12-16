@@ -1,4 +1,4 @@
-package com.nep.yozora.file.job.transcode;
+package com.nep.yozora.file.video.model;
 
 import lombok.Builder;
 

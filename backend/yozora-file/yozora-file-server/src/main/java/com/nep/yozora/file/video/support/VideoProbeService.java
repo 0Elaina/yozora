@@ -1,4 +1,4 @@
-package com.nep.yozora.file.job.transcode;
+package com.nep.yozora.file.video.support;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,7 +14,8 @@ import org.springframework.util.StringUtils;
 import com.nep.yozora.file.common.process.CommandProcessUtils;
 import com.nep.yozora.file.common.process.CommandResult;
 import com.nep.yozora.file.config.properties.FileJobProperties;
-import com.nep.yozora.file.job.constants.HlsConstants;
+import com.nep.yozora.file.video.constants.HlsConstants;
+import com.nep.yozora.file.video.model.VideoProbeMetadata;
 
 @Slf4j
 @Component

@@ -1,4 +1,4 @@
-package com.nep.yozora.file.job.mq;
+package com.nep.yozora.file.job.support;
 
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -9,6 +9,7 @@ import com.nep.yozora.file.api.constants.FileEventConstants;
 import com.nep.yozora.file.api.model.enums.FileJobType;
 import com.nep.yozora.file.api.model.event.FileJobFinishedEvent;
 import com.nep.yozora.file.job.constants.FileJobMqConstants;
+import com.nep.yozora.file.job.model.dto.FileJobDispatchPayload;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

@@ -1,4 +1,4 @@
-package com.nep.yozora.file.job.transcode;
+package com.nep.yozora.file.video.support;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -12,7 +12,9 @@ import org.springframework.stereotype.Component;
 import com.nep.yozora.file.common.process.CommandProcessUtils;
 import com.nep.yozora.file.common.process.CommandResult;
 import com.nep.yozora.file.config.properties.FileJobProperties;
-import com.nep.yozora.file.job.constants.HlsConstants;
+import com.nep.yozora.file.video.constants.HlsConstants;
+import com.nep.yozora.file.video.model.PlannedRendition;
+import com.nep.yozora.file.video.model.VideoProbeMetadata;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

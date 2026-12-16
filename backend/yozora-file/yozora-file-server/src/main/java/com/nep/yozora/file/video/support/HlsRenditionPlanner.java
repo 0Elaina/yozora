@@ -1,4 +1,4 @@
-package com.nep.yozora.file.job.transcode;
+package com.nep.yozora.file.video.support;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -7,6 +7,8 @@ import org.springframework.stereotype.Component;
 import com.nep.yozora.common.core.utils.MathUtils;
 import com.nep.yozora.common.core.utils.StrUtils;
 import com.nep.yozora.file.config.properties.FileJobProperties;
+import com.nep.yozora.file.video.model.PlannedRendition;
+import com.nep.yozora.file.video.model.VideoProbeMetadata;
 
 import lombok.RequiredArgsConstructor;
 

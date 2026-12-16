@@ -1,4 +1,4 @@
-package com.nep.yozora.file.job.transcode;
+package com.nep.yozora.file.video.support;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -15,7 +15,9 @@ import com.nep.yozora.file.api.model.dto.VideoHlsVariantDTO;
 import com.nep.yozora.file.common.storage.StorageTransferService;
 import com.nep.yozora.file.common.storage.model.StorageUploadItem;
 import com.nep.yozora.file.common.utils.ObjectKeyUtils;
-import com.nep.yozora.file.job.constants.HlsConstants;
+import com.nep.yozora.file.video.constants.HlsConstants;
+import com.nep.yozora.file.video.model.PlannedRendition;
+import com.nep.yozora.file.video.model.VideoProbeMetadata;
 
 import lombok.RequiredArgsConstructor;
 

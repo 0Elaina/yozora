@@ -1,4 +1,4 @@
-package com.nep.yozora.file.job.constants;
+package com.nep.yozora.file.video.constants;
 
 /**
  * 视频 HLS 转码与产物发布常量
