@@ -9,7 +9,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.common.core.utils.StrUtils;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.handler.PgJsonbTypeHandler;
-import com.nep.yozora.file.api.model.dto.VideoHlsResultDTO;
+import com.nep.yozora.file.api.model.dto.FileJobResult;
 import com.nep.yozora.file.api.model.enums.FileJobStatus;
 import com.nep.yozora.file.api.model.enums.FileStatus;
 import com.nep.yozora.file.api.model.event.FileJobFinishedEvent;
@@ -24,8 +24,6 @@ import com.nep.yozora.file.video.service.VideoHlsService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 @Slf4j
 @Service
@@ -36,7 +34,6 @@ public class FileJobExecutionService {
     private final StorageTransferService storageTransferService;
     private final VideoHlsService videoHlsService;
     private final FileJobEventPublisher fileJobEventPublisher;
-    private final JsonMapper jsonMapper;
 
     /**
      * 执行指定标识的文件异步处理任务
@@ -54,8 +51,7 @@ public class FileJobExecutionService {
             return;
         }
 
-        VideoHlsResultDTO videoHlsResult = null;
-        JsonNode resultNode = null;
+        FileJobResult jobResult;
         try {
             // 校验源文件记录存在且处于可用状态
             FileObject sourceFile = fileObjectMapper.selectById(job.getSourceFileId());
@@ -66,18 +62,15 @@ public class FileJobExecutionService {
             // 执行前先清理目标输出前缀下的残留对象，保证重试幂等性
             storageTransferService.deleteByPrefix(job.getOutputBucket(), job.getOutputPrefix());
 
-            // 按任务类型分派具体处理器并序列化结构化结果
-            switch (job.getJobType()) {
-                case VIDEO_HLS -> {
-                    videoHlsResult = videoHlsService.transcodeToHls(
-                            jobId,
-                            sourceFile.getBucket(),
-                            sourceFile.getObjectKey(),
-                            job.getOutputBucket(),
-                            job.getOutputPrefix());
-                    resultNode = jsonMapper.valueToTree(videoHlsResult);
-                }
-            }
+            // 按任务类型分派具体处理器并获取强类型处理结果
+            jobResult = switch (job.getJobType()) {
+                case VIDEO_HLS -> videoHlsService.transcodeToHls(
+                        jobId,
+                        sourceFile.getBucket(),
+                        sourceFile.getObjectKey(),
+                        job.getOutputBucket(),
+                        job.getOutputPrefix());
+            };
 
         } catch (RuntimeException ex) {
             log.error("文件处理任务执行失败: jobId={}, jobType={}, sourceFileId={}", jobId, job.getJobType(),
@@ -107,7 +100,7 @@ public class FileJobExecutionService {
                         .jobType(job.getJobType())
                         .sourceFileId(job.getSourceFileId())
                         .status(FileJobStatus.FAILED)
-                        .videoHlsResult(null)
+                        .result(null)
                         .errorMessage(errorMessage)
                         .finishedAt(failedAt)
                         .build());
@@ -121,7 +114,7 @@ public class FileJobExecutionService {
                 .eq(FileProcessJob::getId, jobId)
                 .eq(FileProcessJob::getStatus, FileJobStatus.PROCESSING)
                 .set(FileProcessJob::getStatus, FileJobStatus.SUCCEEDED)
-                .set(FileProcessJob::getResult, resultNode, PgJsonbTypeHandler.MAPPING)
+                .set(FileProcessJob::getResult, jobResult, PgJsonbTypeHandler.MAPPING)
                 .set(FileProcessJob::getErrorMessage, null)
                 .set(FileProcessJob::getFinishedAt, finishedAt)
                 .set(FileProcessJob::getUpdatedAt, finishedAt));
@@ -133,7 +126,7 @@ public class FileJobExecutionService {
                     .jobType(job.getJobType())
                     .sourceFileId(job.getSourceFileId())
                     .status(FileJobStatus.SUCCEEDED)
-                    .videoHlsResult(videoHlsResult)
+                    .result(jobResult)
                     .errorMessage(null)
                     .finishedAt(finishedAt)
                     .build());

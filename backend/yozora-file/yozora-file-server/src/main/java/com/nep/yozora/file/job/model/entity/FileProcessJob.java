@@ -8,12 +8,13 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.nep.yozora.common.mybatis.handler.PgJsonbTypeHandler;
+import com.nep.yozora.file.api.model.dto.FileJobDTO;
+import com.nep.yozora.file.api.model.dto.FileJobResult;
 import com.nep.yozora.file.api.model.enums.FileJobStatus;
 import com.nep.yozora.file.api.model.enums.FileJobType;
 
 import lombok.Getter;
 import lombok.Setter;
-import tools.jackson.databind.JsonNode;
 
 /**
  * 文件异步处理任务实体，映射 file_process_jobs 表
@@ -36,7 +37,7 @@ public class FileProcessJob {
     private String outputPrefix;
 
     @TableField(typeHandler = PgJsonbTypeHandler.class)
-    private JsonNode result;
+    private FileJobResult result;
 
     private String errorMessage;
     private OffsetDateTime startedAt;
@@ -49,5 +50,22 @@ public class FileProcessJob {
 
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private OffsetDateTime updatedAt;
-}
 
+    public FileJobDTO toDTO() {
+        return FileJobDTO.builder()
+                .id(id)
+                .jobType(jobType)
+                .sourceFileId(sourceFileId)
+                .specKey(specKey)
+                .status(status)
+                .attemptCount(attemptCount)
+                .outputPrefix(outputPrefix)
+                .result(result)
+                .errorMessage(errorMessage)
+                .startedAt(startedAt)
+                .finishedAt(finishedAt)
+                .createdAt(createdAt)
+                .updatedAt(updatedAt)
+                .build();
+    }
+}

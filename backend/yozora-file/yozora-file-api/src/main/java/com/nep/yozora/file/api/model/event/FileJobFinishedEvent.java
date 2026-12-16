@@ -2,7 +2,7 @@ package com.nep.yozora.file.api.model.event;
 
 import java.time.OffsetDateTime;
 
-import com.nep.yozora.file.api.model.dto.VideoHlsResultDTO;
+import com.nep.yozora.file.api.model.dto.FileJobResult;
 import com.nep.yozora.file.api.model.enums.FileJobStatus;
 import com.nep.yozora.file.api.model.enums.FileJobType;
 
@@ -14,7 +14,7 @@ public record FileJobFinishedEvent(
         FileJobType jobType,
         Long sourceFileId,
         FileJobStatus status,
-        VideoHlsResultDTO videoHlsResult,
+        FileJobResult result,
         String errorMessage,
         OffsetDateTime finishedAt) {
 

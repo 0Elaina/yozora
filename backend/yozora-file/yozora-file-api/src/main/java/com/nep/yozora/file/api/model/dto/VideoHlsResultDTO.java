@@ -13,7 +13,7 @@ public record VideoHlsResultDTO(
         Integer sourceWidth,
         Integer sourceHeight,
         String masterPlaylistKey,
-        List<VideoHlsVariantDTO> variants) {
+        List<VideoHlsVariantDTO> variants) implements FileJobResult {
 
     public VideoHlsResultDTO {
         variants = variants == null ? List.of() : List.copyOf(variants);

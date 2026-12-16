@@ -19,7 +19,7 @@ public record FileJobDTO(
         FileJobStatus status,
         Integer attemptCount,
         String outputPrefix,
-        VideoHlsResultDTO videoHlsResult,
+        FileJobResult result,
         String errorMessage,
         OffsetDateTime startedAt,
         OffsetDateTime finishedAt,
