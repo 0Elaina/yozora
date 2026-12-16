@@ -1,6 +1,7 @@
 package com.nep.yozora.file.job.mapper;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -25,4 +26,19 @@ public interface FileProcessJobMapper extends BaseMapper<FileProcessJob> {
     FileProcessJob claimForProcessing(
             @Param("id") Long id,
             @Param("now") OffsetDateTime now);
+
+    /**
+     * 批量将超时卡死的处理中任务原子收敛为失败终态并返回实际更新的任务摘要
+     *
+     * @param deadline     开始时间早于该截止阈值的任务视为卡死
+     * @param errorMessage 失败摘要文案
+     * @param now          当前 UTC 时间
+     * @param limit        单次最大恢复条数
+     * @return 实际被标记为失败的任务列表（含 id、jobType、sourceFileId）
+     */
+    List<FileProcessJob> failStaleProcessingJobs(
+            @Param("deadline") OffsetDateTime deadline,
+            @Param("errorMessage") String errorMessage,
+            @Param("now") OffsetDateTime now,
+            @Param("limit") int limit);
 }
