@@ -37,7 +37,8 @@ public record FileProperties(
             @NotNull Boolean autoInitBuckets,
             List<String> corsAllowedOrigins,
             @NotNull Duration uploadUrlExpire,
-            @NotNull Duration downloadUrlExpire) {
+            @NotNull Duration downloadUrlExpire,
+            @NotNull @Min(1) @Max(16) Integer uploadConcurrency) {
         public Storage {
             publicBaseUrl = publicBaseUrl == null ? null : publicBaseUrl.strip().replaceAll("/+$", "");
             corsAllowedOrigins = corsAllowedOrigins == null ? List.of() : List.copyOf(corsAllowedOrigins);

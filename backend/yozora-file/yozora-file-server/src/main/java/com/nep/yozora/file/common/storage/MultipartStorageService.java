@@ -12,6 +12,7 @@ import org.springframework.util.StringUtils;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.file.api.constants.FileApiCode;
+import com.nep.yozora.file.common.constants.StorageConstants;
 import com.nep.yozora.file.common.storage.model.CompletedPartInput;
 import com.nep.yozora.file.common.storage.model.PresignedPartResult;
 import com.nep.yozora.file.common.storage.model.UploadedPartMeta;
@@ -45,8 +46,6 @@ public class MultipartStorageService {
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
     private final FileProperties fileProperties;
-
-    private static final int LIST_PARTS_PAGE_SIZE = 1000;
 
     /**
      * 初始化对象存储的分片上传会话
@@ -144,7 +143,7 @@ public class MultipartStorageService {
                         .bucket(bucket)
                         .key(objectKey)
                         .uploadId(uploadId)
-                        .maxParts(LIST_PARTS_PAGE_SIZE);
+                        .maxParts(StorageConstants.S3_LIST_PAGE_SIZE);
                 if (partNumberMarker != null) {
                     builder.partNumberMarker(partNumberMarker);
                 }
