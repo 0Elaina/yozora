@@ -34,13 +34,55 @@ public class FileJobCleanupTask {
     private final FileJobProperties fileJobProperties;
 
     /**
-     * 定时执行文件处理任务的僵死回收与产物物理清理
-     * 先将超时的处理中任务批量置为失败并补发终态事件，再按宽限期批量删除已软删任务的存储对象
+     * 定时执行文件处理任务的滞留补投、僵死回收与产物物理清理
+     * 依次对长时间未被消费的待处理任务做有界冷却补投、将超时的处理中任务批量置为失败并补发终态事件、按宽限期批量删除已软删任务的存储对象
      */
     @Scheduled(cron = "${yozora.file.job.cleanup.cron}")
     public void cleanup() {
         OffsetDateTime now = TimeUtils.utcNow();
         FileJobProperties.Cleanup cleanup = fileJobProperties.cleanup();
+
+        // 查询超过待调度冷却阈值且未软删的 PENDING 任务，按更新时间最早优先做有界补投
+        OffsetDateTime pendingDeadline = now.minus(cleanup.pendingDispatchTimeout());
+
+        LambdaQueryWrapper<FileProcessJob> pendingWrapper = new LambdaQueryWrapper<FileProcessJob>()
+                .select(FileProcessJob::getId, FileProcessJob::getJobType)
+                .eq(FileProcessJob::getStatus, FileJobStatus.PENDING)
+                .isNull(FileProcessJob::getDeletedAt)
+                .lt(FileProcessJob::getUpdatedAt, pendingDeadline)
+                .orderByAsc(FileProcessJob::getUpdatedAt);
+
+        List<FileProcessJob> stalePendingJobs = PageUtils.selectLimit(fileProcessJobMapper, pendingWrapper,
+                cleanup.batchSize());
+
+        // 逐条补偿投递调度消息，连续失败达上限时提前熔断本轮补投
+        List<Long> redispatchedIds = new ArrayList<>();
+        int dispatchFailures = 0;
+        for (FileProcessJob job : stalePendingJobs) {
+            try {
+                fileJobEventPublisher.publishDispatch(job.getJobType(), job.getId());
+                redispatchedIds.add(job.getId());
+                // 单次补投成功时重置连续失败计数
+                dispatchFailures = 0;
+            } catch (RuntimeException ex) {
+                dispatchFailures++;
+                log.warn("补偿投递滞留任务消息失败，等待下次调度重试: jobId={}, jobType={}", job.getId(), job.getJobType(), ex);
+                if (dispatchFailures >= FileJobConstants.MAX_CLEANUP_CONSECUTIVE_FAILURES) {
+                    log.warn("补偿投递滞留任务消息连续失败达到上限，提前结束本轮补投: consecutiveFailures={}, redispatchedCount={}",
+                            dispatchFailures, redispatchedIds.size());
+                    break;
+                }
+            }
+        }
+
+        // 批量刷新已补投任务的更新时间作为冷却窗口，仅更新仍处于 PENDING 且未软删的记录
+        if (!redispatchedIds.isEmpty()) {
+            fileProcessJobMapper.update(null, new LambdaUpdateWrapper<FileProcessJob>()
+                    .in(FileProcessJob::getId, redispatchedIds)
+                    .eq(FileProcessJob::getStatus, FileJobStatus.PENDING)
+                    .isNull(FileProcessJob::getDeletedAt)
+                    .set(FileProcessJob::getUpdatedAt, now));
+        }
 
         // 计算僵死任务截止时间并批量将超时的处理中任务置为失败
         String staleErrorMessage = "任务执行超时或进程异常中断";
@@ -112,9 +154,10 @@ public class FileJobCleanupTask {
                     .set(FileProcessJob::getUpdatedAt, now));
         }
 
-        // 本轮存在实际回收或清理记录时输出汇总日志
-        if (!recoveredJobs.isEmpty() || purgedCount > 0) {
-            log.info("文件处理任务定时清理完成: recoveredStaleCount={}, purgedOutputCount={}", recoveredJobs.size(), purgedCount);
+        // 本轮存在实际补投、回收或清理记录时输出汇总日志
+        if (!redispatchedIds.isEmpty() || !recoveredJobs.isEmpty() || purgedCount > 0) {
+            log.info("文件处理任务定时清理完成: redispatchedPendingCount={}, recoveredStaleCount={}, purgedOutputCount={}",
+                    redispatchedIds.size(), recoveredJobs.size(), purgedCount);
         }
     }
 }

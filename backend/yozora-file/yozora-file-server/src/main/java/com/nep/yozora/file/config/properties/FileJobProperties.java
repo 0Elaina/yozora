@@ -87,11 +87,15 @@ public record FileJobProperties(
     public record Cleanup(
             @NotNull Boolean enabled,
             @NotBlank String cron,
+            @NotNull Duration pendingDispatchTimeout,
             @NotNull Duration staleProcessingTimeout,
             @NotNull Duration deleteGracePeriod,
             @NotNull @Positive Integer batchSize) {
 
         public Cleanup {
+            if (pendingDispatchTimeout != null && !pendingDispatchTimeout.isPositive()) {
+                throw new IllegalArgumentException("待调度任务补偿投递阈值必须大于 0");
+            }
             if (staleProcessingTimeout != null && !staleProcessingTimeout.isPositive()) {
                 throw new IllegalArgumentException("卡死任务超时阈值必须大于 0");
             }

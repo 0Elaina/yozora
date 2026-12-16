@@ -9,7 +9,7 @@ import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
-import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.boot.amqp.autoconfigure.SimpleRabbitListenerContainerFactoryConfigurer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -70,21 +70,22 @@ public class FileJobMqConfig {
 
     /**
      * 创建视频 HLS 转码任务专用的 RabbitMQ 监听容器工厂
-     * 限制单消费者预取数为 1 并按配置固定并发度，消费拒绝后直接进入死信队列
+     * 继承 Spring Boot 公共监听容器配置（含消息转换器与消费重试策略），限制单消费者预取数为 1 并按配置固定并发度，消费拒绝后直接进入死信队列
      *
+     * @param configurer        Spring Boot 监听容器工厂默认配置器
      * @param connectionFactory RabbitMQ 连接工厂
-     * @param messageConverter  消息序列化转换器
      * @param fileJobProperties 文件任务配置属性
      * @return 配置完成的监听容器工厂
      */
     @Bean(FileJobMqConstants.VIDEO_HLS_LISTENER_FACTORY)
     SimpleRabbitListenerContainerFactory videoHlsJobListenerContainerFactory(
+            SimpleRabbitListenerContainerFactoryConfigurer configurer,
             ConnectionFactory connectionFactory,
-            MessageConverter messageConverter,
             FileJobProperties fileJobProperties) {
+        // 创建监听容器工厂并应用 Spring Boot 公共配置（含消息转换器、消费重试策略等）
         SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
-        factory.setConnectionFactory(connectionFactory);
-        factory.setMessageConverter(messageConverter);
+        configurer.configure(factory, connectionFactory);
+
         // 每次仅预取一条消息，避免耗时转码任务导致消息在单个消费者积压
         factory.setPrefetchCount(1);
 
