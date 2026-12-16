@@ -193,3 +193,112 @@ COMMENT ON COLUMN file_upload_sessions.expires_at IS '上传会话过期时间 (
 COMMENT ON COLUMN file_upload_sessions.created_at IS '创建时间 (UTC)';
 COMMENT ON COLUMN file_upload_sessions.updated_at IS '更新时间 (UTC)';
 ```
+
+---
+
+## file_process_jobs 表
+
+存储通用文件异步处理任务（当前支持 `VIDEO_HLS` 多清晰度转码）的调度状态、请求幂等键、公开桶产物目录前缀、结构化多态结果及延迟物理清理生命周期。
+
+**字段**
+
+| 字段名 | 类型 | 约束 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | `PK` | 主键 ID（应用层雪花算法生成） |
+| `job_type` | `VARCHAR(32)` | `NOT NULL` | 处理任务类型：`VIDEO_HLS`=视频多清晰度 HLS 转码 |
+| `source_file_id` | `BIGINT` | `NOT NULL` | 源文件资产 ID（逻辑关联 `file_objects.id`） |
+| `spec_key` | `VARCHAR(64)` | `NOT NULL` | 处理规格标识（如 `hls-abr-v1`） |
+| `key` | `VARCHAR(128)` | — | 可选请求幂等键（非空时全局唯一，同参幂等复用，异参拒绝） |
+| `status` | `VARCHAR(32)` | `NOT NULL` | 任务执行状态：`PENDING`=待执行，`PROCESSING`=处理中，`SUCCEEDED`=已成功，`FAILED`=已失败 |
+| `attempt_count` | `INTEGER` | `NOT NULL, DEFAULT 0` | 累计执行尝试次数（每次乐观抢占递增 1） |
+| `output_bucket` | `VARCHAR(128)` | `NOT NULL` | 产物输出对象存储桶名称（固定公开桶 `yozora-public`） |
+| `output_prefix` | `VARCHAR(512)` | `NOT NULL` | 产物输出桶内目录前缀（格式 `<outputDirPrefix>/yyyy/MM/<jobId>/`，固定以 `/` 结尾） |
+| `result` | `JSONB` | — | 任务成功产物结构化多态结果（由 `PgJsonbTypeHandler` 映射 `FileJobResult`，带 `type` 区分字段） |
+| `error_message` | `TEXT` | — | 最近一次执行失败摘要（业务层截断上限 1000 字符） |
+| `started_at` | `TIMESTAMPTZ` | — | 最近一次开始执行时间（UTC） |
+| `finished_at` | `TIMESTAMPTZ` | — | 任务到达终态时间（UTC） |
+| `deleted_at` | `TIMESTAMPTZ` | — | 逻辑删除时间（UTC，上游淘汰产物时回写，过宽限期后物理清理） |
+| `purged_at` | `TIMESTAMPTZ` | — | 产物目录物理清理完成时间（UTC，未清理前为空） |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 更新时间（UTC） |
+
+**索引**
+
+| 索引名 | 类型 | 字段 | 理由 |
+| :--- | :--- | :--- | :--- |
+| `uk_file_process_jobs_key` | 部分唯一索引 | `(key) WHERE key IS NOT NULL` | 保证非空请求幂等键全局唯一，支撑跨服务重试幂等查重与参数冲突拦截 |
+| `uk_file_process_jobs_active_spec` | 部分唯一索引 | `(source_file_id, job_type, spec_key) WHERE status IN ('PENDING', 'PROCESSING') AND deleted_at IS NULL` | 限制同一原片同类型同规格同时最多 1 个进行中任务，防止并发重复消耗转码算力 |
+| `idx_file_process_jobs_admin_query` | 部分普通索引 | `(status, job_type, created_at DESC, id DESC) WHERE deleted_at IS NULL` | 支撑管理端任务分页检索按状态、任务类型筛选并按创建时间倒序展示 |
+| `idx_file_process_jobs_source_created` | 部分普通索引 | `(source_file_id, created_at DESC, id DESC) WHERE deleted_at IS NULL` | 支撑按源文件 ID 检索历史与当前处理任务列表 |
+| `idx_file_process_jobs_stale_processing` | 部分普通索引 | `(started_at) WHERE status = 'PROCESSING'` | 专供 `FileJobCleanupTask` 按开始时间正序扫描超时僵死的处理中任务并批量转失败 |
+| `idx_file_process_jobs_deleted_unpurged` | 部分普通索引 | `(deleted_at) WHERE deleted_at IS NOT NULL AND purged_at IS NULL` | 专供 `FileJobCleanupTask` 按删除时间正序扫描超过宽限期且未回收产物目录的已删任务 |
+
+**关系**
+
+| 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
+| :--- | :--- | :--- | :--- |
+| N:1（无外键） | `file_objects`（同库 `yozora_file`） | `file_process_jobs.source_file_id` → `file_objects.id` | 创建任务时在事务内通过 `batchClaimFiles` 行锁校验原片可用并原子认领 `bound_at` |
+| 被逻辑引用（无外键） | `yozora_anime` 等下游业务表 | 下游业务表存 `job_id` 并订阅 `yozora.file.events` | 下游通过内部接口建任务与淘汰产物，按 `jobId` 幂等消费终态 MQ 事件 |
+
+**建表 SQL**
+
+```sql
+CREATE TABLE file_process_jobs (
+    id BIGINT PRIMARY KEY,
+    job_type VARCHAR(32) NOT NULL,
+    source_file_id BIGINT NOT NULL,
+    spec_key VARCHAR(64) NOT NULL,
+    key VARCHAR(128),
+    status VARCHAR(32) NOT NULL,
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    output_bucket VARCHAR(128) NOT NULL,
+    output_prefix VARCHAR(512) NOT NULL,
+    result JSONB,
+    error_message TEXT,
+    started_at TIMESTAMPTZ,
+    finished_at TIMESTAMPTZ,
+    deleted_at TIMESTAMPTZ,
+    purged_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE UNIQUE INDEX uk_file_process_jobs_key ON file_process_jobs (key)
+WHERE key IS NOT NULL;
+
+CREATE UNIQUE INDEX uk_file_process_jobs_active_spec ON file_process_jobs (source_file_id, job_type, spec_key)
+WHERE status IN ('PENDING', 'PROCESSING')
+    AND deleted_at IS NULL;
+
+CREATE INDEX idx_file_process_jobs_admin_query ON file_process_jobs (status, job_type, created_at DESC, id DESC)
+WHERE deleted_at IS NULL;
+
+CREATE INDEX idx_file_process_jobs_source_created ON file_process_jobs (source_file_id, created_at DESC, id DESC)
+WHERE deleted_at IS NULL;
+
+CREATE INDEX idx_file_process_jobs_stale_processing ON file_process_jobs (started_at)
+WHERE status = 'PROCESSING';
+
+CREATE INDEX idx_file_process_jobs_deleted_unpurged ON file_process_jobs (deleted_at)
+WHERE deleted_at IS NOT NULL
+    AND purged_at IS NULL;
+
+COMMENT ON TABLE file_process_jobs IS '文件异步处理任务表';
+COMMENT ON COLUMN file_process_jobs.id IS '主键 ID (雪花算法)';
+COMMENT ON COLUMN file_process_jobs.job_type IS '处理任务类型';
+COMMENT ON COLUMN file_process_jobs.source_file_id IS '源文件资产 ID';
+COMMENT ON COLUMN file_process_jobs.spec_key IS '处理规格标识';
+COMMENT ON COLUMN file_process_jobs.key IS '请求幂等键';
+COMMENT ON COLUMN file_process_jobs.status IS '任务执行状态';
+COMMENT ON COLUMN file_process_jobs.attempt_count IS '累计执行尝试次数';
+COMMENT ON COLUMN file_process_jobs.output_bucket IS '产物输出对象存储桶名称';
+COMMENT ON COLUMN file_process_jobs.output_prefix IS '产物输出桶内目录前缀';
+COMMENT ON COLUMN file_process_jobs.result IS '任务成功产物结构化结果';
+COMMENT ON COLUMN file_process_jobs.error_message IS '最近一次执行失败摘要';
+COMMENT ON COLUMN file_process_jobs.started_at IS '最近一次开始执行时间 (UTC)';
+COMMENT ON COLUMN file_process_jobs.finished_at IS '任务到达终态时间 (UTC)';
+COMMENT ON COLUMN file_process_jobs.deleted_at IS '逻辑删除时间 (UTC)';
+COMMENT ON COLUMN file_process_jobs.purged_at IS '产物目录物理清理完成时间 (UTC)';
+COMMENT ON COLUMN file_process_jobs.created_at IS '创建时间 (UTC)';
+COMMENT ON COLUMN file_process_jobs.updated_at IS '更新时间 (UTC)';
+```
