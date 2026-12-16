@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import com.nep.yozora.file.common.process.CommandProcessUtils;
 import com.nep.yozora.file.common.process.CommandResult;
 import com.nep.yozora.file.config.properties.FileJobProperties;
+import com.nep.yozora.file.job.constants.HlsConstants;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,11 +22,6 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class FfmpegHlsTranscoder {
     private final FileJobProperties fileJobProperties;
-
-    public static final String MASTER_PLAYLIST_NAME = "master.m3u8";
-    private static final int KEYFRAME_INTERVAL = 48;
-    private static final int MAX_LOG_LINES = 40;
-    private static final int MAX_ERROR_CHARS = 800;
 
     /**
      * 调用 FFmpeg 将源视频转码为多清晰度 HLS 流
@@ -62,8 +58,8 @@ public class FfmpegHlsTranscoder {
                 command,
                 outputDir,
                 fileJobProperties.transcode().processTimeout(),
-                MAX_LOG_LINES,
-                MAX_ERROR_CHARS);
+                HlsConstants.MAX_PROCESS_LOG_LINES,
+                HlsConstants.MAX_ERROR_MESSAGE_LENGTH);
 
         // 校验命令执行结果，失败时记录告警并抛出异常
         if (!result.isSuccess()) {
@@ -142,7 +138,7 @@ public class FfmpegHlsTranscoder {
         command.add("-pix_fmt");
         command.add("yuv420p");
         command.add("-g");
-        command.add(String.valueOf(KEYFRAME_INTERVAL));
+        command.add(String.valueOf(HlsConstants.KEYFRAME_INTERVAL));
         command.add("-sc_threshold");
         command.add("0");
 
@@ -165,7 +161,7 @@ public class FfmpegHlsTranscoder {
         command.add("-hls_segment_filename");
         command.add("%v/seg_%05d.ts");
         command.add("-master_pl_name");
-        command.add(MASTER_PLAYLIST_NAME);
+        command.add(HlsConstants.MASTER_PLAYLIST_NAME);
         command.add("-var_stream_map");
         command.add(varStreamMap.toString());
         command.add("%v/index.m3u8");
@@ -216,8 +212,8 @@ public class FfmpegHlsTranscoder {
      */
     private void verifyOutputs(Path outputDir, List<PlannedRendition> renditions) {
         // 校验主播放清单文件是否存在
-        if (!Files.isRegularFile(outputDir.resolve(MASTER_PLAYLIST_NAME))) {
-            throw new IllegalStateException("FFmpeg 未生成主播放清单: " + MASTER_PLAYLIST_NAME);
+        if (!Files.isRegularFile(outputDir.resolve(HlsConstants.MASTER_PLAYLIST_NAME))) {
+            throw new IllegalStateException("FFmpeg 未生成主播放清单: " + HlsConstants.MASTER_PLAYLIST_NAME);
         }
 
         // 遍历校验各清晰度对应的子播放清单文件

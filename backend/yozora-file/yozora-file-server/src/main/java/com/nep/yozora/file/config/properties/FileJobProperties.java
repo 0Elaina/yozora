@@ -42,6 +42,7 @@ public record FileJobProperties(
             @NotBlank String ffprobePath,
             @NotBlank String workDir,
             @NotNull @Min(1) @Max(8) Integer concurrency,
+            @NotNull Duration probeTimeout,
             @NotNull Duration processTimeout,
             @NotNull @Min(2) @Max(30) Integer segmentDurationSeconds,
             @NotBlank String preset,
@@ -49,6 +50,9 @@ public record FileJobProperties(
             @NotEmpty List<@NotNull @Valid VideoRendition> renditions) {
 
         public Transcode {
+            if (probeTimeout != null && !probeTimeout.isPositive()) {
+                throw new IllegalArgumentException("视频探测超时时间必须大于 0");
+            }
             if (processTimeout != null && !processTimeout.isPositive()) {
                 throw new IllegalArgumentException("转码执行超时时间必须大于 0");
             }

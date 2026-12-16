@@ -18,6 +18,7 @@ import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.file.api.constants.FileApiCode;
 import com.nep.yozora.file.api.model.enums.FileStatus;
 import com.nep.yozora.file.api.model.enums.FileVisibility;
+import com.nep.yozora.file.common.constants.StorageConstants;
 import com.nep.yozora.file.common.storage.model.PresignedUploadResult;
 import com.nep.yozora.file.common.storage.model.StoredObjectMeta;
 import com.nep.yozora.file.common.utils.S3ExceptionUtils;
@@ -60,8 +61,6 @@ public class ObjectStorageService {
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
     private final FileProperties fileProperties;
-
-    private static final int MAX_BATCH_DELETE_KEYS = 1000;
 
     /**
      * 生成对象预签名上传链接
@@ -316,8 +315,8 @@ public class ObjectStorageService {
 
         Set<String> deletedKeys = new HashSet<>();
         // 按单次批量上限分片执行删除
-        for (int start = 0; start < keys.size(); start += MAX_BATCH_DELETE_KEYS) {
-            int end = Math.min(start + MAX_BATCH_DELETE_KEYS, keys.size());
+        for (int start = 0; start < keys.size(); start += StorageConstants.S3_MAX_BATCH_DELETE_KEYS) {
+            int end = Math.min(start + StorageConstants.S3_MAX_BATCH_DELETE_KEYS, keys.size());
             List<ObjectIdentifier> identifiers = keys.subList(start, end).stream()
                     .map(key -> ObjectIdentifier.builder().key(key).build())
                     .toList();

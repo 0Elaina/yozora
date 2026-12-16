@@ -6,7 +6,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 
 import org.springframework.stereotype.Component;
@@ -15,6 +14,7 @@ import org.springframework.util.StringUtils;
 import com.nep.yozora.file.common.process.CommandProcessUtils;
 import com.nep.yozora.file.common.process.CommandResult;
 import com.nep.yozora.file.config.properties.FileJobProperties;
+import com.nep.yozora.file.job.constants.HlsConstants;
 
 @Slf4j
 @Component
@@ -22,9 +22,6 @@ import com.nep.yozora.file.config.properties.FileJobProperties;
 public class VideoProbeService {
     private final FileJobProperties fileJobProperties;
     private final JsonMapper jsonMapper;
-
-    private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(60L);
-    private static final int MAX_ERROR_CHARS = 500;
 
     /**
      * 调用 ffprobe 探测视频文件并解析媒体元数据
@@ -49,8 +46,8 @@ public class VideoProbeService {
         CommandResult result = CommandProcessUtils.execute(
                 command,
                 null,
-                PROBE_TIMEOUT,
-                MAX_ERROR_CHARS);
+                fileJobProperties.transcode().probeTimeout(),
+                HlsConstants.MAX_ERROR_MESSAGE_LENGTH);
 
         // 校验命令退出状态，失败时记录告警并抛出异常
         if (!result.isSuccess()) {
