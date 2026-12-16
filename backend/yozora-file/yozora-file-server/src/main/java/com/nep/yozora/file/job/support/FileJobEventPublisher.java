@@ -72,4 +72,13 @@ public class FileJobEventPublisher {
                 payload.jobType(), payload.status(), routingKey, event.eventId());
 
     }
+
+    public void publishFinishedQuietly(FileJobFinishedEvent payload) {
+        try {
+            publishFinished(payload);
+        } catch (RuntimeException ex) {
+            log.error("广播文件处理终态事件失败: jobId={}, jobType={}, status={}", payload.jobId(), payload.jobType(),
+                    payload.status(), ex);
+        }
+    }
 }

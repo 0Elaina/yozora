@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nep.yozora.file.job.mapper.FileProcessJobMapper">
+
+    <!-- 原子抢占待执行任务并返回更新后的字段（使用 select 承载 PostgreSQL RETURNING 结果集，刷新一级缓存） -->
+    <select id="claimForProcessing"
+            flushCache="true"
+            resultType="com.nep.yozora.file.job.model.entity.FileProcessJob">
+        UPDATE file_process_jobs
+        SET status = 'PROCESSING',
+            started_at = #{now},
+            finished_at = NULL,
+            error_message = NULL,
+            attempt_count = attempt_count + 1,
+            updated_at = #{now}
+        WHERE id = #{id}
+          AND status = 'PENDING'
+          AND deleted_at IS NULL
+        RETURNING id,
+                  job_type,
+                  source_file_id,
+                  spec_key,
+                  idempotency_key,
+                  status,
+                  attempt_count,
+                  output_bucket,
+                  output_prefix,
+                  error_message,
+                  started_at,
+                  finished_at,
+                  deleted_at,
+                  purged_at,
+                  created_at,
+                  updated_at
+    </select>
+
+</mapper>
