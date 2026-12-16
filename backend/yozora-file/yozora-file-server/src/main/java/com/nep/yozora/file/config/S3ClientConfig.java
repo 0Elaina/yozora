@@ -5,7 +5,9 @@ import java.net.URI;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
+import com.nep.yozora.file.common.constants.StorageConstants;
 import com.nep.yozora.file.config.properties.FileProperties;
 
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -65,6 +67,31 @@ public class S3ClientConfig {
                 .credentialsProvider(staticCredentialsProvider(storage))
                 .serviceConfiguration(s3Configuration)
                 .build();
+    }
+
+    /**
+     * 创建存储上传专用的线程池任务执行器
+     * 按配置固定核心与最大线程数，并在容器关闭时等待在途上传任务完成
+     *
+     * @param fileProperties 文件服务配置属性
+     * @return 初始化完成的线程池任务执行器
+     */
+    @Bean(name = StorageConstants.STORAGE_UPLOAD_EXECUTOR)
+    ThreadPoolTaskExecutor storageUploadExecutor(FileProperties fileProperties) {
+        int concurrency = fileProperties.storage().uploadConcurrency();
+
+        // 按配置固定核心与最大并发线程数
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(concurrency);
+        executor.setMaxPoolSize(concurrency);
+        // 配置线程名前缀及优雅停机等待策略
+        executor.setThreadNamePrefix(StorageConstants.STORAGE_UPLOAD_THREAD_PREFIX);
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(StorageConstants.STORAGE_UPLOAD_AWAIT_SECONDS);
+        // 初始化线程池
+        executor.initialize();
+
+        return executor;
     }
 
     /**
