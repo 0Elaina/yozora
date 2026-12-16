@@ -51,8 +51,8 @@ public final class FileApiCode {
     public static final ApiCode FILE_JOB_ALREADY_RUNNING = new ApiCode(
             HttpStatus.CONFLICT, "FILE_JOB_ALREADY_RUNNING", "该文件已有相同规格的处理任务正在进行");
 
-    public static final ApiCode FILE_JOB_IDEMPOTENCY_CONFLICT = new ApiCode(
-            HttpStatus.CONFLICT, "FILE_JOB_IDEMPOTENCY_CONFLICT", "幂等键已绑定其他处理任务参数");
+    public static final ApiCode FILE_JOB_KEY_CONFLICT = new ApiCode(
+            HttpStatus.CONFLICT, "FILE_JOB_KEY_CONFLICT", "幂等键已绑定其他处理任务参数");
 
     public static final ApiCode FILE_JOB_INVALID_STATUS = new ApiCode(
             HttpStatus.CONFLICT, "FILE_JOB_INVALID_STATUS", "当前任务状态不允许此操作");

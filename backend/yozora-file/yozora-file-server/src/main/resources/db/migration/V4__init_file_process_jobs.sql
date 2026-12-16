@@ -3,7 +3,7 @@ CREATE TABLE file_process_jobs (
     job_type VARCHAR(32) NOT NULL,
     source_file_id BIGINT NOT NULL,
     spec_key VARCHAR(64) NOT NULL,
-    idempotency_key VARCHAR(128),
+    key VARCHAR(128),
     status VARCHAR(32) NOT NULL,
     attempt_count INTEGER NOT NULL DEFAULT 0,
     output_bucket VARCHAR(128) NOT NULL,
@@ -18,8 +18,8 @@ CREATE TABLE file_process_jobs (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE UNIQUE INDEX uk_file_process_jobs_idempotency ON file_process_jobs (idempotency_key)
-WHERE idempotency_key IS NOT NULL;
+CREATE UNIQUE INDEX uk_file_process_jobs_key ON file_process_jobs (key)
+WHERE key IS NOT NULL;
 
 CREATE UNIQUE INDEX uk_file_process_jobs_active_spec ON file_process_jobs (source_file_id, job_type, spec_key)
 WHERE status IN ('PENDING', 'PROCESSING')
@@ -43,7 +43,7 @@ COMMENT ON COLUMN file_process_jobs.id IS '主键 ID (雪花算法)';
 COMMENT ON COLUMN file_process_jobs.job_type IS '处理任务类型';
 COMMENT ON COLUMN file_process_jobs.source_file_id IS '源文件资产 ID';
 COMMENT ON COLUMN file_process_jobs.spec_key IS '处理规格标识';
-COMMENT ON COLUMN file_process_jobs.idempotency_key IS '请求幂等键';
+COMMENT ON COLUMN file_process_jobs.key IS '请求幂等键';
 COMMENT ON COLUMN file_process_jobs.status IS '任务执行状态';
 COMMENT ON COLUMN file_process_jobs.attempt_count IS '累计执行尝试次数';
 COMMENT ON COLUMN file_process_jobs.output_bucket IS '产物输出对象存储桶名称';

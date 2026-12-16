@@ -16,5 +16,5 @@ public record CreateFileJobRequest(
         @NotNull(message = "处理任务类型不能为空")
         FileJobType jobType,
         @Size(max = 128, message = "幂等键长度不能超过 128 个字符")
-        String idempotencyKey) {
+        String key) {
 }

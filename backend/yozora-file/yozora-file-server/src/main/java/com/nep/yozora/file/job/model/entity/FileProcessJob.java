@@ -30,7 +30,7 @@ public class FileProcessJob {
     private FileJobType jobType;
     private Long sourceFileId;
     private String specKey;
-    private String idempotencyKey;
+    private String key;
     private FileJobStatus status;
     private Integer attemptCount;
     private String outputBucket;

@@ -20,7 +20,7 @@
                   job_type,
                   source_file_id,
                   spec_key,
-                  idempotency_key,
+                  key,
                   status,
                   attempt_count,
                   output_bucket,
@@ -32,6 +32,29 @@
                   purged_at,
                   created_at,
                   updated_at
+    </select>
+
+    <!-- 批量将超时卡死的处理中任务原子转为失败终态并返回实际变更记录，避免循环逐条写库 -->
+    <select id="failStaleProcessingJobs"
+            flushCache="true"
+            resultType="com.nep.yozora.file.job.model.entity.FileProcessJob">
+        UPDATE file_process_jobs
+        SET status = 'FAILED',
+            error_message = #{errorMessage},
+            finished_at = #{now},
+            updated_at = #{now}
+        WHERE id IN (
+            SELECT id
+            FROM file_process_jobs
+            WHERE status = 'PROCESSING'
+              AND started_at &lt; #{deadline}
+            ORDER BY started_at ASC
+            LIMIT #{limit}
+        )
+          AND status = 'PROCESSING'
+        RETURNING id,
+                  job_type,
+                  source_file_id
     </select>
 
 </mapper>
