@@ -26,13 +26,32 @@ public class RedisHelper {
     private final StringRedisTemplate stringRedisTemplate;
     private final JsonMapper jsonMapper;
 
-    /** 原子递增并在键无过期时间时设置毫秒级 TTL 的 Lua 脚本 */
+    /**
+     * 原子递增指定键的值并在未设置过期时间时补充过期时间的Lua脚本
+     */
     private static final RedisScript<Long> INCREMENT_WITH_TTL_SCRIPT = RedisScript.of("""
+                -- 按指定步长递增键值
                 local v = redis.call('INCRBY', KEYS[1], tonumber(ARGV[1]));
+                -- 若键未设置过期时间则补充毫秒级过期时间
                 if redis.call('PTTL', KEYS[1]) < 0 then
                     redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[2]))
                 end;
+                -- 返回递增后的最新值
                 return v;
+            """, Long.class);
+
+    /**
+     * 当指定键的值与目标值一致时原子性删除该键的Lua脚本
+     */
+    private static final RedisScript<Long> DELETE_IF_EQUALS_SCRIPT = RedisScript.of("""
+                -- 比对当前键值与目标值是否一致
+                if redis.call('GET', KEYS[1]) == ARGV[1] then
+                    -- 一致则删除该键并返回删除数量
+                    return redis.call('DEL', KEYS[1])
+                else
+                    -- 不一致则不删除并返回0
+                    return 0
+                end
             """, Long.class);
 
     /**
@@ -181,6 +200,48 @@ public class RedisHelper {
                     String.valueOf(ttl.toMillis()));
         }
         return current != null ? current : 0L;
+    }
+
+    /**
+     * 仅在指定键不存在时将对象序列化为JSON并写入Redis同时设置过期时间
+     *
+     * @param key   缓存键
+     * @param value 待缓存的对象
+     * @param ttl   过期时间
+     * @return 写入成功返回true，键已存在返回false
+     */
+    public boolean setJsonIfAbsent(String key, Object value, Duration ttl) {
+        // 校验过期时间必须为正数
+        requirePositiveTtl(ttl);
+        // 将对象序列化为JSON字符串
+        String json = jsonMapper.writeValueAsString(value);
+
+        // 键不存在时写入缓存并设置过期时间
+        return Boolean.TRUE.equals(
+                stringRedisTemplate.opsForValue().setIfAbsent(
+                        key, json, ttl));
+    }
+
+    /**
+     * 当指定键对应的缓存值与目标值一致时原子性删除该键
+     *
+     * @param key   缓存键
+     * @param value 期望匹配的缓存值
+     * @return 删除成功返回true，未匹配或键不存在返回false
+     */
+    public boolean deleteIfEquals(String key, String value) {
+        // 目标值为空时直接返回
+        if (!StringUtils.hasText(value)) {
+            return false;
+        }
+
+        // 执行Lua脚本实现比对与删除的原子操作
+        Long deleted = stringRedisTemplate.execute(
+                DELETE_IF_EQUALS_SCRIPT,
+                List.of(key),
+                value);
+        // 根据脚本返回结果判断是否删除成功
+        return deleted != null && deleted > 0L;
     }
 
     /**
