@@ -4,7 +4,6 @@ import com.nep.yozora.common.core.context.AccountType;
 import com.nep.yozora.user.model.ClientMetadata;
 import com.nep.yozora.user.model.dto.ChangePasswordRequest;
 import com.nep.yozora.user.model.dto.LoginRequest;
-import com.nep.yozora.user.model.dto.RefreshTokenRequest;
 import com.nep.yozora.user.model.dto.RegisterRequest;
 import com.nep.yozora.user.model.vo.AuthAccountVO;
 import com.nep.yozora.user.model.vo.AuthTokenVO;
@@ -33,12 +32,12 @@ public interface AuthService {
     /**
      * 校验刷新令牌并轮换签发新的认证令牌对
      *
-     * @param request      刷新令牌请求参数
+     * @param refreshToken 刷新令牌
      * @param expectedType 期望的账户类型
      * @param client       客户端元数据
      * @return 轮换后的认证令牌视图对象
      */
-    AuthTokenVO refresh(RefreshTokenRequest request, AccountType expectedType, ClientMetadata client);
+    AuthTokenVO refresh(String refreshToken, AccountType expectedType, ClientMetadata client);
 
     /**
      * 修改账号密码并吊销所有活跃会话

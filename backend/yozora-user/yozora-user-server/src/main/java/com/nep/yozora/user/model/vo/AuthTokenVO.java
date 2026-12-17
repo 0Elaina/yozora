@@ -15,4 +15,14 @@ public record AuthTokenVO(
         String refreshToken,
         long refreshExpiresIn,
         AuthAccountVO account) {
+
+    public AuthTokenVO hideRT() {
+        return builder()
+                .accessToken(accessToken)
+                .expiresIn(expiresIn)
+                .refreshToken(null)
+                .refreshExpiresIn(refreshExpiresIn)
+                .account(account)
+                .build();
+    }
 }

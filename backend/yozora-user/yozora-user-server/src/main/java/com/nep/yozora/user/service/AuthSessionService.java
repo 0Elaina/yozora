@@ -13,6 +13,7 @@ import com.nep.yozora.user.model.vo.AuthSessionVO;
 import com.nep.yozora.user.model.vo.AuthTokenVO;
 
 public interface AuthSessionService {
+
     /**
      * 创建用户会话并签发认证令牌
      *
@@ -20,10 +21,10 @@ public interface AuthSessionService {
      * @param client  客户端元数据
      * @return 包含访问令牌与刷新令牌的认证令牌视图对象
      */
-    AuthTokenVO createSessionAndIssueTokens(UserAccount account, ClientMetadata client);
+    AuthTokenVO create(UserAccount account, ClientMetadata client);
 
     /**
-     * 校验并返回当前有效的认证会话，检测到刷新令牌重放时自动吊销会话
+     * 校验并返回当前有效的认证会话
      *
      * @param payload      刷新令牌解析载荷
      * @param expectedType 期望的账户类型
@@ -34,13 +35,14 @@ public interface AuthSessionService {
     /**
      * 轮换会话刷新令牌并签发新令牌对
      *
-     * @param sessionId   会话主键
+     * @param authSession 当前认证会话实体
      * @param expectedJti 期望的当前刷新令牌唯一标识
      * @param account     用户账户信息
      * @param client      客户端元数据
      * @return 包含新访问令牌与新刷新令牌的认证令牌视图对象
      */
-    AuthTokenVO rotateAndIssueTokens(Long sessionId, String expectedJti, UserAccount account, ClientMetadata client);
+    AuthTokenVO rotate(AuthSession authSession, String expectedJti, UserAccount account,
+            ClientMetadata client);
 
     /**
      * 根据刷新令牌注销对应认证会话
@@ -77,7 +79,7 @@ public interface AuthSessionService {
     /**
      * 吊销指定账号下所有活跃会话
      *
-     * @param accountId   账号 ID
+     * @param accountId   账号ID
      * @param accountType 账号类型
      */
     void revokeAllActiveSessions(Long accountId, AccountType accountType);
@@ -85,7 +87,7 @@ public interface AuthSessionService {
     /**
      * 批量吊销指定账号集合下所有活跃会话
      *
-     * @param accountIds  账号 ID 集合
+     * @param accountIds  账号ID集合
      * @param accountType 账号类型
      */
     void revokeAllActiveSessions(Collection<Long> accountIds, AccountType accountType);

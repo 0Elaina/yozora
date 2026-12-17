@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -15,8 +16,11 @@ import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.jwt.JwtTokenCodec;
 import com.nep.yozora.common.jwt.model.JwtRefreshPayload;
+import com.nep.yozora.common.redis.helper.RedisHelper;
 import com.nep.yozora.common.web.file.FileUrlResolver;
 import com.nep.yozora.user.api.constants.UserApiCode;
+import com.nep.yozora.user.config.properties.AuthProperties;
+import com.nep.yozora.user.constants.UserRedisConstants;
 import com.nep.yozora.user.mapper.AuthSessionMapper;
 import com.nep.yozora.user.model.ClientMetadata;
 import com.nep.yozora.user.model.entity.AuthSession;
@@ -36,6 +40,8 @@ public class AuthSessionServiceImpl implements AuthSessionService {
     private final AuthSessionMapper authSessionMapper;
     private final JwtTokenCodec jwtTokenCodec;
     private final FileUrlResolver fileUrlResolver;
+    private final RedisHelper redisHelper;
+    private final AuthProperties authProperties;
 
     /**
      * 创建用户会话并签发认证令牌
@@ -45,7 +51,7 @@ public class AuthSessionServiceImpl implements AuthSessionService {
      * @return 包含访问令牌与刷新令牌的认证令牌视图对象
      */
     @Override
-    public AuthTokenVO createSessionAndIssueTokens(UserAccount account, ClientMetadata client) {
+    public AuthTokenVO create(UserAccount account, ClientMetadata client) {
         // 生成刷新令牌唯一标识并计算会话过期时间
         String refreshJti = UUID.randomUUID().toString();
         OffsetDateTime expiresAt = TimeUtils.utcNow().plus(jwtTokenCodec.refreshTtl());
@@ -65,7 +71,7 @@ public class AuthSessionServiceImpl implements AuthSessionService {
     }
 
     /**
-     * 校验并返回当前有效的认证会话，检测到刷新令牌重放时自动吊销会话
+     * 校验并返回当前有效的认证会话
      *
      * @param payload      刷新令牌解析载荷
      * @param expectedType 期望的账户类型
@@ -73,6 +79,7 @@ public class AuthSessionServiceImpl implements AuthSessionService {
      */
     @Override
     public AuthSession requireActiveSession(JwtRefreshPayload payload, AccountType expectedType) {
+        // 按会话主键查询会话记录并获取当前UTC时间
         AuthSession session = authSessionMapper.selectById(payload.sessionId());
         OffsetDateTime now = TimeUtils.utcNow();
 
@@ -84,50 +91,82 @@ public class AuthSessionServiceImpl implements AuthSessionService {
                 !session.getExpiresAt().isAfter(now)) {
             throw new BusinessException(UserApiCode.REFRESH_TOKEN_INVALID);
         }
-
-        // 校验刷新令牌唯一标识，不匹配则判定为旧令牌重放并立即吊销会话
-        if (!payload.jti().equals(session.getRefreshJti())) {
-            log.warn("检测到已作废刷新令牌重放，强制吊销会话: sessionId={}, accountId={}", session.getId(), session.getAccountId());
-            revokeSessionById(session.getId());
-            throw new BusinessException(UserApiCode.REFRESH_TOKEN_INVALID);
-        }
         return session;
     }
 
     /**
-     * 轮换会话刷新令牌并签发新令牌对
+     * 轮换会话刷新令牌并签发新令牌对，支持并发刷新宽限期复用
      *
-     * @param sessionId   会话主键
+     * @param authSession 当前认证会话实体
      * @param expectedJti 期望的当前刷新令牌唯一标识
      * @param account     用户账户信息
      * @param client      客户端元数据
      * @return 包含新访问令牌与新刷新令牌的认证令牌视图对象
      */
     @Override
-    public AuthTokenVO rotateAndIssueTokens(Long sessionId, String expectedJti, UserAccount account,
+    public AuthTokenVO rotate(AuthSession authSession, String expectedJti, UserAccount account,
             ClientMetadata client) {
-        // 生成新的刷新令牌唯一标识并计算新的过期时间
+        // 构造刷新令牌宽限期缓存键
+        String graceKey = UserRedisConstants.refreshGraceKey(expectedJti);
+
+        // 检查宽限期缓存中是否存在已轮换的新令牌标识，否则视为非法重放
+        if (!expectedJti.equals(authSession.getRefreshJti())) {
+            String graceNewJti = redisHelper.template().opsForValue().get(graceKey);
+            if (authSession.getRefreshJti().equals(graceNewJti)) {
+                return issueTokenPair(
+                        account,
+                        authSession.getId(),
+                        authSession.getRefreshJti(),
+                        authSession.getExpiresAt());
+            }
+            log.warn("检测到已作废刷新令牌重放，强制吊销会话: sessionId={}, accountId={}", authSession.getId(),
+                    authSession.getAccountId());
+            revokeSessionById(authSession.getId());
+            throw new BusinessException(UserApiCode.REFRESH_TOKEN_INVALID);
+        }
+
+        // 生成新的刷新令牌唯一标识并获取当前时间
         OffsetDateTime now = TimeUtils.utcNow();
         String newJti = UUID.randomUUID().toString();
+
+        // 通过Redis原子占位确定本次并发刷新的统一目标令牌标识
+        String targetJti;
+        if (redisHelper.setIfAbsent(graceKey, newJti, authProperties.refreshGraceTtl())) {
+            targetJti = newJti;
+        } else {
+            targetJti = redisHelper.template().opsForValue().get(graceKey);
+        }
+
+        // 兜底处理缓存读取为空的情况
+        if (!StringUtils.hasText(targetJti)) {
+            targetJti = newJti;
+        }
+
+        // 计算轮换后的刷新令牌过期时间
         OffsetDateTime newExpiresAt = now.plus(jwtTokenCodec.refreshTtl());
 
         // 基于旧令牌标识作为乐观锁条件更新会话，防止并发刷新或已吊销会话继续轮换
         int updated = authSessionMapper.update(null, new LambdaUpdateWrapper<AuthSession>()
-                .eq(AuthSession::getId, sessionId)
+                .eq(AuthSession::getId, authSession.getId())
                 .eq(AuthSession::getRefreshJti, expectedJti)
                 .isNull(AuthSession::getRevokedAt)
-                .set(AuthSession::getRefreshJti, newJti)
+                .set(AuthSession::getRefreshJti, targetJti)
                 .set(AuthSession::getExpiresAt, newExpiresAt)
                 .set(AuthSession::getIpAddress, client.ipAddress())
                 .set(AuthSession::getUserAgent, client.userAgent())
                 .set(AuthSession::getUpdatedAt, now));
 
-        // 未命中更新说明令牌已被轮换或会话已失效
-        if (updated == 0) {
-            throw new BusinessException(UserApiCode.REFRESH_TOKEN_INVALID);
+        // 更新成功则直接签发新令牌对
+        if (updated > 0) {
+            return issueTokenPair(account, authSession.getId(), targetJti, newExpiresAt);
         }
-        // 基于新标识与新有效期签发令牌对
-        return issueTokenPair(account, sessionId, newJti, newExpiresAt);
+
+        // 并发更新未命中时回查最新会话，若已成功切换为目标标识则复用签发
+        AuthSession latest = authSessionMapper.selectById(authSession.getId());
+        if (latest != null && latest.getRevokedAt() == null && targetJti.equals(latest.getRefreshJti())) {
+            return issueTokenPair(account, latest.getId(), latest.getRefreshJti(), latest.getExpiresAt());
+        }
+        throw new BusinessException(UserApiCode.REFRESH_TOKEN_INVALID);
     }
 
     /**
@@ -138,9 +177,18 @@ public class AuthSessionServiceImpl implements AuthSessionService {
      */
     @Override
     public void logoutByRefreshToken(String refreshToken, AccountType expectedType) {
+        if (!StringUtils.hasText(refreshToken)) {
+            return;
+        }
+
         // 解析并校验刷新令牌载荷
-        JwtRefreshPayload payload = jwtTokenCodec.verifyRefreshToken(refreshToken, expectedType,
-                UserApiCode.REFRESH_TOKEN_INVALID);
+        JwtRefreshPayload payload;
+        try {
+            payload = jwtTokenCodec.verifyRefreshToken(refreshToken, expectedType,
+                    UserApiCode.REFRESH_TOKEN_INVALID);
+        } catch (BusinessException ex) {
+            return;
+        }
         OffsetDateTime now = TimeUtils.utcNow();
 
         // 按会话归属条件吊销尚未注销的会话记录
@@ -214,12 +262,12 @@ public class AuthSessionServiceImpl implements AuthSessionService {
     /**
      * 吊销指定账号下所有活跃会话
      *
-     * @param accountId   账号 ID
+     * @param accountId   账号ID
      * @param accountType 账号类型
      */
     @Override
     public void revokeAllActiveSessions(Long accountId, AccountType accountType) {
-        // 获取当前 UTC 时间
+        // 获取当前UTC时间
         OffsetDateTime now = TimeUtils.utcNow();
 
         // 批量将未吊销的会话标记为已吊销并更新时间戳
@@ -234,7 +282,7 @@ public class AuthSessionServiceImpl implements AuthSessionService {
     /**
      * 批量吊销指定账号集合下所有活跃会话
      *
-     * @param accountIds  账号 ID 集合
+     * @param accountIds  账号ID集合
      * @param accountType 账号类型
      */
     @Override
@@ -244,7 +292,7 @@ public class AuthSessionServiceImpl implements AuthSessionService {
             return;
         }
 
-        // 获取当前 UTC 时间，批量将未吊销的会话标记为已吊销并更新时间戳
+        // 获取当前UTC时间，批量将未吊销的会话标记为已吊销并更新时间戳
         OffsetDateTime now = TimeUtils.utcNow();
         authSessionMapper.update(null, new LambdaUpdateWrapper<AuthSession>()
                 .in(AuthSession::getAccountId, accountIds)
@@ -265,11 +313,12 @@ public class AuthSessionServiceImpl implements AuthSessionService {
      */
     private AuthTokenVO issueTokenPair(UserAccount account, Long sessionId, String refreshJti,
             OffsetDateTime refreshExpiresAt) {
-        // 分别签发访问令牌与刷新令牌并封装过期时长及账户信息
+        // 构造认证账户上下文并分别签发访问令牌与刷新令牌
         AuthAccount authAccount = new AuthAccount(account.getId(), account.getAccountType(), account.getRole().name());
         String accessToken = jwtTokenCodec.issueAccessToken(authAccount, sessionId);
         String refreshToken = jwtTokenCodec.issueRefreshToken(
                 account.getId(), account.getAccountType(), sessionId, refreshJti, refreshExpiresAt);
+        // 封装令牌、过期时长及账户视图信息返回
         return AuthTokenVO.builder()
                 .accessToken(accessToken)
                 .expiresIn(jwtTokenCodec.accessExpiresInSeconds())
