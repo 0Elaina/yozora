@@ -26,7 +26,6 @@ import com.nep.yozora.user.mapper.UserProfileMapper;
 import com.nep.yozora.user.model.ClientMetadata;
 import com.nep.yozora.user.model.dto.ChangePasswordRequest;
 import com.nep.yozora.user.model.dto.LoginRequest;
-import com.nep.yozora.user.model.dto.RefreshTokenRequest;
 import com.nep.yozora.user.model.dto.RegisterRequest;
 import com.nep.yozora.user.model.entity.AuthSession;
 import com.nep.yozora.user.model.entity.UserAccount;
@@ -92,7 +91,7 @@ public class AuthServiceImpl implements AuthService {
 
         // 注册完成直接创建会话并签发令牌对
         log.info("普通用户注册成功: userId={}, username={}", account.getId(), username);
-        return authSessionService.createSessionAndIssueTokens(account, client);
+        return authSessionService.create(account, client);
     }
 
     /**
@@ -141,7 +140,7 @@ public class AuthServiceImpl implements AuthService {
             }
 
             // 创建会话并签发认证令牌
-            return authSessionService.createSessionAndIssueTokens(account, client);
+            return authSessionService.create(account, client);
         });
 
         // 登录成功后清除历史登录失败记录
@@ -153,16 +152,16 @@ public class AuthServiceImpl implements AuthService {
     /**
      * 校验刷新令牌并轮换签发新的认证令牌对
      *
-     * @param request      刷新令牌请求参数
+     * @param refreshToken 刷新令牌
      * @param expectedType 期望的账户类型
      * @param client       客户端元数据
      * @return 轮换后的认证令牌视图对象
      */
     @Override
-    public AuthTokenVO refresh(RefreshTokenRequest request, AccountType expectedType, ClientMetadata client) {
+    public AuthTokenVO refresh(String refreshToken, AccountType expectedType, ClientMetadata client) {
         // 解析刷新令牌并校验对应会话处于有效状态
         JwtRefreshPayload payload = jwtTokenCodec.verifyRefreshToken(
-                request.refreshToken(), expectedType, UserApiCode.REFRESH_TOKEN_INVALID);
+                refreshToken, expectedType, UserApiCode.REFRESH_TOKEN_INVALID);
 
         AuthSession session = authSessionService.requireActiveSession(payload, expectedType);
 
@@ -178,7 +177,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // 轮换刷新令牌标识并签发新的令牌对
-        return authSessionService.rotateAndIssueTokens(session.getId(), payload.jti(), account, client);
+        return authSessionService.rotate(session, payload.jti(), account, client);
     }
 
     /**

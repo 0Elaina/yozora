@@ -14,11 +14,13 @@ import com.nep.yozora.user.model.dto.ChangePasswordRequest;
 import com.nep.yozora.user.model.dto.UpdateAvatarRequest;
 import com.nep.yozora.user.model.dto.UpdateUserProfileRequest;
 import com.nep.yozora.user.model.vo.UserProfileVO;
+import com.nep.yozora.user.security.AuthCookieHelper;
 import com.nep.yozora.user.service.AuthService;
 import com.nep.yozora.user.service.UserProfileService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -29,6 +31,7 @@ import lombok.RequiredArgsConstructor;
 public class UserProfileController {
     private final UserProfileService userProfileService;
     private final AuthService authService;
+    private final AuthCookieHelper authCookieHelper;
 
     /**
      * 查询当前登录用户的个人完整资料
@@ -83,13 +86,16 @@ public class UserProfileController {
     /**
      * 修改当前登录用户的登录密码并吊销所有活跃会话
      *
-     * @param request 修改密码请求参数
+     * @param request  修改密码请求参数
+     * @param response HTTP 响应对象
      * @return 空数据的统一成功响应
      */
     @Operation(summary = "修改当前用户密码")
     @PutMapping("/password")
-    public ApiResponse<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
+    public ApiResponse<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request,
+            HttpServletResponse response) {
         authService.changePassword(AuthContext.requireUser().accountId(), AccountType.USER, request);
+        authCookieHelper.clearRefreshToken(response, AccountType.USER);
         return ApiResponse.success();
     }
 }

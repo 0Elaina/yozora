@@ -1,6 +1,9 @@
 package com.nep.yozora.user.model.dto;
 
+import com.nep.yozora.user.model.enums.RefreshTokenMode;
+
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -19,5 +22,8 @@ public record RegisterRequest(
         String password,
 
         @Size(max = 48, message = "昵称长度不能超过 48 个字符")
-        String nickname) {
+        String nickname,
+
+        @NotNull(message = "刷新令牌传输模式不能为空")
+        RefreshTokenMode refreshTokenMode) {
 }
