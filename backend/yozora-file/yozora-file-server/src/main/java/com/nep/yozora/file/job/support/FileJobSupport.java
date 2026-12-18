@@ -8,9 +8,7 @@ import org.springframework.util.StringUtils;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.common.core.exception.BusinessException;
-import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.utils.StrUtils;
-import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.handler.PgJsonbTypeHandler;
 import com.nep.yozora.file.api.constants.FileApiCode;
 import com.nep.yozora.file.api.model.dto.FileJobDTO;
@@ -27,7 +25,7 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 文件处理任务通用支撑组件
- * 封装任务调度投递失败兜底、终态 CAS 状态收敛与领域事件静默广播
+ * 封装任务调度静默投递、终态 CAS 状态收敛与领域事件静默广播
  */
 @Slf4j
 @Component
@@ -37,24 +35,16 @@ public class FileJobSupport {
     private final FileJobEventPublisher fileJobEventPublisher;
 
     /**
-     * 投递任务异步调度消息，投递失败时将待处理任务回置为失败状态并抛出服务不可用异常
+     * 静默投递任务异步调度消息，投递失败时仅记录错误日志并保留 PENDING 状态等待定时任务补投
      *
      * @param jobId   任务主键 ID
      * @param jobType 任务类型
      */
-    public void dispatchOrMarkFailed(Long jobId, FileJobType jobType) {
+    public void dispatchQuietly(Long jobId, FileJobType jobType) {
         try {
             fileJobEventPublisher.publishDispatch(jobType, jobId);
         } catch (RuntimeException ex) {
-            log.error("投递文件处理调度消息失败，回置任务为失败状态: jobId={}, jobType={}", jobId, jobType, ex);
-            String rawMessage = StringUtils.hasText(ex.getMessage())
-                    ? ex.getMessage().strip()
-                    : ex.getClass().getSimpleName();
-            String errorMessage = StrUtils.limit(
-                    "投递异步处理消息失败: " + rawMessage,
-                    FileJobConstants.MAX_ERROR_MESSAGE_LENGTH);
-            markFailed(jobId, FileJobStatus.PENDING, errorMessage, TimeUtils.utcNow());
-            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "投递异步处理任务失败，请稍后重试");
+            log.error("投递文件处理调度消息失败，保留 PENDING 状态等待定时补投: jobId={}, jobType={}", jobId, jobType, ex);
         }
     }
 

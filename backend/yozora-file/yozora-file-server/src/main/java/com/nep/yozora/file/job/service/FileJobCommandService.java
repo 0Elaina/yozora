@@ -114,8 +114,8 @@ public class FileJobCommandService {
             throw new BusinessException(FileApiCode.FILE_JOB_ALREADY_RUNNING);
         }
 
-        // 事务提交后投递调度消息，投递失败时将任务标记为失败终态
-        fileJobSupport.dispatchOrMarkFailed(createdJob.getId(), createdJob.getJobType());
+        // 事务提交后静默投递调度消息，投递失败时保留 PENDING 等待定时补投
+        fileJobSupport.dispatchQuietly(createdJob.getId(), createdJob.getJobType());
         return createdJob.toDTO();
     }
 
@@ -163,8 +163,8 @@ public class FileJobCommandService {
             throw new BusinessException(FileApiCode.FILE_JOB_INVALID_STATUS, "任务状态已变更，请刷新后重试");
         }
 
-        // 状态落库后重新投递调度消息，投递失败时回置为失败状态
-        fileJobSupport.dispatchOrMarkFailed(jobId, job.getJobType());
+        // 状态落库后静默重新投递调度消息，投递失败时保留 PENDING 等待定时补投
+        fileJobSupport.dispatchQuietly(jobId, job.getJobType());
     }
 
     /**

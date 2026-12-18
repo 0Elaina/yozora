@@ -53,4 +53,22 @@ public final class AnimeApiCode {
 
     public static final ApiCode EPISODE_DELETE_FORBIDDEN = new ApiCode(
             HttpStatus.CONFLICT, "EPISODE_DELETE_FORBIDDEN", "已上架分集不可直接删除，请先下架");
+
+    public static final ApiCode EPISODE_VIDEO_NOT_FOUND = new ApiCode(
+            HttpStatus.NOT_FOUND, "EPISODE_VIDEO_NOT_FOUND", "分集视频不存在");
+
+    public static final ApiCode EPISODE_VIDEO_NOT_READY = new ApiCode(
+            HttpStatus.NOT_FOUND, "EPISODE_VIDEO_NOT_READY", "分集暂未就绪可播视频");
+
+    public static final ApiCode EPISODE_VIDEO_TRANSCODING = new ApiCode(
+            HttpStatus.CONFLICT, "EPISODE_VIDEO_TRANSCODING", "该分集已有视频正在转码中");
+
+    public static final ApiCode EPISODE_VIDEO_STATUS_INVALID = new ApiCode(
+            HttpStatus.CONFLICT, "EPISODE_VIDEO_STATUS_INVALID", "当前视频状态不允许此操作");
+
+    public static final ApiCode EPISODE_VIDEO_FILE_INVALID = new ApiCode(
+            HttpStatus.BAD_REQUEST, "EPISODE_VIDEO_FILE_INVALID", "视频源文件不存在或不可用");
+
+    public static final ApiCode EPISODE_VIDEO_DELETE_FORBIDDEN = new ApiCode(
+            HttpStatus.CONFLICT, "EPISODE_VIDEO_DELETE_FORBIDDEN", "当前生效或转码中的视频不可直接删除");
 }

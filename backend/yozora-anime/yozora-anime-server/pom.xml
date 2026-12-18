@@ -34,6 +34,10 @@
             <artifactId>yozora-common-redis</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.nep.yozora</groupId>
+            <artifactId>yozora-common-mq</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>

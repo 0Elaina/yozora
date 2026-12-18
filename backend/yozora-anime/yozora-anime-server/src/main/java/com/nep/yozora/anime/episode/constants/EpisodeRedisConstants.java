@@ -1,6 +1,6 @@
 package com.nep.yozora.anime.episode.constants;
 
-import com.nep.yozora.anime.constants.AnimeRedisConstants;
+import com.nep.yozora.anime.common.constants.AnimeRedisConstants;
 
 public final class EpisodeRedisConstants {
     private EpisodeRedisConstants() {
@@ -12,6 +12,10 @@ public final class EpisodeRedisConstants {
 
     public static String detailKey(Long episodeId) {
         return AnimeRedisConstants.key("episode", "detail", episodeId);
+    }
+
+    public static String playKey(Long episodeId) {
+        return AnimeRedisConstants.key("episode", "play", episodeId);
     }
 
 }

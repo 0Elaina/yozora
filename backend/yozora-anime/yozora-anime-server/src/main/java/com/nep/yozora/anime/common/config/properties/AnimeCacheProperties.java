@@ -1,4 +1,4 @@
-package com.nep.yozora.anime.config.properties;
+package com.nep.yozora.anime.common.config.properties;
 
 import java.time.Duration;
 

@@ -1,5 +1,7 @@
 package com.nep.yozora.file.api.client;
 
+import java.util.List;
+
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -10,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import com.nep.yozora.common.core.response.ApiResponse;
 import com.nep.yozora.file.api.model.dto.CreateFileJobRequest;
 import com.nep.yozora.file.api.model.dto.FileJobBatchDeleteRequest;
+import com.nep.yozora.file.api.model.dto.FileJobBatchQueryRequest;
 import com.nep.yozora.file.api.model.dto.FileJobDTO;
 
 import jakarta.validation.Valid;
@@ -34,6 +37,24 @@ public interface FileJobInternalClient {
      */
     @GetMapping("/{jobId}")
     ApiResponse<FileJobDTO> getJob(@PathVariable Long jobId);
+
+    /**
+     * 按任务 ID 列表批量查询未删除的文件处理任务
+     *
+     * @param request 批量查询任务请求参数
+     * @return 文件处理任务列表响应
+     */
+    @PostMapping("/batch-query")
+    ApiResponse<List<FileJobDTO>> batchGetJobs(@Valid @RequestBody FileJobBatchQueryRequest request);
+
+    /**
+     * 重试文件处理任务
+     *
+     * @param jobId 任务 ID
+     * @return 空响应结果
+     */
+    @PostMapping("/{jobId}/retry")
+    ApiResponse<Void> retryJob(@PathVariable Long jobId);
 
     /**
      * 逻辑删除单个文件处理任务产物

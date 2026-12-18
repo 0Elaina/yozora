@@ -1,5 +1,7 @@
 package com.nep.yozora.file.job.controller;
 
+import java.util.List;
+
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -11,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.nep.yozora.common.core.response.ApiResponse;
 import com.nep.yozora.file.api.model.dto.CreateFileJobRequest;
 import com.nep.yozora.file.api.model.dto.FileJobBatchDeleteRequest;
+import com.nep.yozora.file.api.model.dto.FileJobBatchQueryRequest;
 import com.nep.yozora.file.api.model.dto.FileJobDTO;
 import com.nep.yozora.file.job.service.FileJobCommandService;
 import com.nep.yozora.file.job.service.FileJobQueryService;
@@ -52,6 +55,29 @@ public class InternalFileJobController {
     @GetMapping("/{jobId}")
     public ApiResponse<FileJobDTO> getJob(@PathVariable @Positive(message = "任务 ID 必须大于 0") Long jobId) {
         return ApiResponse.success(fileJobQueryService.getJob(jobId));
+    }
+
+    /**
+     * 内部批量查询未删除的文件处理任务
+     *
+     * @param request 批量查询请求参数
+     * @return 文件处理任务列表响应
+     */
+    @PostMapping("/batch-query")
+    public ApiResponse<List<FileJobDTO>> batchGetJobs(@Valid @RequestBody FileJobBatchQueryRequest request) {
+        return ApiResponse.success(fileJobQueryService.batchGetJobs(request.jobIds()));
+    }
+
+    /**
+     * 重试文件处理任务
+     *
+     * @param jobId 任务 ID
+     * @return 空响应结果
+     */
+    @PostMapping("/{jobId}/retry")
+    public ApiResponse<Void> retryJob(@PathVariable @Positive(message = "任务 ID 必须大于 0") Long jobId) {
+        fileJobCommandService.retryJob(jobId);
+        return ApiResponse.success();
     }
 
     /**

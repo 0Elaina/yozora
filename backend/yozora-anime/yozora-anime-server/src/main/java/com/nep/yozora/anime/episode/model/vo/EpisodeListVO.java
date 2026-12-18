@@ -18,16 +18,18 @@ public record EpisodeListVO(
         String title,
         LocalDate airDate,
         Integer durationSeconds,
+        boolean playable,
         Integer sortOrder) {
 
-    public static EpisodeListVO of(Episode episode) {
+    public static EpisodeListVO of(Episode episode, Integer durationSeconds, boolean playable) {
         return builder()
                 .id(String.valueOf(episode.getId()))
                 .episodeType(episode.getEpisodeType())
                 .episodeNumber(episode.getEpisodeNumber())
                 .title(episode.getTitle())
                 .airDate(episode.getAirDate())
-                .durationSeconds(episode.getDurationSeconds())
+                .durationSeconds(durationSeconds)
+                .playable(playable)
                 .sortOrder(episode.getSortOrder())
                 .build();
     }

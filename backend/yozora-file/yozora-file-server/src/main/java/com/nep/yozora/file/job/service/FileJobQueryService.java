@@ -51,6 +51,26 @@ public class FileJobQueryService {
     }
 
     /**
+     * 按任务主键列表批量查询未删除的文件处理任务
+     * 自动去重并跳过不存在或已软删除的记录
+     *
+     * @param jobIds 文件处理任务主键列表
+     * @return 文件处理任务传输对象列表
+     */
+    public List<FileJobDTO> batchGetJobs(List<Long> jobIds) {
+        if (jobIds == null || jobIds.isEmpty()) {
+            return List.of();
+        }
+        List<Long> distinctIds = jobIds.stream().distinct().toList();
+        return fileProcessJobMapper.selectList(new LambdaQueryWrapper<FileProcessJob>()
+                .in(FileProcessJob::getId, distinctIds)
+                .isNull(FileProcessJob::getDeletedAt))
+                .stream()
+                .map(FileProcessJob::toDTO)
+                .toList();
+    }
+
+    /**
      * 分页查询文件处理任务列表并关联填充源文件原始名称
      * 支持按任务状态、任务类型及源文件标识过滤，默认按创建时间与主键倒序排列
      *

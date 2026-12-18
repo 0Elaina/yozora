@@ -5,7 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 
-import com.nep.yozora.anime.constants.AnimeRedisConstants;
+import com.nep.yozora.anime.common.constants.AnimeRedisConstants;
 
 /**
  * 番剧目录子域 Redis 缓存键常量与构造工具

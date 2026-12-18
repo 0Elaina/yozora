@@ -33,10 +33,6 @@ public record SaveEpisodeRequest(
 
         LocalDate airDate,
 
-        @Min(value = 1, message = "分集时长必须大于 0 秒")
-        @Max(value = 86400, message = "分集时长不能超过 86400 秒")
-        Integer durationSeconds,
-
         @Min(value = EpisodeConstants.MIN_SORT_ORDER, message = "排序权重不能小于 0")
         @Max(value = EpisodeConstants.MAX_SORT_ORDER, message = "排序权重不能超过 99999")
         Integer sortOrder) {

@@ -105,7 +105,7 @@ flowchart TB
 - **RustFS**：访问凭证与上传/资产管理收口在 `yozora-file`，其他服务仅保存文件引用标识或访问路径。
 - **Elasticsearch**：索引读写收口在 `yozora-search`，其他服务不直接操作 ES。
 - **Redis**：按 `yozora:<domain>:*` 前缀隔离，统一通过 `RedisHelper`（`StringRedisTemplate` + Jackson 3 显式类型 JSON 读写、无 `@class` 耦合、支持 Lua 原子递增）访问并强制显式设置 TTL。
-- **RabbitMQ**：作为异步任务与跨服务领域事件总线，统一使用 Spring AMQP 4 `JacksonJsonMessageConverter`（Jackson 3）与不可变事件信封 `MqEvent<T>`；开启发送确认/退回告警、消费端指数退避重试与 `default-requeue-rejected: false`，死信采用共享交换机 `yozora.dlx` + 按消费服务按需声明 `<service>.dlq`，并在收发两端自动透传 `X-Request-Id` 至日志 MDC。
+- **RabbitMQ**：作为异步任务与跨服务领域事件总线，统一使用 Spring AMQP 4 `JacksonJsonMessageConverter`（Jackson 3）直接收发领域事件载荷，通过 AMQP 原生 `MessageProperties` 承载 `messageId`、`type`、`timestamp` 与 `X-Request-Id`；开启发送确认/退回告警、消费端指数退避重试与 `default-requeue-rejected: false`，死信采用共享交换机 `yozora.dlx` + 按消费服务按需声明 `<service>.dlq`，并在收发两端自动透传 `X-Request-Id` 至日志 MDC。
 
 ### 认证、前后台隔离与统一响应
 

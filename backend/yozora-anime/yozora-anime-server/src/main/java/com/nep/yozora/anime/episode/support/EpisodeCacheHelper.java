@@ -61,10 +61,9 @@ public class EpisodeCacheHelper {
         if (episodeIds != null && !episodeIds.isEmpty()) {
             // 过滤空值并去重剧集ID
             List<Long> distinctIds = episodeIds.stream().distinct().filter(Objects::nonNull).toList();
-            // 组装剧集详情缓存键
             distinctIds.forEach(id -> {
-                String key = EpisodeRedisConstants.detailKey(id);
-                keys.add(key);
+                keys.add(EpisodeRedisConstants.detailKey(id));
+                keys.add(EpisodeRedisConstants.playKey(id));
             });
         }
 

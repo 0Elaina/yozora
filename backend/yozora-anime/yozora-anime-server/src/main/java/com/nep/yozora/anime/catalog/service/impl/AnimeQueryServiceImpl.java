@@ -37,7 +37,7 @@ import com.nep.yozora.anime.catalog.model.vo.AnimeTagBriefVO;
 import com.nep.yozora.anime.catalog.service.AnimeQueryService;
 import com.nep.yozora.anime.category.mapper.CategoryMapper;
 import com.nep.yozora.anime.category.model.entity.Category;
-import com.nep.yozora.anime.config.properties.AnimeCacheProperties;
+import com.nep.yozora.anime.common.config.properties.AnimeCacheProperties;
 import com.nep.yozora.anime.episode.mapper.EpisodeMapper;
 import com.nep.yozora.anime.episode.mapper.model.AnimeEpisodeCount;
 import com.nep.yozora.anime.episode.model.enums.EpisodePublishStatus;

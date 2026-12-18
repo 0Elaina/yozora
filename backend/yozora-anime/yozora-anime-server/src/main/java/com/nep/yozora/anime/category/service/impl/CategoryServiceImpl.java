@@ -28,7 +28,7 @@ import com.nep.yozora.anime.category.model.enums.CategoryStatus;
 import com.nep.yozora.anime.category.model.vo.CategoryOptionVO;
 import com.nep.yozora.anime.category.model.vo.CategoryVO;
 import com.nep.yozora.anime.category.service.CategoryService;
-import com.nep.yozora.anime.config.properties.AnimeCacheProperties;
+import com.nep.yozora.anime.common.config.properties.AnimeCacheProperties;
 import com.nep.yozora.common.core.context.AuthContext;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.PageResult;

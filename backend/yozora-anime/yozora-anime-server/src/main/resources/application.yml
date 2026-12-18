@@ -19,6 +19,7 @@ spring:
       - optional:nacos:shared-mybatis.yaml
       - optional:nacos:shared-redis.yaml
       - optional:nacos:shared-feign.yaml
+      - optional:nacos:shared-mq.yaml
       - optional:nacos:${spring.application.name}.yaml
       - optional:file:./config/application-common-dev.yml
       - optional:file:../../config/application-common-dev.yml

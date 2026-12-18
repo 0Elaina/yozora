@@ -62,4 +62,12 @@ public interface EpisodeMapper extends BaseMapper<Episode> {
             @Param("animeIds") List<Long> animeIds,
             @Param("publishStatus") EpisodePublishStatus publishStatus,
             @Param("episodeType") EpisodeType episodeType);
+
+    /**
+     * 按主键加行锁查询未删除分集记录
+     *
+     * @param id 分集 ID
+     * @return 未删除分集实体，不存在或已删除时返回 null
+     */
+    Episode selectActiveByIdForUpdate(@Param("id") Long id);
 }

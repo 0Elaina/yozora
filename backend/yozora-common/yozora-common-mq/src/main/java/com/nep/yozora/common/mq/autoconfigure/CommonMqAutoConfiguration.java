@@ -1,5 +1,8 @@
 package com.nep.yozora.common.mq.autoconfigure;
 
+import java.util.Date;
+import java.util.UUID;
+
 import org.aopalliance.aop.Advice;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.jspecify.annotations.Nullable;
@@ -85,13 +88,18 @@ public class CommonMqAutoConfiguration {
                     returned -> log.error("RabbitMQ 消息路由失败被退回: exchange={}, routingKey={}, replyCode={}, replyText={}",
                             returned.getExchange(), returned.getRoutingKey(), returned.getReplyCode(),
                             returned.getReplyText()));
-            // 发送前从 MDC 提取请求 ID 写入消息头，实现跨服务链路透传
+            // 发送前自动补齐 AMQP 原生元数据并透传请求 ID 链路头
             rabbitTemplate.addBeforePublishPostProcessors(message -> {
+                var props = message.getMessageProperties();
+                if (!StringUtils.hasText(props.getMessageId())) {
+                    props.setMessageId(UUID.randomUUID().toString());
+                }
+                if (props.getTimestamp() == null) {
+                    props.setTimestamp(new Date());
+                }
                 String requestId = MDC.get(TraceHeaders.MDC_KEY);
                 if (StringUtils.hasText(requestId)) {
-                    message.getMessageProperties().setHeader(
-                            TraceHeaders.REQUEST_ID,
-                            requestId);
+                    props.setHeader(TraceHeaders.REQUEST_ID, requestId);
                 }
                 return message;
             });

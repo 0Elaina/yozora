@@ -1,7 +1,12 @@
 package com.nep.yozora.anime.episode.service.impl;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -11,13 +16,16 @@ import com.nep.yozora.anime.api.constants.AnimeApiCode;
 import com.nep.yozora.anime.catalog.mapper.AnimeMapper;
 import com.nep.yozora.anime.catalog.model.entity.Anime;
 import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
-import com.nep.yozora.anime.config.properties.AnimeCacheProperties;
+import com.nep.yozora.anime.common.config.properties.AnimeCacheProperties;
 import com.nep.yozora.anime.episode.constants.EpisodeRedisConstants;
 import com.nep.yozora.anime.episode.mapper.EpisodeMapper;
+import com.nep.yozora.anime.episode.mapper.EpisodeVideoMapper;
 import com.nep.yozora.anime.episode.model.dto.EpisodeManageQuery;
 import com.nep.yozora.anime.episode.model.entity.Episode;
+import com.nep.yozora.anime.episode.model.entity.EpisodeVideo;
 import com.nep.yozora.anime.episode.model.enums.EpisodePublishStatus;
 import com.nep.yozora.anime.episode.model.enums.EpisodeType;
+import com.nep.yozora.anime.episode.model.enums.EpisodeVideoStatus;
 import com.nep.yozora.anime.episode.model.vo.EpisodeDetailVO;
 import com.nep.yozora.anime.episode.model.vo.EpisodeListVO;
 import com.nep.yozora.anime.episode.model.vo.EpisodeManageDetailVO;
@@ -34,6 +42,7 @@ import lombok.RequiredArgsConstructor;
 public class EpisodeQueryServiceImpl implements EpisodeQueryService {
     private final EpisodeMapper episodeMapper;
     private final AnimeMapper animeMapper;
+    private final EpisodeVideoMapper episodeVideoMapper;
     private final RedisHelper redisHelper;
     private final AnimeCacheProperties animeCacheProperties;
 
@@ -70,7 +79,32 @@ public class EpisodeQueryServiceImpl implements EpisodeQueryService {
                     .eq(Episode::getPublishStatus, EpisodePublishStatus.PUBLISHED)
                     .orderByAsc(Episode::getSortOrder)
                     .orderByAsc(Episode::getId));
-            allEpisodes = episodes.stream().map(EpisodeListVO::of).toList();
+
+            // 批量查询当前生效就绪视频以回填时长与可播标识
+            List<Long> activeVideoIds = episodes.stream()
+                    .map(Episode::getActiveVideoId)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .toList();
+            Map<Long, EpisodeVideo> activeVideoMap = activeVideoIds.isEmpty()
+                    ? Map.of()
+                    : episodeVideoMapper.selectList(new LambdaQueryWrapper<EpisodeVideo>()
+                            .select(EpisodeVideo::getId, EpisodeVideo::getDurationSeconds)
+                            .in(EpisodeVideo::getId, activeVideoIds)
+                            .eq(EpisodeVideo::getStatus, EpisodeVideoStatus.READY)
+                            .isNull(EpisodeVideo::getDeletedAt))
+                            .stream()
+                            .collect(Collectors.toMap(EpisodeVideo::getId, Function.identity()));
+
+            allEpisodes = episodes.stream().map(episode -> {
+                EpisodeVideo activeVideo = episode.getActiveVideoId() == null
+                        ? null
+                        : activeVideoMap.get(episode.getActiveVideoId());
+                return EpisodeListVO.of(
+                        episode,
+                        activeVideo != null ? activeVideo.getDurationSeconds() : null,
+                        activeVideo != null);
+            }).toList();
 
             // 写入缓存
             redisHelper.setJson(cacheKey, allEpisodes, animeCacheProperties.detailTtl());
@@ -118,8 +152,20 @@ public class EpisodeQueryServiceImpl implements EpisodeQueryService {
             throw new BusinessException(AnimeApiCode.EPISODE_NOT_FOUND);
         }
 
+        // 按生效视频指针查询实际时长与可播状态
+        EpisodeVideo activeVideo = episode.getActiveVideoId() == null
+                ? null
+                : episodeVideoMapper.selectOne(new LambdaQueryWrapper<EpisodeVideo>()
+                        .select(EpisodeVideo::getId, EpisodeVideo::getDurationSeconds)
+                        .eq(EpisodeVideo::getId, episode.getActiveVideoId())
+                        .eq(EpisodeVideo::getStatus, EpisodeVideoStatus.READY)
+                        .isNull(EpisodeVideo::getDeletedAt));
+
         // 转换为视图对象并写入缓存
-        EpisodeDetailVO detail = EpisodeDetailVO.of(episode);
+        EpisodeDetailVO detail = EpisodeDetailVO.of(
+                episode,
+                activeVideo != null ? activeVideo.getDurationSeconds() : null,
+                activeVideo != null);
         redisHelper.setJson(cacheKey, detail, animeCacheProperties.detailTtl());
         return detail;
     }
@@ -166,9 +212,46 @@ public class EpisodeQueryServiceImpl implements EpisodeQueryService {
         wrapper.orderByAsc(Episode::getSortOrder);
         wrapper.orderByAsc(Episode::getId);
 
-        // 查询并转换为管理端视图对象列表
         List<Episode> episodes = episodeMapper.selectList(wrapper);
-        return episodes.stream().map(EpisodeManageListVO::of).toList();
+        if (episodes.isEmpty()) {
+            return List.of();
+        }
+
+        // 批量查询生效视频时长与在途转码状态，避免 N+1 查询
+        List<Long> activeVideoIds = episodes.stream()
+                .map(Episode::getActiveVideoId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, EpisodeVideo> activeVideoMap = activeVideoIds.isEmpty()
+                ? Map.of()
+                : episodeVideoMapper.selectList(new LambdaQueryWrapper<EpisodeVideo>()
+                        .select(EpisodeVideo::getId, EpisodeVideo::getDurationSeconds)
+                        .in(EpisodeVideo::getId, activeVideoIds)
+                        .eq(EpisodeVideo::getStatus, EpisodeVideoStatus.READY)
+                        .isNull(EpisodeVideo::getDeletedAt))
+                        .stream()
+                        .collect(Collectors.toMap(EpisodeVideo::getId, Function.identity()));
+
+        List<Long> episodeIds = episodes.stream().map(Episode::getId).toList();
+        Set<Long> processingEpisodeIds = episodeVideoMapper.selectList(new LambdaQueryWrapper<EpisodeVideo>()
+                .select(EpisodeVideo::getEpisodeId)
+                .in(EpisodeVideo::getEpisodeId, episodeIds)
+                .eq(EpisodeVideo::getStatus, EpisodeVideoStatus.PROCESSING)
+                .isNull(EpisodeVideo::getDeletedAt))
+                .stream()
+                .map(EpisodeVideo::getEpisodeId)
+                .collect(Collectors.toSet());
+
+        return episodes.stream().map(episode -> {
+            EpisodeVideo activeVideo = episode.getActiveVideoId() == null
+                    ? null
+                    : activeVideoMap.get(episode.getActiveVideoId());
+            return EpisodeManageListVO.of(
+                    episode,
+                    activeVideo != null ? activeVideo.getDurationSeconds() : null,
+                    processingEpisodeIds.contains(episode.getId()));
+        }).toList();
     }
 
     /**
@@ -194,8 +277,23 @@ public class EpisodeQueryServiceImpl implements EpisodeQueryService {
             throw new BusinessException(AnimeApiCode.EPISODE_NOT_FOUND);
         }
 
-        // 转换为管理端详情视图对象
-        return EpisodeManageDetailVO.of(episode);
-    }
+        EpisodeVideo activeVideo = episode.getActiveVideoId() == null
+                ? null
+                : episodeVideoMapper.selectOne(new LambdaQueryWrapper<EpisodeVideo>()
+                        .select(EpisodeVideo::getId, EpisodeVideo::getDurationSeconds)
+                        .eq(EpisodeVideo::getId, episode.getActiveVideoId())
+                        .eq(EpisodeVideo::getStatus, EpisodeVideoStatus.READY)
+                        .isNull(EpisodeVideo::getDeletedAt));
 
+        boolean hasProcessingVideo = episodeVideoMapper.exists(new LambdaQueryWrapper<EpisodeVideo>()
+                .eq(EpisodeVideo::getEpisodeId, episodeId)
+                .eq(EpisodeVideo::getStatus, EpisodeVideoStatus.PROCESSING)
+                .isNull(EpisodeVideo::getDeletedAt));
+
+        // 转换为管理端详情视图对象
+        return EpisodeManageDetailVO.of(
+                episode,
+                activeVideo != null ? activeVideo.getDurationSeconds() : null,
+                hasProcessingVideo);
+    }
 }

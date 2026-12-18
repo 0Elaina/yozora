@@ -197,7 +197,6 @@ public class EpisodeManageServiceImpl implements EpisodeManageService {
                     .set(Episode::getOriginalTitle, originalTitle)
                     .set(Episode::getSummary, summary)
                     .set(Episode::getAirDate, request.airDate())
-                    .set(Episode::getDurationSeconds, request.durationSeconds())
                     .set(Episode::getSortOrder, sortOrder)
                     .set(Episode::getUpdatedAt, TimeUtils.utcNow()));
         } catch (DuplicateKeyException ex) {
@@ -276,7 +275,6 @@ public class EpisodeManageServiceImpl implements EpisodeManageService {
         episode.setOriginalTitle(StrUtils.stripToNull(request.originalTitle()));
         episode.setSummary(StrUtils.stripToNull(request.summary()));
         episode.setAirDate(request.airDate());
-        episode.setDurationSeconds(request.durationSeconds());
         episode.setSortOrder(sortOrder);
         episode.setPublishStatus(EpisodePublishStatus.DRAFT);
         return episode;

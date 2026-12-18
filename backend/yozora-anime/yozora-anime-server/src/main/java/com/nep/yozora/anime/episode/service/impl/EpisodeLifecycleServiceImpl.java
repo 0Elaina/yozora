@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -17,6 +18,7 @@ import com.nep.yozora.anime.episode.model.entity.Episode;
 import com.nep.yozora.anime.episode.model.enums.EpisodePublishStatus;
 import com.nep.yozora.anime.episode.model.enums.EpisodeType;
 import com.nep.yozora.anime.episode.service.EpisodeLifecycleService;
+import com.nep.yozora.anime.episode.service.EpisodeVideoManageService;
 import com.nep.yozora.anime.episode.support.EpisodeCacheHelper;
 import com.nep.yozora.common.core.context.AuthContext;
 import com.nep.yozora.common.core.exception.BusinessException;
@@ -31,6 +33,8 @@ import lombok.extern.slf4j.Slf4j;
 public class EpisodeLifecycleServiceImpl implements EpisodeLifecycleService {
     private final EpisodeMapper episodeMapper;
     private final EpisodeCacheHelper episodeCacheHelper;
+    private final EpisodeVideoManageService episodeVideoManageService;
+    private final TransactionTemplate transactionTemplate;
 
     /**
      * 更新单个剧集的发布状态
@@ -109,7 +113,9 @@ public class EpisodeLifecycleServiceImpl implements EpisodeLifecycleService {
                 .in(Episode::getId, episodeIds)
                 .isNull(Episode::getDeletedAt)
                 .set(Episode::getDeletedAt, deletedAt)
+                .set(Episode::getActiveVideoId, null)
                 .set(Episode::getUpdatedAt, deletedAt));
+        episodeVideoManageService.retireVideosByEpisodeIds(episodeIds, deletedAt);
 
         return episodeIds;
     }
@@ -234,11 +240,16 @@ public class EpisodeLifecycleServiceImpl implements EpisodeLifecycleService {
         List<Long> targetIds = targets.stream().map(Episode::getId).toList();
         OffsetDateTime now = TimeUtils.utcNow();
 
-        int deleted = episodeMapper.update(null, new LambdaUpdateWrapper<Episode>()
-                .in(Episode::getId, targetIds)
-                .isNull(Episode::getDeletedAt)
-                .set(Episode::getDeletedAt, now)
-                .set(Episode::getUpdatedAt, now));
+        int deleted = transactionTemplate.execute(status -> {
+            int updated = episodeMapper.update(null, new LambdaUpdateWrapper<Episode>()
+                    .in(Episode::getId, targetIds)
+                    .isNull(Episode::getDeletedAt)
+                    .set(Episode::getDeletedAt, now)
+                    .set(Episode::getActiveVideoId, null)
+                    .set(Episode::getUpdatedAt, now));
+            episodeVideoManageService.retireVideosByEpisodeIds(targetIds, now);
+            return updated;
+        });
 
         log.info("管理端逻辑删除分集完成: operatorId={}, requestedCount={}, deletedCount={}",
                 AuthContext.currentAccountId(), distinctIds.size(), deleted);
