@@ -49,4 +49,25 @@
         </foreach>
         GROUP BY anime_id
     </select>
+    <!-- 按主键加行锁查询未删除分集记录 -->
+    <select id="selectActiveByIdForUpdate" resultType="com.nep.yozora.anime.episode.model.entity.Episode">
+        SELECT id,
+               anime_id,
+               episode_type,
+               episode_number,
+               title,
+               original_title,
+               summary,
+               air_date,
+               active_video_id,
+               sort_order,
+               publish_status,
+               deleted_at,
+               created_at,
+               updated_at
+        FROM episodes
+        WHERE id = #{id}
+          AND deleted_at IS NULL
+        FOR UPDATE
+    </select>
 </mapper>

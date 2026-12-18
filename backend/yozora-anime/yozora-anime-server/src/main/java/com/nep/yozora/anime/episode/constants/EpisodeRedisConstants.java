@@ -14,4 +14,8 @@ public final class EpisodeRedisConstants {
         return AnimeRedisConstants.key("episode", "detail", episodeId);
     }
 
+    public static String playKey(Long episodeId) {
+        return AnimeRedisConstants.key("episode", "play", episodeId);
+    }
+
 }
