@@ -1,6 +1,6 @@
 package com.nep.yozora.anime.episode.constants;
 
-import com.nep.yozora.anime.constants.AnimeRedisConstants;
+import com.nep.yozora.anime.common.constants.AnimeRedisConstants;
 
 public final class EpisodeRedisConstants {
     private EpisodeRedisConstants() {

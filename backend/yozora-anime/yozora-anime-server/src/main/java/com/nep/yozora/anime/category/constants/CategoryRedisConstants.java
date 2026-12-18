@@ -1,6 +1,6 @@
 package com.nep.yozora.anime.category.constants;
 
-import com.nep.yozora.anime.constants.AnimeRedisConstants;
+import com.nep.yozora.anime.common.constants.AnimeRedisConstants;
 
 /**
  * 番剧分类子域 Redis 缓存键常量

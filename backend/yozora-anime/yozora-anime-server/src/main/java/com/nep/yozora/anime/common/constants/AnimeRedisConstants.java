@@ -1,4 +1,4 @@
-package com.nep.yozora.anime.constants;
+package com.nep.yozora.anime.common.constants;
 
 import com.nep.yozora.common.redis.utils.RedisKeyUtils;
 

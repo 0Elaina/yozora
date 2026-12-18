@@ -11,7 +11,7 @@ import com.nep.yozora.anime.api.constants.AnimeApiCode;
 import com.nep.yozora.anime.catalog.mapper.AnimeMapper;
 import com.nep.yozora.anime.catalog.model.entity.Anime;
 import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
-import com.nep.yozora.anime.config.properties.AnimeCacheProperties;
+import com.nep.yozora.anime.common.config.properties.AnimeCacheProperties;
 import com.nep.yozora.anime.episode.constants.EpisodeRedisConstants;
 import com.nep.yozora.anime.episode.mapper.EpisodeMapper;
 import com.nep.yozora.anime.episode.model.dto.EpisodeManageQuery;

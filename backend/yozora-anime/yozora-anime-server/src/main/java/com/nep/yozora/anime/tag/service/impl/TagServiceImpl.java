@@ -21,7 +21,7 @@ import com.nep.yozora.anime.api.constants.AnimeApiCode;
 import com.nep.yozora.anime.catalog.constants.CatalogRedisConstants;
 import com.nep.yozora.anime.catalog.mapper.AnimeTagMapper;
 import com.nep.yozora.anime.catalog.model.entity.AnimeTag;
-import com.nep.yozora.anime.config.properties.AnimeCacheProperties;
+import com.nep.yozora.anime.common.config.properties.AnimeCacheProperties;
 import com.nep.yozora.anime.tag.constants.TagRedisConstants;
 import com.nep.yozora.anime.tag.mapper.TagMapper;
 import com.nep.yozora.anime.tag.model.dto.BatchCreateTagsRequest;
