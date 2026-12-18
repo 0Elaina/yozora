@@ -12,7 +12,9 @@ import org.springframework.web.bind.annotation.RestController;
 import com.nep.yozora.anime.episode.model.enums.EpisodeType;
 import com.nep.yozora.anime.episode.model.vo.EpisodeDetailVO;
 import com.nep.yozora.anime.episode.model.vo.EpisodeListVO;
+import com.nep.yozora.anime.episode.model.vo.EpisodePlayVO;
 import com.nep.yozora.anime.episode.service.EpisodeQueryService;
+import com.nep.yozora.anime.episode.service.EpisodeVideoQueryService;
 import com.nep.yozora.common.core.response.ApiResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,6 +33,7 @@ import lombok.RequiredArgsConstructor;
 public class EpisodeController {
 
     private final EpisodeQueryService episodeQueryService;
+    private final EpisodeVideoQueryService episodeVideoQueryService;
 
     /**
      * 查询指定已上架番剧的公开分集列表
@@ -58,5 +61,18 @@ public class EpisodeController {
     public ApiResponse<EpisodeDetailVO> getPublicEpisodeDetail(
             @PathVariable @Positive(message = "分集 ID 必须大于 0") Long episodeId) {
         return ApiResponse.success(episodeQueryService.getPublicEpisodeDetail(episodeId));
+    }
+
+    /**
+     * 查询指定已上架分集的公开 HLS 播放源
+     *
+     * @param episodeId 分集 ID
+     * @return 公开分集播放源响应
+     */
+    @Operation(summary = "查询公开分集播放源")
+    @GetMapping("/episodes/{episodeId}/play")
+    public ApiResponse<EpisodePlayVO> getPublicEpisodePlayInfo(
+            @PathVariable @Positive(message = "分集 ID 必须大于 0") Long episodeId) {
+        return ApiResponse.success(episodeVideoQueryService.getPublicEpisodePlayInfo(episodeId));
     }
 }

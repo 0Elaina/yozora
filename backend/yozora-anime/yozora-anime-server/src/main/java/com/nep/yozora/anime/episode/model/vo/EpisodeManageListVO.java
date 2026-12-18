@@ -22,12 +22,14 @@ public record EpisodeManageListVO(
         String originalTitle,
         LocalDate airDate,
         Integer durationSeconds,
+        String activeVideoId,
+        boolean hasProcessingVideo,
         Integer sortOrder,
         EpisodePublishStatus publishStatus,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt) {
 
-    public static EpisodeManageListVO of(Episode episode, Integer durationSeconds) {
+    public static EpisodeManageListVO of(Episode episode, Integer durationSeconds, boolean hasProcessingVideo) {
         return builder()
                 .id(String.valueOf(episode.getId()))
                 .animeId(String.valueOf(episode.getAnimeId()))
@@ -37,6 +39,8 @@ public record EpisodeManageListVO(
                 .originalTitle(episode.getOriginalTitle())
                 .airDate(episode.getAirDate())
                 .durationSeconds(durationSeconds)
+                .activeVideoId(episode.getActiveVideoId() == null ? null : String.valueOf(episode.getActiveVideoId()))
+                .hasProcessingVideo(hasProcessingVideo)
                 .sortOrder(episode.getSortOrder())
                 .publishStatus(episode.getPublishStatus())
                 .createdAt(episode.getCreatedAt())
