@@ -131,41 +131,9 @@
 
 ---
 
-## POST /api/v1/admin/files/jobs/{jobId}/retry
-
-管理员手动重试失败状态（`FAILED`）且未删除的文件处理任务，核验源文件仍可用后重置为 `PENDING` 并重新投递调度消息。
-
-**请求参数**
-
-| 字段 | 类型 | 位置 | 必填 | 说明 |
-| :--- | :--- | :--- | :--- | :--- |
-| `jobId` | `long` | `path` | ✅ | 任务主键 ID，须大于 0 |
-
-**响应示例**
-
-```json
-{
-  "code": "SUCCESS",
-  "message": "响应成功"
-}
-```
-
-**错误码**
-
-| 状态码 | 错误码 |
-| :--- | :--- |
-| `400` | `VALIDATION_FAILED` |
-| `401` | `UNAUTHORIZED` |
-| `403` | `FORBIDDEN` |
-| `404` | `FILE_JOB_NOT_FOUND` |
-| `409` | `FILE_INVALID_STATUS` / `FILE_JOB_INVALID_STATUS` / `FILE_JOB_ALREADY_RUNNING` |
-| `503` | `SERVICE_UNAVAILABLE` |
-
----
-
 ## POST /internal/v1/files/jobs
 
-内部跨服务接口（不经网关暴露），原子认领源文件并创建异步处理任务后投递调度消息；支持可选幂等键与同规格活跃任务并发防重。
+内部跨服务接口（不经网关暴露），原子认领源文件并创建异步处理任务后投递调度消息（投递失败时保留 `PENDING` 等待定时补投）；支持可选幂等键与同规格活跃任务并发防重。
 
 **请求参数**
 
@@ -206,7 +174,6 @@
 | `400` | `VALIDATION_FAILED` |
 | `404` | `FILE_NOT_FOUND` |
 | `409` | `FILE_INVALID_STATUS` / `FILE_JOB_KEY_CONFLICT` / `FILE_JOB_ALREADY_RUNNING` |
-| `503` | `SERVICE_UNAVAILABLE` |
 
 ---
 
@@ -322,7 +289,7 @@
 
 ## POST /internal/v1/files/jobs/{jobId}/retry
 
-内部跨服务接口（不经网关暴露），供上游业务服务对失败状态（`FAILED`）且未删除的文件处理任务就地发起重试并重新投递调度消息。
+内部跨服务接口（不经网关暴露），供上游业务服务对失败状态（`FAILED`）且未删除的文件处理任务就地发起重试并重新投递调度消息（投递失败时保留 `PENDING` 等待定时补投）。
 
 **请求参数**
 
@@ -346,7 +313,6 @@
 | `400` | `VALIDATION_FAILED` |
 | `404` | `FILE_JOB_NOT_FOUND` |
 | `409` | `FILE_INVALID_STATUS` / `FILE_JOB_INVALID_STATUS` / `FILE_JOB_ALREADY_RUNNING` |
-| `503` | `SERVICE_UNAVAILABLE` |
 
 ---
 
