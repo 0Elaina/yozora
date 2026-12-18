@@ -55,6 +55,18 @@ public class InternalFileJobController {
     }
 
     /**
+     * 重试文件处理任务
+     *
+     * @param jobId 任务 ID
+     * @return 空响应结果
+     */
+    @PostMapping("/{jobId}/retry")
+    public ApiResponse<Void> retryJob(@PathVariable @Positive(message = "任务 ID 必须大于 0") Long jobId) {
+        fileJobCommandService.retryJob(jobId);
+        return ApiResponse.success();
+    }
+
+    /**
      * 内部逻辑删除单个文件处理任务产物
      *
      * @param jobId 任务 ID

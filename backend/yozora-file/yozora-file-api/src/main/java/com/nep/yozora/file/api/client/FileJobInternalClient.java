@@ -36,6 +36,15 @@ public interface FileJobInternalClient {
     ApiResponse<FileJobDTO> getJob(@PathVariable Long jobId);
 
     /**
+     * 重试文件处理任务
+     *
+     * @param jobId 任务 ID
+     * @return 空响应结果
+     */
+    @PostMapping("/{jobId}/retry")
+    ApiResponse<Void> retryJob(@PathVariable Long jobId);
+
+    /**
      * 逻辑删除单个文件处理任务产物
      *
      * @param jobId 任务 ID
