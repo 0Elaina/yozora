@@ -1,6 +1,6 @@
 # 番剧分集接口文档（`yozora-anime`）
 
-通用错误码与统一响应结构参见 [00-error-codes.md](00-error-codes.md)。对外浏览器端接口（`/api/v1/**`）所有雪花 ID 字段均序列化为 `String`；C 端分集接口公开免登录，`/api/v1/admin/**` 须携带管理员 `Authorization: Bearer <accessToken>`。
+通用错误码与统一响应结构参见 [00-error-codes.md](00-error-codes.md)，分集播放源与视频版本治理接口参见 [10-anime-episode-video-api.md](10-anime-episode-video-api.md)。对外浏览器端接口（`/api/v1/**`）所有雪花 ID 字段均序列化为 `String`；C 端分集接口公开免登录，`/api/v1/admin/**` 须携带管理员 `Authorization: Bearer <accessToken>`。
 
 ### 分集领域错误码（`AnimeApiCode`）
 
@@ -16,7 +16,7 @@
 
 ## GET /api/v1/animes/{animeId}/episodes
 
-C 端查询指定已上架番剧的已上架分集列表（按 `sortOrder` 升序、`id` 升序，走按 `animeId` 分键的 Redis 缓存并在内存按 `episodeType` 过滤）。
+C 端查询指定已上架番剧的已上架分集列表（按 `sortOrder` 升序、`id` 升序，走按 `animeId` 分键的 Redis 缓存并在内存按 `episodeType` 过滤；`durationSeconds` 与 `playable` 由当前生效就绪视频回填）。
 
 **请求参数**
 
@@ -39,6 +39,7 @@ C 端查询指定已上架番剧的已上架分集列表（按 `sortOrder` 升�
       "title": "冒险的终点",
       "airDate": "2023-09-29",
       "durationSeconds": 1440,
+      "playable": true,
       "sortOrder": 10
     }
   ]
@@ -57,7 +58,7 @@ C 端查询指定已上架番剧的已上架分集列表（按 `sortOrder` 升�
 
 ## GET /api/v1/episodes/{episodeId}
 
-C 端查询指定已上架分集的公开播放详情（要求分集与所属番剧均为 `PUBLISHED` 且未删除，走按 `episodeId` 分键的 Redis 缓存）。
+C 端查询指定已上架分集的公开元数据详情（要求分集与所属番剧均为 `PUBLISHED` 且未删除，走按 `episodeId` 分键的 Redis 缓存；播放地址由 `GET /api/v1/episodes/{episodeId}/play` 获取）。
 
 **请求参数**
 
@@ -81,6 +82,7 @@ C 端查询指定已上架分集的公开播放详情（要求分集与所属番
     "summary": "打倒魔王凯旋王都后，勇者一行相约五十年后再赏流星雨。",
     "airDate": "2023-09-29",
     "durationSeconds": 1440,
+    "playable": true,
     "sortOrder": 10
   }
 }
@@ -125,6 +127,8 @@ C 端查询指定已上架分集的公开播放详情（要求分集与所属番
       "originalTitle": "冒険の終わり",
       "airDate": "2023-09-29",
       "durationSeconds": 1440,
+      "activeVideoId": "1928374655123462001",
+      "hasProcessingVideo": false,
       "sortOrder": 10,
       "publishStatus": "PUBLISHED",
       "createdAt": "2026-12-11T10:00:00Z",
@@ -172,6 +176,8 @@ C 端查询指定已上架分集的公开播放详情（要求分集与所属番
     "summary": "打倒魔王凯旋王都后，勇者一行相约五十年后再赏流星雨。",
     "airDate": "2023-09-29",
     "durationSeconds": 1440,
+    "activeVideoId": "1928374655123462001",
+    "hasProcessingVideo": false,
     "sortOrder": 10,
     "publishStatus": "PUBLISHED",
     "createdAt": "2026-12-11T10:00:00Z",
@@ -207,7 +213,6 @@ C 端查询指定已上架分集的公开播放详情（要求分集与所属番
 | `originalTitle` | `string` | `body` | ❌ | 分集原名，最大 120 字符 |
 | `summary` | `string` | `body` | ❌ | 分集简介，最大 1000 字符 |
 | `airDate` | `string` | `body` | ❌ | 首播日期，格式 `YYYY-MM-DD` |
-| `durationSeconds` | `integer` | `body` | ❌ | 分集时长（秒），范围 `1`~`86400` |
 | `sortOrder` | `integer` | `body` | ❌ | 排序权重，范围 `0`~`99999`（不传时按当前番剧最大权重 `+10` 顺延，封顶 `99999`） |
 
 **响应示例**
@@ -290,7 +295,6 @@ C 端查询指定已上架分集的公开播放详情（要求分集与所属番
 | `originalTitle` | `string` | `body` | ❌ | 分集原名，最大 120 字符 |
 | `summary` | `string` | `body` | ❌ | 分集简介，最大 1000 字符 |
 | `airDate` | `string` | `body` | ❌ | 首播日期，格式 `YYYY-MM-DD` |
-| `durationSeconds` | `integer` | `body` | ❌ | 分集时长（秒），范围 `1`~`86400` |
 | `sortOrder` | `integer` | `body` | ❌ | 排序权重，范围 `0`~`99999`（不传时沿用原值） |
 
 **响应示例**
@@ -414,7 +418,7 @@ C 端查询指定已上架分集的公开播放详情（要求分集与所属番
 
 ## DELETE /api/v1/admin/episodes/{episodeId}
 
-管理员逻辑删除单个非上架状态分集（`DRAFT` / `OFFLINE`）。
+管理员逻辑删除单个非上架状态分集（`DRAFT` / `OFFLINE`），事务内同步清空 `active_video_id` 并将关联未删视频标入冷却期。
 
 **请求参数**
 
@@ -446,7 +450,7 @@ C 端查询指定已上架分集的公开播放详情（要求分集与所属番
 
 ## POST /api/v1/admin/episodes/batch-delete
 
-管理员批量逻辑删除非上架状态分集（包含任意 `PUBLISHED` 记录时整体拒绝；去重幂等跳过不存在 ID）。
+管理员批量逻辑删除非上架状态分集（包含任意 `PUBLISHED` 记录时整体拒绝；去重幂等跳过不存在 ID，事务内同步清空 `active_video_id` 并将关联未删视频标入冷却期）。
 
 **请求参数**
 

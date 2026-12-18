@@ -326,7 +326,7 @@ COMMENT ON COLUMN anime_tags.created_at IS '关联创建时间 (UTC)';
 | `original_title` | `VARCHAR(256)` | | 分集原名（业务校验上限 120，库层放宽至 256） |
 | `summary` | `TEXT` | | 分集简介（业务校验上限 1000） |
 | `air_date` | `DATE` | | 首播日期 |
-| `duration_seconds` | `INTEGER` | | 分集时长（秒，业务范围 `1`~`86400`） |
+| `active_video_id` | `BIGINT` | | 当前生效视频 ID（逻辑关联 `episode_videos.id`，为空表示暂无可播视频；分集实际时长由生效视频单一数据源提供） |
 | `sort_order` | `INTEGER` | `NOT NULL, DEFAULT 0` | 排序权重（升序排前，业务范围 `0`~`99999`，新增未传时按当前最大值 `+10` 自动追加） |
 | `publish_status` | `VARCHAR(32)` | `NOT NULL, DEFAULT 'DRAFT'` | 平台上下架状态：`DRAFT`=草稿，`PUBLISHED`=已上架，`OFFLINE`=已下架 |
 | `deleted_at` | `TIMESTAMPTZ` | | 逻辑删除时间（UTC，`NULL` 表示未删除） |
@@ -346,6 +346,7 @@ COMMENT ON COLUMN anime_tags.created_at IS '关联创建时间 (UTC)';
 | 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
 | :--- | :--- | :--- | :--- |
 | N:1（无外键） | `animes`（同库 `yozora_anime`） | `episodes.anime_id` → `animes.id` | 每个分集归属一部番剧；番剧逻辑删除时同步级联逻辑删除其下未删分集 |
+| 1:N（无外键） | `episode_videos`（同库 `yozora_anime`） | `episodes.id` → `episode_videos.episode_id`、`episodes.active_video_id` → `episode_videos.id` | 一集对应多个视频转码版本，`active_video_id` 指向当前生效版本；分集逻辑删除时清空指针并将关联未删视频标入冷却期 |
 
 **建表 SQL**
 
@@ -359,7 +360,7 @@ CREATE TABLE episodes (
     original_title VARCHAR(256),
     summary TEXT,
     air_date DATE,
-    duration_seconds INTEGER,
+    active_video_id BIGINT,
     sort_order INTEGER NOT NULL DEFAULT 0,
     publish_status VARCHAR(32) NOT NULL DEFAULT 'DRAFT',
     deleted_at TIMESTAMPTZ,
@@ -390,10 +391,134 @@ COMMENT ON COLUMN episodes.title IS '分集标题';
 COMMENT ON COLUMN episodes.original_title IS '分集原名';
 COMMENT ON COLUMN episodes.summary IS '分集简介';
 COMMENT ON COLUMN episodes.air_date IS '首播日期';
-COMMENT ON COLUMN episodes.duration_seconds IS '分集时长 (秒)';
+COMMENT ON COLUMN episodes.active_video_id IS '当前生效视频 ID';
 COMMENT ON COLUMN episodes.sort_order IS '排序权重';
 COMMENT ON COLUMN episodes.publish_status IS '平台上下架状态';
 COMMENT ON COLUMN episodes.deleted_at IS '逻辑删除时间 (UTC)';
 COMMENT ON COLUMN episodes.created_at IS '创建时间 (UTC)';
 COMMENT ON COLUMN episodes.updated_at IS '更新时间 (UTC)';
+```
+
+---
+
+## episode_videos 表
+
+存储分集关联的视频转码版本、多清晰度 HLS 产物元数据、冷却期淘汰状态及下游文件资产清理进度（支持无缝换源与冷却期内回滚切换）。
+
+**字段**
+
+| 字段名 | 类型 | 约束 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | `PK` | 主键 ID（应用层雪花算法生成） |
+| `episode_id` | `BIGINT` | `NOT NULL` | 所属分集 ID（逻辑关联 `episodes.id`） |
+| `source_file_id` | `BIGINT` | `NOT NULL` | 私有原片文件 ID（逻辑关联 `yozora_file.file_objects.id`） |
+| `job_id` | `BIGINT` | `NOT NULL, UNIQUE` | 文件异步处理任务 ID（逻辑关联 `yozora_file.file_process_jobs.id`） |
+| `status` | `VARCHAR(32)` | `NOT NULL, DEFAULT 'PROCESSING'` | 视频处理状态：`PROCESSING`=转码中，`READY`=已就绪，`FAILED`=转码失败 |
+| `duration_seconds` | `INTEGER` | | 视频实际时长（秒，由转码探针产出，作为分集时长唯一数据源） |
+| `source_width` | `INTEGER` | | 原片宽度（像素） |
+| `source_height` | `INTEGER` | | 原片高度（像素） |
+| `master_playlist_key` | `VARCHAR(512)` | | 公开桶 HLS 主清单相对路径（读取时由 `FileUrlResolver` 拼接访问地址） |
+| `variants` | `JSONB` | `NOT NULL, DEFAULT '[]'::jsonb` | 多清晰度档位元数据数组（由 `PgJsonbTypeHandler` 映射 `List<VideoHlsVariantDTO>`） |
+| `error_message` | `VARCHAR(1000)` | | 转码失败错误信息（截断上限 1000 字符） |
+| `finished_at` | `TIMESTAMPTZ` | | 转码完成时间（UTC，成功或失败终态写入） |
+| `replaced_at` | `TIMESTAMPTZ` | | 淘汰进入冷却期时间（UTC；被新源替换、主动解绑或分集删除时写入，冷却期内切回生效时置空） |
+| `deleted_at` | `TIMESTAMPTZ` | | 逻辑删除时间（UTC；过冷却期/失败保留期由定时任务锁定或管理端主动废弃时写入，非空后不可再激活或重试） |
+| `cleaned_at` | `TIMESTAMPTZ` | | 下游资产清理完成时间（UTC；批量通知 `yozora-file` 逻辑删除任务产物与未复用原片成功后回写） |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 更新时间（UTC） |
+
+**索引**
+
+| 索引名 | 类型 | 字段 | 理由 |
+| :--- | :--- | :--- | :--- |
+| `uk_episode_videos_job_id` | 唯一索引 | `(job_id)` | 支撑转码终态事件按 `job_id` 精确定位并防止同一转码任务重复绑定 |
+| `uk_episode_videos_episode_processing` | 部分唯一索引 | `(episode_id) WHERE status = 'PROCESSING' AND deleted_at IS NULL` | 数据库级保证同一分集同时最多存在一条在途转码记录，防止并发绑定与重试冲突 |
+| `idx_episode_videos_episode_list` | 部分普通索引 | `(episode_id, created_at DESC, id DESC) WHERE deleted_at IS NULL` | 支撑管理端分集视频版本倒序列表、分集列表批量统计在途转码状态及删除分集批量淘汰 |
+| `idx_episode_videos_stale_processing` | 部分普通索引 | `(updated_at ASC) WHERE status = 'PROCESSING' AND deleted_at IS NULL` | 支撑定时对账任务按最早更新时间捞取超时滞留的在途记录 |
+| `idx_episode_videos_gc_replaced` | 部分普通索引 | `(replaced_at ASC) WHERE deleted_at IS NULL AND replaced_at IS NOT NULL` | 支撑定时清理任务批量锁定已超过冷却期的淘汰记录 |
+| `idx_episode_videos_gc_failed` | 部分普通索引 | `(finished_at ASC) WHERE status = 'FAILED' AND deleted_at IS NULL` | 支撑定时清理任务批量锁定已超过保留期的失败记录 |
+| `idx_episode_videos_pending_cleanup` | 部分普通索引 | `(deleted_at ASC) WHERE deleted_at IS NOT NULL AND cleaned_at IS NULL` | 支撑定时清理任务分批捞取待通知 `yozora-file` 逻辑删除的已锁定记录并兜底失败重试 |
+
+**关系**
+
+| 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
+| :--- | :--- | :--- | :--- |
+| N:1（无外键） | `episodes`（同库 `yozora_anime`） | `episode_videos.episode_id` → `episodes.id` | 每个视频版本归属一个分集，生效版本由 `episodes.active_video_id` 指向 |
+| N:1（跨库逻辑引用） | `yozora-file` / `file_objects` | `episode_videos.source_file_id` → `file_objects.id` | 关联私有原片资产，过冷却期锁定且无其他未删版本复用时批量通知逻辑删除 |
+| 1:1（跨库逻辑引用） | `yozora-file` / `file_process_jobs` | `episode_videos.job_id` → `file_process_jobs.id` | 关联对应 `VIDEO_HLS` 异步转码任务，过冷却期锁定后批量通知逻辑删除 |
+
+**建表 SQL**
+
+```sql
+ALTER TABLE episodes
+    ADD COLUMN active_video_id BIGINT;
+
+ALTER TABLE episodes
+    DROP COLUMN duration_seconds;
+
+COMMENT ON COLUMN episodes.active_video_id IS '当前生效视频 ID';
+
+CREATE TABLE episode_videos (
+    id BIGINT PRIMARY KEY,
+    episode_id BIGINT NOT NULL,
+    source_file_id BIGINT NOT NULL,
+    job_id BIGINT NOT NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'PROCESSING',
+    duration_seconds INTEGER,
+    source_width INTEGER,
+    source_height INTEGER,
+    master_playlist_key VARCHAR(512),
+    variants JSONB NOT NULL DEFAULT '[]'::jsonb,
+    error_message VARCHAR(1000),
+    finished_at TIMESTAMPTZ,
+    replaced_at TIMESTAMPTZ,
+    deleted_at TIMESTAMPTZ,
+    cleaned_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE UNIQUE INDEX uk_episode_videos_job_id ON episode_videos (job_id);
+
+CREATE UNIQUE INDEX uk_episode_videos_episode_processing ON episode_videos (episode_id)
+WHERE status = 'PROCESSING'
+    AND deleted_at IS NULL;
+
+CREATE INDEX idx_episode_videos_episode_list ON episode_videos (episode_id, created_at DESC, id DESC)
+WHERE deleted_at IS NULL;
+
+CREATE INDEX idx_episode_videos_stale_processing ON episode_videos (updated_at ASC)
+WHERE status = 'PROCESSING'
+    AND deleted_at IS NULL;
+
+CREATE INDEX idx_episode_videos_gc_replaced ON episode_videos (replaced_at ASC)
+WHERE deleted_at IS NULL
+    AND replaced_at IS NOT NULL;
+
+CREATE INDEX idx_episode_videos_gc_failed ON episode_videos (finished_at ASC)
+WHERE status = 'FAILED'
+    AND deleted_at IS NULL;
+
+CREATE INDEX idx_episode_videos_pending_cleanup ON episode_videos (deleted_at ASC)
+WHERE deleted_at IS NOT NULL
+    AND cleaned_at IS NULL;
+
+COMMENT ON TABLE episode_videos IS '分集视频版本表';
+COMMENT ON COLUMN episode_videos.id IS '主键 ID (雪花算法)';
+COMMENT ON COLUMN episode_videos.episode_id IS '所属分集 ID';
+COMMENT ON COLUMN episode_videos.source_file_id IS '私有原片文件 ID';
+COMMENT ON COLUMN episode_videos.job_id IS '文件处理任务 ID';
+COMMENT ON COLUMN episode_videos.status IS '视频处理状态';
+COMMENT ON COLUMN episode_videos.duration_seconds IS '视频实际时长 (秒)';
+COMMENT ON COLUMN episode_videos.source_width IS '原片宽度 (像素)';
+COMMENT ON COLUMN episode_videos.source_height IS '原片高度 (像素)';
+COMMENT ON COLUMN episode_videos.master_playlist_key IS 'HLS 主清单对象路径';
+COMMENT ON COLUMN episode_videos.variants IS '多清晰度档位列表';
+COMMENT ON COLUMN episode_videos.error_message IS '转码失败错误信息';
+COMMENT ON COLUMN episode_videos.finished_at IS '转码完成时间 (UTC)';
+COMMENT ON COLUMN episode_videos.replaced_at IS '淘汰进入冷却期时间 (UTC)';
+COMMENT ON COLUMN episode_videos.deleted_at IS '逻辑删除时间 (UTC)';
+COMMENT ON COLUMN episode_videos.cleaned_at IS '下游资产清理完成时间 (UTC)';
+COMMENT ON COLUMN episode_videos.created_at IS '创建时间 (UTC)';
+COMMENT ON COLUMN episode_videos.updated_at IS '更新时间 (UTC)';
 ```

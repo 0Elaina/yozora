@@ -269,6 +269,87 @@
 
 ---
 
+## POST /internal/v1/files/jobs/batch-query
+
+内部跨服务接口（不经网关暴露），按任务 ID 列表去重批量查询未逻辑删除的文件处理任务详情（跳过不存在或已删除记录）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `jobIds` | `long[]` | `body` | ✅ | 任务主键 ID 列表，非空，单次最多 200 条，元素须为正数 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": [
+    {
+      "id": 1928374655123461001,
+      "jobType": "VIDEO_HLS",
+      "sourceFileId": 1928374655123459999,
+      "specKey": "hls-abr-v1",
+      "status": "SUCCEEDED",
+      "attemptCount": 1,
+      "outputPrefix": "hls/2026/12/1928374655123461001/",
+      "result": {
+        "type": "VIDEO_HLS",
+        "durationSeconds": 1440,
+        "sourceWidth": 1920,
+        "sourceHeight": 1080,
+        "masterPlaylistKey": "hls/2026/12/1928374655123461001/master.m3u8",
+        "variants": []
+      },
+      "errorMessage": null,
+      "startedAt": "2026-12-16T12:00:05Z",
+      "finishedAt": "2026-12-16T12:02:18Z",
+      "createdAt": "2026-12-16T12:00:00Z",
+      "updatedAt": "2026-12-16T12:02:18Z"
+    }
+  ]
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` |
+
+---
+
+## POST /internal/v1/files/jobs/{jobId}/retry
+
+内部跨服务接口（不经网关暴露），供上游业务服务对失败状态（`FAILED`）且未删除的文件处理任务就地发起重试并重新投递调度消息。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `jobId` | `long` | `path` | ✅ | 任务主键 ID，须大于 0 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功"
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` |
+| `404` | `FILE_JOB_NOT_FOUND` |
+| `409` | `FILE_INVALID_STATUS` / `FILE_JOB_INVALID_STATUS` / `FILE_JOB_ALREADY_RUNNING` |
+| `503` | `SERVICE_UNAVAILABLE` |
+
+---
+
 ## DELETE /internal/v1/files/jobs/{jobId}
 
 内部跨服务接口（不经网关暴露），逻辑删除单个文件处理任务产物（幂等），底层公开桶目录由定时任务在过宽限期后按前缀批量物理清理。
