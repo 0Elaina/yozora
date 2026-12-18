@@ -32,7 +32,7 @@ public class Episode {
     private String originalTitle;
     private String summary;
     private LocalDate airDate;
-    private Integer durationSeconds;
+    private Long activeVideoId;
     private Integer sortOrder;
     private EpisodePublishStatus publishStatus;
     private OffsetDateTime deletedAt;

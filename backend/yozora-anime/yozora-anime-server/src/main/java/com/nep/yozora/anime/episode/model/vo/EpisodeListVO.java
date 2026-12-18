@@ -20,14 +20,14 @@ public record EpisodeListVO(
         Integer durationSeconds,
         Integer sortOrder) {
 
-    public static EpisodeListVO of(Episode episode) {
+    public static EpisodeListVO of(Episode episode, Integer durationSeconds) {
         return builder()
                 .id(String.valueOf(episode.getId()))
                 .episodeType(episode.getEpisodeType())
                 .episodeNumber(episode.getEpisodeNumber())
                 .title(episode.getTitle())
                 .airDate(episode.getAirDate())
-                .durationSeconds(episode.getDurationSeconds())
+                .durationSeconds(durationSeconds)
                 .sortOrder(episode.getSortOrder())
                 .build();
     }

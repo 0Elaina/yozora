@@ -70,7 +70,7 @@ public class EpisodeQueryServiceImpl implements EpisodeQueryService {
                     .eq(Episode::getPublishStatus, EpisodePublishStatus.PUBLISHED)
                     .orderByAsc(Episode::getSortOrder)
                     .orderByAsc(Episode::getId));
-            allEpisodes = episodes.stream().map(EpisodeListVO::of).toList();
+            allEpisodes = episodes.stream().map(episode -> EpisodeListVO.of(episode, null)).toList();
 
             // 写入缓存
             redisHelper.setJson(cacheKey, allEpisodes, animeCacheProperties.detailTtl());
@@ -119,7 +119,7 @@ public class EpisodeQueryServiceImpl implements EpisodeQueryService {
         }
 
         // 转换为视图对象并写入缓存
-        EpisodeDetailVO detail = EpisodeDetailVO.of(episode);
+        EpisodeDetailVO detail = EpisodeDetailVO.of(episode, null);
         redisHelper.setJson(cacheKey, detail, animeCacheProperties.detailTtl());
         return detail;
     }
@@ -168,7 +168,7 @@ public class EpisodeQueryServiceImpl implements EpisodeQueryService {
 
         // 查询并转换为管理端视图对象列表
         List<Episode> episodes = episodeMapper.selectList(wrapper);
-        return episodes.stream().map(EpisodeManageListVO::of).toList();
+        return episodes.stream().map(episode -> EpisodeManageListVO.of(episode, null)).toList();
     }
 
     /**
@@ -195,7 +195,7 @@ public class EpisodeQueryServiceImpl implements EpisodeQueryService {
         }
 
         // 转换为管理端详情视图对象
-        return EpisodeManageDetailVO.of(episode);
+        return EpisodeManageDetailVO.of(episode, null);
     }
 
 }

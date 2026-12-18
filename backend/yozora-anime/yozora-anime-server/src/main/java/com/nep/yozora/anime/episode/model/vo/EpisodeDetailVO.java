@@ -23,7 +23,7 @@ public record EpisodeDetailVO(
         Integer durationSeconds,
         Integer sortOrder) {
 
-    public static EpisodeDetailVO of(Episode episode) {
+    public static EpisodeDetailVO of(Episode episode, Integer durationSeconds) {
         return builder()
                 .id(String.valueOf(episode.getId()))
                 .animeId(String.valueOf(episode.getAnimeId()))
@@ -33,7 +33,7 @@ public record EpisodeDetailVO(
                 .originalTitle(episode.getOriginalTitle())
                 .summary(episode.getSummary())
                 .airDate(episode.getAirDate())
-                .durationSeconds(episode.getDurationSeconds())
+                .durationSeconds(durationSeconds)
                 .sortOrder(episode.getSortOrder())
                 .build();
     }

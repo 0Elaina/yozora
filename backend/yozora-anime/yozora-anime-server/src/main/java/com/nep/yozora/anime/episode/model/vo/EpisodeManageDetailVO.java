@@ -28,7 +28,7 @@ public record EpisodeManageDetailVO(
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt) {
 
-    public static EpisodeManageDetailVO of(Episode episode) {
+    public static EpisodeManageDetailVO of(Episode episode, Integer durationSeconds) {
         return builder()
                 .id(String.valueOf(episode.getId()))
                 .animeId(String.valueOf(episode.getAnimeId()))
@@ -38,7 +38,7 @@ public record EpisodeManageDetailVO(
                 .originalTitle(episode.getOriginalTitle())
                 .summary(episode.getSummary())
                 .airDate(episode.getAirDate())
-                .durationSeconds(episode.getDurationSeconds())
+                .durationSeconds(durationSeconds)
                 .sortOrder(episode.getSortOrder())
                 .publishStatus(episode.getPublishStatus())
                 .createdAt(episode.getCreatedAt())
