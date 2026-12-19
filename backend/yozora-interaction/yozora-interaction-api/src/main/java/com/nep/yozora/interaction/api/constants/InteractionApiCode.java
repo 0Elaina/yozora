@@ -14,4 +14,7 @@ public final class InteractionApiCode {
 
     public static final ApiCode FAVORITE_ANIME_UNAVAILABLE = new ApiCode(
             HttpStatus.BAD_REQUEST, "FAVORITE_ANIME_UNAVAILABLE", "该番剧未上架或已下架，暂不可收藏");
+
+    public static final ApiCode WATCH_EPISODE_UNAVAILABLE = new ApiCode(
+            HttpStatus.BAD_REQUEST, "WATCH_EPISODE_UNAVAILABLE", "该分集暂不可播或已下架");
 }

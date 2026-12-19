@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nep.yozora.interaction.watch.mapper.WatchHistoryMapper">
+    <!-- 原子 Upsert 番剧维度最近观看历史 -->
+    <insert id="upsert">
+        INSERT INTO watch_histories (
+            user_id,
+            anime_id,
+            episode_id,
+            progress_seconds,
+            duration_seconds,
+            completed,
+            watched_at,
+            created_at,
+            updated_at
+        )
+        VALUES (
+            #{userId},
+            #{animeId},
+            #{episodeId},
+            #{progressSeconds},
+            #{durationSeconds},
+            #{completed},
+            #{watchedAt},
+            #{watchedAt},
+            #{watchedAt}
+        )
+        ON CONFLICT (user_id, anime_id) DO UPDATE
+        SET episode_id = EXCLUDED.episode_id,
+            progress_seconds = EXCLUDED.progress_seconds,
+            duration_seconds = EXCLUDED.duration_seconds,
+            completed = EXCLUDED.completed,
+            watched_at = EXCLUDED.watched_at,
+            updated_at = EXCLUDED.updated_at
+    </insert>
+</mapper>
