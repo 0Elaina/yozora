@@ -68,7 +68,6 @@ flowchart TB
 
     Anime -. RabbitMQ .-> Search
     Inter -. RabbitMQ .-> Search
-    Inter -. RabbitMQ .-> Anime
     File -. RabbitMQ .-> Anime
 ```
 
@@ -120,4 +119,4 @@ flowchart TB
 
 - **番剧资料维护**：以本地数据库为唯一权威数据源，不侵入后端微服务内置第三方爬虫或外部同步能力（如需批量录入资料可通过外部脚本调用管理端接口完成）。
 - **视频上传与播放**：采用管理端 S3 分片预签名直传 RustFS 私有原片桶 -> RabbitMQ 异步驱动 FFmpeg 转码多清晰度 HLS -> 产物输出至公开只读播放桶，用户端通过 `hls.js` 直连拉流。
-- **弹幕与收藏边界**：弹幕采用纯 HTTP 点播时间轴模式（不引入 WebSocket 实时推送）；收藏以轻量收藏管理为主，不维护多态追番状态机。
+- **弹幕、收藏与互动统计边界**：弹幕采用纯 HTTP 点播时间轴模式（不引入 WebSocket 实时推送）；收藏以轻量收藏管理为主，不维护多态追番状态机；番剧互动统计（`anime_stats`）由 `yozora-interaction` 独占维护，不回写 `yozora-anime` 元数据表，详情页由 `yozora-interaction` 统一提供统计与当前用户互动状态概览。

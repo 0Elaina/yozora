@@ -555,3 +555,84 @@ C 端查询指定已上架番剧的完整公开详情（走按 `animeId` 分键�
 | `403` | `FORBIDDEN` |
 | `409` | `ANIME_DELETE_FORBIDDEN` |
 | `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## GET /internal/v1/animes/{animeId}
+
+内部跨服务接口（不经网关暴露），按主键查询单部番剧基础摘要（包含未上架或已逻辑删除记录，通过 `available` 标识当前是否上架可用）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `animeId` | `long` | `path` | ✅ | 番剧主键 ID，须大于 0 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "id": 1928374655123457001,
+    "title": "葬送的芙莉莲",
+    "originalTitle": "葬送のフリーレン",
+    "coverUrl": "http://localhost:9000/yozora-public/images/2026/12/1928374655123456002.webp",
+    "releaseYear": 2023,
+    "releaseSeason": "AUTUMN",
+    "totalEpisodes": 28,
+    "publishedEpisodeCount": 28,
+    "broadcastStatus": "FINISHED",
+    "available": true
+  }
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` |
+| `404` | `ANIME_NOT_FOUND` |
+
+---
+
+## POST /internal/v1/animes/batch-query
+
+内部跨服务接口（不经网关暴露），按番剧 ID 列表去重批量查询基础摘要（不存在的 ID 自动跳过；已下架与已逻辑删除记录照常返回并标记 `available: false` 且 `publishedEpisodeCount: 0`，逻辑删除记录 `coverUrl` 置空）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `animeIds` | `long[]` | `body` | ✅ | 番剧主键 ID 列表，非空，单次最多 100 条，元素须为正数 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": [
+    {
+      "id": 1928374655123457001,
+      "title": "葬送的芙莉莲",
+      "originalTitle": "葬送のフリーレン",
+      "coverUrl": "http://localhost:9000/yozora-public/images/2026/12/1928374655123456002.webp",
+      "releaseYear": 2023,
+      "releaseSeason": "AUTUMN",
+      "totalEpisodes": 28,
+      "publishedEpisodeCount": 28,
+      "broadcastStatus": "FINISHED",
+      "available": true
+    }
+  ]
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
