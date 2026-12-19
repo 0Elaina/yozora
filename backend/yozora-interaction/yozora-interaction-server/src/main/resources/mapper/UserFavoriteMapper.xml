@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.nep.yozora.interaction.favorite.mapper.UserFavoriteMapper">
-    <!-- 幂等插入收藏记录，重复收藏时忽略唯一约束冲突 -->
+    <!-- 幂等插入收藏记录，重复收藏时忽略复合主键冲突 -->
     <insert id="insertIgnore">
-        INSERT INTO user_favorites (id, user_id, anime_id, created_at)
-        VALUES (#{id}, #{userId}, #{animeId}, #{createdAt})
+        INSERT INTO user_favorites (user_id, anime_id, created_at)
+        VALUES (#{userId}, #{animeId}, #{createdAt})
         ON CONFLICT (user_id, anime_id) DO NOTHING
     </insert>
 </mapper>
