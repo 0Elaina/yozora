@@ -29,4 +29,10 @@ public class AnimeStats {
 
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private OffsetDateTime updatedAt;
+
+    public static int getFavoriteCount(AnimeStats stats) {
+        return stats != null && stats.getFavoriteCount() != null
+                ? stats.getFavoriteCount()
+                : 0;
+    }
 }
