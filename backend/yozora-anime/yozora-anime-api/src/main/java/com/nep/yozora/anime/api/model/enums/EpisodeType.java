@@ -1,4 +1,4 @@
-package com.nep.yozora.anime.episode.model.enums;
+package com.nep.yozora.anime.api.model.enums;
 
 /**
  * 分集类型枚举

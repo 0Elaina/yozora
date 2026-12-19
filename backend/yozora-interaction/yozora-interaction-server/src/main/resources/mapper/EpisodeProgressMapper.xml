@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nep.yozora.interaction.watch.mapper.EpisodeProgressMapper">
+    <!-- 原子 Upsert 分集播放进度并粘性保留已看完标记，仅当时间不早于现有记录时覆盖并返回最终 completed 值 -->
+    <select id="upsert" resultType="java.lang.Boolean" flushCache="true">
+        INSERT INTO episode_progresses (
+            user_id,
+            episode_id,
+            anime_id,
+            progress_seconds,
+            duration_seconds,
+            completed,
+            watched_at,
+            created_at,
+            updated_at
+        )
+        VALUES (
+            #{userId},
+            #{episodeId},
+            #{animeId},
+            #{progressSeconds},
+            #{durationSeconds},
+            #{completed},
+            #{watchedAt},
+            #{watchedAt},
+            #{watchedAt}
+        )
+        ON CONFLICT (user_id, episode_id) DO UPDATE
+        SET anime_id = EXCLUDED.anime_id,
+            progress_seconds = EXCLUDED.progress_seconds,
+            duration_seconds = EXCLUDED.duration_seconds,
+            completed = episode_progresses.completed OR EXCLUDED.completed,
+            watched_at = EXCLUDED.watched_at,
+            updated_at = EXCLUDED.updated_at
+        WHERE EXCLUDED.watched_at &gt;= episode_progresses.watched_at
+        RETURNING completed
+    </select>
+</mapper>

@@ -6,6 +6,7 @@ import lombok.Builder;
 public record AnimeInteractionOverviewVO(
         String animeId,
         int favoriteCount,
-        Boolean favorited) {
+        Boolean favorited,
+        LastWatchedVO lastWatched) {
 
 }

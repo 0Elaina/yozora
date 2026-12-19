@@ -3,7 +3,7 @@ package com.nep.yozora.anime.episode.model.vo;
 import java.time.LocalDate;
 
 import com.nep.yozora.anime.episode.model.entity.Episode;
-import com.nep.yozora.anime.episode.model.enums.EpisodeType;
+import com.nep.yozora.anime.api.model.enums.EpisodeType;
 
 import lombok.Builder;
 

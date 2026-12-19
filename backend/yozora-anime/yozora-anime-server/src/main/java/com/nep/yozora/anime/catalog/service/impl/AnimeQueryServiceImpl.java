@@ -41,7 +41,7 @@ import com.nep.yozora.anime.common.config.properties.AnimeCacheProperties;
 import com.nep.yozora.anime.episode.mapper.EpisodeMapper;
 import com.nep.yozora.anime.episode.mapper.model.AnimeEpisodeCount;
 import com.nep.yozora.anime.episode.model.enums.EpisodePublishStatus;
-import com.nep.yozora.anime.episode.model.enums.EpisodeType;
+import com.nep.yozora.anime.api.model.enums.EpisodeType;
 import com.nep.yozora.anime.tag.mapper.TagMapper;
 import com.nep.yozora.anime.tag.model.entity.Tag;
 import com.nep.yozora.anime.tag.model.enums.TagStatus;

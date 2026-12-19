@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.nep.yozora.anime.episode.model.enums.EpisodeType;
+import com.nep.yozora.anime.api.model.enums.EpisodeType;
 import com.nep.yozora.anime.episode.model.vo.EpisodeDetailVO;
 import com.nep.yozora.anime.episode.model.vo.EpisodeListVO;
 import com.nep.yozora.anime.episode.model.vo.EpisodePlayVO;

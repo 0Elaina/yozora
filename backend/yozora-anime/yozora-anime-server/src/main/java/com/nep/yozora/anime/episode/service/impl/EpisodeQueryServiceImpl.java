@@ -24,7 +24,7 @@ import com.nep.yozora.anime.episode.model.dto.EpisodeManageQuery;
 import com.nep.yozora.anime.episode.model.entity.Episode;
 import com.nep.yozora.anime.episode.model.entity.EpisodeVideo;
 import com.nep.yozora.anime.episode.model.enums.EpisodePublishStatus;
-import com.nep.yozora.anime.episode.model.enums.EpisodeType;
+import com.nep.yozora.anime.api.model.enums.EpisodeType;
 import com.nep.yozora.anime.episode.model.enums.EpisodeVideoStatus;
 import com.nep.yozora.anime.episode.model.vo.EpisodeDetailVO;
 import com.nep.yozora.anime.episode.model.vo.EpisodeListVO;

@@ -3,7 +3,7 @@ package com.nep.yozora.anime.episode.service;
 import java.util.List;
 
 import com.nep.yozora.anime.episode.model.dto.EpisodeManageQuery;
-import com.nep.yozora.anime.episode.model.enums.EpisodeType;
+import com.nep.yozora.anime.api.model.enums.EpisodeType;
 import com.nep.yozora.anime.episode.model.vo.EpisodeDetailVO;
 import com.nep.yozora.anime.episode.model.vo.EpisodeListVO;
 import com.nep.yozora.anime.episode.model.vo.EpisodeManageDetailVO;

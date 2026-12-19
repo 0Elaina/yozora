@@ -476,3 +476,80 @@ C 端查询指定已上架分集的公开元数据详情（要求分集与所属
 | `403` | `FORBIDDEN` |
 | `409` | `EPISODE_DELETE_FORBIDDEN` |
 | `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## GET /internal/v1/episodes/{episodeId}
+
+内部跨服务接口（不经网关暴露），按主键查询单个分集基础摘要（包含未上架或已逻辑删除记录，通过 `available` 与 `playable` 分别标识分集/所属番剧可用状态与是否具备有效就绪视频时长）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `episodeId` | `long` | `path` | ✅ | 分集主键 ID，须大于 0 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "id": 1928374655123458001,
+    "animeId": 1928374655123457001,
+    "episodeType": "MAIN",
+    "episodeNumber": "1",
+    "title": "冒险的终点",
+    "durationSeconds": 1440,
+    "available": true,
+    "playable": true
+  }
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` |
+| `404` | `EPISODE_NOT_FOUND` |
+
+---
+
+## POST /internal/v1/episodes/batch-query
+
+内部跨服务接口（不经网关暴露），按分集 ID 列表去重批量查询基础摘要（不存在的 ID 自动跳过；分集或其所属番剧不可用时返回 `available: false`、`playable: false` 与 `durationSeconds: null`）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `episodeIds` | `long[]` | `body` | ✅ | 分集主键 ID 列表，非空，单次最多 100 条，元素须为正数 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": [
+    {
+      "id": 1928374655123458001,
+      "animeId": 1928374655123457001,
+      "episodeType": "MAIN",
+      "episodeNumber": "1",
+      "title": "冒险的终点",
+      "durationSeconds": 1440,
+      "available": true,
+      "playable": true
+    }
+  ]
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
