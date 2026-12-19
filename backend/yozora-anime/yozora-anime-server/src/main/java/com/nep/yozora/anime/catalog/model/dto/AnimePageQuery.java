@@ -1,8 +1,8 @@
 package com.nep.yozora.anime.catalog.model.dto;
 
+import com.nep.yozora.anime.api.model.enums.AnimeSeason;
+import com.nep.yozora.anime.api.model.enums.BroadcastStatus;
 import com.nep.yozora.anime.catalog.model.enums.AnimeRegion;
-import com.nep.yozora.anime.catalog.model.enums.AnimeSeason;
-import com.nep.yozora.anime.catalog.model.enums.BroadcastStatus;
 import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
 import com.nep.yozora.common.core.request.PageQuery;
 

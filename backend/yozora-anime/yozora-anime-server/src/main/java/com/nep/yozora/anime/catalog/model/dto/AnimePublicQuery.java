@@ -2,10 +2,10 @@ package com.nep.yozora.anime.catalog.model.dto;
 
 import java.util.List;
 
+import com.nep.yozora.anime.api.model.enums.AnimeSeason;
+import com.nep.yozora.anime.api.model.enums.BroadcastStatus;
 import com.nep.yozora.anime.catalog.model.enums.AnimeRegion;
-import com.nep.yozora.anime.catalog.model.enums.AnimeSeason;
 import com.nep.yozora.anime.catalog.model.enums.AnimeSortBy;
-import com.nep.yozora.anime.catalog.model.enums.BroadcastStatus;
 import com.nep.yozora.common.core.request.PageQuery;
 
 import jakarta.validation.constraints.Max;

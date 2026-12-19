@@ -1,4 +1,4 @@
-package com.nep.yozora.anime.catalog.model.enums;
+package com.nep.yozora.anime.api.model.enums;
 
 /**
  * 番剧连载放送状态枚举

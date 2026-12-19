@@ -3,10 +3,10 @@ package com.nep.yozora.anime.catalog.model.vo;
 import java.time.DayOfWeek;
 import java.util.List;
 
+import com.nep.yozora.anime.api.model.enums.AnimeSeason;
+import com.nep.yozora.anime.api.model.enums.BroadcastStatus;
 import com.nep.yozora.anime.catalog.model.entity.Anime;
 import com.nep.yozora.anime.catalog.model.enums.AnimeRegion;
-import com.nep.yozora.anime.catalog.model.enums.AnimeSeason;
-import com.nep.yozora.anime.catalog.model.enums.BroadcastStatus;
 
 import lombok.Builder;
 

@@ -4,9 +4,9 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.List;
 
+import com.nep.yozora.anime.api.model.enums.AnimeSeason;
+import com.nep.yozora.anime.api.model.enums.BroadcastStatus;
 import com.nep.yozora.anime.catalog.model.enums.AnimeRegion;
-import com.nep.yozora.anime.catalog.model.enums.AnimeSeason;
-import com.nep.yozora.anime.catalog.model.enums.BroadcastStatus;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;

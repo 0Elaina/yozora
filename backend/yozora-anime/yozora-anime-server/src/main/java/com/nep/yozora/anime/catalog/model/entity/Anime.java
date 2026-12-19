@@ -10,9 +10,10 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.nep.yozora.anime.api.model.dto.AnimeInternalSummaryDTO;
+import com.nep.yozora.anime.api.model.enums.AnimeSeason;
+import com.nep.yozora.anime.api.model.enums.BroadcastStatus;
 import com.nep.yozora.anime.catalog.model.enums.AnimeRegion;
-import com.nep.yozora.anime.catalog.model.enums.AnimeSeason;
-import com.nep.yozora.anime.catalog.model.enums.BroadcastStatus;
 import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
 import com.nep.yozora.common.mybatis.handler.PgJsonbTypeHandler;
 
@@ -61,4 +62,20 @@ public class Anime {
 
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private OffsetDateTime updatedAt;
+
+    public AnimeInternalSummaryDTO toInternalSummaryDTO(String resolvedCoverUrl, int publishedEpisodeCount) {
+        boolean available = deletedAt == null && publishStatus == PublishStatus.PUBLISHED;
+        return AnimeInternalSummaryDTO.builder()
+                .id(id)
+                .title(title)
+                .originalTitle(originalTitle)
+                .coverUrl(deletedAt == null ? resolvedCoverUrl : null)
+                .releaseYear(releaseYear)
+                .releaseSeason(releaseSeason)
+                .totalEpisodes(totalEpisodes)
+                .publishedEpisodeCount(available ? publishedEpisodeCount : 0)
+                .broadcastStatus(broadcastStatus)
+                .available(available)
+                .build();
+    }
 }
