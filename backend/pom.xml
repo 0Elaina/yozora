@@ -23,6 +23,7 @@
         <module>yozora-file</module>
         <module>yozora-user</module>
         <module>yozora-anime</module>
+        <module>yozora-interaction</module>
     </modules>
 
     <properties>
@@ -142,6 +143,11 @@
             <dependency>
                 <groupId>com.nep.yozora</groupId>
                 <artifactId>yozora-anime-api</artifactId>
+                <version>${yozora.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.nep.yozora</groupId>
+                <artifactId>yozora-interaction-api</artifactId>
                 <version>${yozora.version}</version>
             </dependency>
         </dependencies>

@@ -15,7 +15,7 @@
     <dependencies>
         <dependency>
             <groupId>com.nep.yozora</groupId>
-            <artifactId>yozora-common-core</artifactId>
+            <artifactId>yozora-common-feign</artifactId>
         </dependency>
     </dependencies>
 

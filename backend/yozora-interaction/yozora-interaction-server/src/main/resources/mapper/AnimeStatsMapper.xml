@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nep.yozora.interaction.stats.mapper.AnimeStatsMapper">
+    <!-- 原子递增番剧收藏人数，首次收藏时自动初始化记录 -->
+    <insert id="incrementFavoriteCount">
+        INSERT INTO anime_stats (anime_id, favorite_count, created_at, updated_at)
+        VALUES (#{animeId}, 1, #{now}, #{now})
+        ON CONFLICT (anime_id) DO UPDATE
+        SET favorite_count = anime_stats.favorite_count + 1,
+            updated_at = #{now}
+    </insert>
+
+    <!-- 原子递减番剧收藏人数并做非负兜底 -->
+    <update id="decrementFavoriteCount">
+        UPDATE anime_stats
+        SET favorite_count = GREATEST(favorite_count - 1, 0),
+            updated_at = #{now}
+        WHERE anime_id = #{animeId}
+    </update>
+</mapper>
