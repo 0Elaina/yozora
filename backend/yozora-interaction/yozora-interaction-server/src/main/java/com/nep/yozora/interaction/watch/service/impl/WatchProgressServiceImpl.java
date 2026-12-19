@@ -42,6 +42,9 @@ public class WatchProgressServiceImpl implements WatchProgressService {
      */
     @Override
     public EpisodeProgressVO reportProgress(Long userId, Long episodeId, ReportWatchProgressRequest request) {
+        // 入口优先记录接收时间，避免 Feign 耗时差异导致旧请求反超覆盖较新观看记录
+        OffsetDateTime watchedAt = TimeUtils.utcNow();
+
         // 校验目标分集是否存在、可播放且具备有效时长
         ApiResponse<EpisodeInternalSummaryDTO> response = episodeInternalClient.getEpisode(episodeId);
         EpisodeInternalSummaryDTO episode = response != null ? response.data() : null;
@@ -59,15 +62,25 @@ public class WatchProgressServiceImpl implements WatchProgressService {
         int progressSeconds = Math.min(request.progressSeconds(), durationSeconds);
         boolean reachedCompletion = (long) progressSeconds * 100L >= (long) durationSeconds
                 * interactionWatchProperties.completionThresholdPercent();
-        OffsetDateTime now = TimeUtils.utcNow();
 
-        // 事务内更新分集播放进度并同步刷新番剧最近观看历史
+        // 事务内按接收时间顺序条件更新分集进度并同步刷新番剧最近观看历史
         Boolean actualCompletion = transactionTemplate.execute(status -> {
-            boolean completed = episodeProgressMapper.upsert(
-                    userId, episodeId, animeId, progressSeconds, durationSeconds, reachedCompletion, now);
-            watchHistoryMapper.upsert(userId, animeId, episodeId, progressSeconds, durationSeconds, completed, now);
+            Boolean completed = episodeProgressMapper.upsert(
+                    userId, episodeId, animeId, progressSeconds, durationSeconds, reachedCompletion, watchedAt);
+            if (completed != null) {
+                watchHistoryMapper.upsert(
+                        userId, animeId, episodeId, progressSeconds, durationSeconds, completed, watchedAt);
+            }
             return completed;
         });
+
+        // 若因已有更新记录跳过本次写入，回查并返回当前最新进度
+        if (actualCompletion == null) {
+            EpisodeProgressVO current = getEpisodeProgress(userId, episodeId);
+            if (current != null) {
+                return current;
+            }
+        }
 
         // 组装并返回更新后的分集播放进度视图
         return EpisodeProgressVO.builder()
@@ -76,7 +89,7 @@ public class WatchProgressServiceImpl implements WatchProgressService {
                 .progressSeconds(progressSeconds)
                 .durationSeconds(durationSeconds)
                 .completed(Boolean.TRUE.equals(actualCompletion))
-                .watchedAt(now)
+                .watchedAt(watchedAt)
                 .build();
     }
 

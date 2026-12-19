@@ -21,9 +21,9 @@ public interface EpisodeProgressMapper extends BaseMapper<EpisodeProgress> {
      * @param durationSeconds 视频总时长快照 (秒)
      * @param completed       本次上报是否达到完播阈值
      * @param watchedAt       观看时间 (UTC)
-     * @return 落库后的最终完播状态
+     * @return 落库后的最终完播状态；若库中已有更新的记录导致本次跳过更新则返回 null
      */
-    boolean upsert(
+    Boolean upsert(
             @Param("userId") Long userId,
             @Param("episodeId") Long episodeId,
             @Param("animeId") Long animeId,

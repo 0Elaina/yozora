@@ -32,5 +32,6 @@
             completed = EXCLUDED.completed,
             watched_at = EXCLUDED.watched_at,
             updated_at = EXCLUDED.updated_at
+        WHERE EXCLUDED.watched_at &gt;= watch_histories.watched_at
     </insert>
 </mapper>
