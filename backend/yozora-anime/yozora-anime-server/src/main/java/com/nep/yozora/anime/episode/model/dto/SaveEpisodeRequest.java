@@ -3,7 +3,7 @@ package com.nep.yozora.anime.episode.model.dto;
 import java.time.LocalDate;
 
 import com.nep.yozora.anime.episode.constants.EpisodeConstants;
-import com.nep.yozora.anime.episode.model.enums.EpisodeType;
+import com.nep.yozora.anime.api.model.enums.EpisodeType;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;

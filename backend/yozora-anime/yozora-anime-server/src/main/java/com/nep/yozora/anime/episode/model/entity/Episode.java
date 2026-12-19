@@ -9,7 +9,8 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.nep.yozora.anime.episode.model.enums.EpisodePublishStatus;
-import com.nep.yozora.anime.episode.model.enums.EpisodeType;
+import com.nep.yozora.anime.api.model.dto.EpisodeInternalSummaryDTO;
+import com.nep.yozora.anime.api.model.enums.EpisodeType;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -42,4 +43,21 @@ public class Episode {
 
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private OffsetDateTime updatedAt;
+
+    public EpisodeInternalSummaryDTO toInternalSummaryDTO(boolean animeAvailable, Integer activeVideoDurationSeconds) {
+        boolean available = animeAvailable && deletedAt == null && publishStatus == EpisodePublishStatus.PUBLISHED;
+        Integer resolveDuration = available ? activeVideoDurationSeconds : null;
+        boolean playable = available && resolveDuration != null && resolveDuration > 0;
+
+        return EpisodeInternalSummaryDTO.builder()
+                .id(id)
+                .animeId(animeId)
+                .episodeType(episodeType)
+                .episodeNumber(episodeNumber)
+                .title(title)
+                .durationSeconds(resolveDuration)
+                .available(available)
+                .playable(playable)
+                .build();
+    }
 }

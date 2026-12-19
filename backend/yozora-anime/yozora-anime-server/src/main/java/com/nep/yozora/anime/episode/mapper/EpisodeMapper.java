@@ -13,7 +13,7 @@ import com.nep.yozora.anime.episode.mapper.model.EpisodeNumberKey;
 import com.nep.yozora.anime.episode.model.dto.EpisodeSortOrderItem;
 import com.nep.yozora.anime.episode.model.entity.Episode;
 import com.nep.yozora.anime.episode.model.enums.EpisodePublishStatus;
-import com.nep.yozora.anime.episode.model.enums.EpisodeType;
+import com.nep.yozora.anime.api.model.enums.EpisodeType;
 
 @Mapper
 public interface EpisodeMapper extends BaseMapper<Episode> {

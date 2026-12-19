@@ -24,7 +24,7 @@ import com.nep.yozora.anime.episode.model.dto.ReorderEpisodesRequest;
 import com.nep.yozora.anime.episode.model.dto.SaveEpisodeRequest;
 import com.nep.yozora.anime.episode.model.entity.Episode;
 import com.nep.yozora.anime.episode.model.enums.EpisodePublishStatus;
-import com.nep.yozora.anime.episode.model.enums.EpisodeType;
+import com.nep.yozora.anime.api.model.enums.EpisodeType;
 import com.nep.yozora.anime.episode.model.vo.BatchCreateEpisodesVO;
 import com.nep.yozora.anime.episode.model.vo.SkippedEpisodeVO;
 import com.nep.yozora.anime.episode.service.EpisodeManageService;

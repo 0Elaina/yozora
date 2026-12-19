@@ -16,7 +16,7 @@ import com.nep.yozora.anime.episode.model.dto.BatchUpdateEpisodePublishStatusReq
 import com.nep.yozora.anime.episode.model.dto.UpdateEpisodePublishStatusRequest;
 import com.nep.yozora.anime.episode.model.entity.Episode;
 import com.nep.yozora.anime.episode.model.enums.EpisodePublishStatus;
-import com.nep.yozora.anime.episode.model.enums.EpisodeType;
+import com.nep.yozora.anime.api.model.enums.EpisodeType;
 import com.nep.yozora.anime.episode.service.EpisodeLifecycleService;
 import com.nep.yozora.anime.episode.service.EpisodeVideoManageService;
 import com.nep.yozora.anime.episode.support.EpisodeCacheHelper;
