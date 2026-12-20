@@ -1,5 +1,7 @@
 package com.nep.yozora.interaction.stats.model.entity;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 
 import com.baomidou.mybatisplus.annotation.FieldFill;
@@ -26,6 +28,10 @@ public class AnimeStats {
 
     private Integer danmakuCount;
 
+    private Integer ratingCount;
+
+    private Long ratingSum;
+
     @TableField(fill = FieldFill.INSERT)
     private OffsetDateTime createdAt;
 
@@ -42,5 +48,20 @@ public class AnimeStats {
         return stats != null && stats.getDanmakuCount() != null
                 ? stats.getDanmakuCount()
                 : 0;
+    }
+
+    public static int getRatingCount(AnimeStats stats) {
+        return stats != null && stats.getRatingCount() != null
+                ? stats.getRatingCount()
+                : 0;
+    }
+
+    public static BigDecimal getAverageScore(AnimeStats stats) {
+        int count = getRatingCount(stats);
+        if (count <= 0 || stats.getRatingSum() == null) {
+            return null;
+        }
+        return BigDecimal.valueOf(stats.getRatingSum())
+                .divide(BigDecimal.valueOf(count), 1, RoundingMode.HALF_UP);
     }
 }

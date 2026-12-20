@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nep.yozora.interaction.review.mapper.AnimeReviewMapper">
+    <!-- 查询并锁定用户对指定番剧的未删除评价 -->
+    <select id="selectActiveForUpdate"
+            resultType="com.nep.yozora.interaction.review.model.entity.AnimeReview"
+            flushCache="true">
+        SELECT id, anime_id, user_id, score, content, like_count, status, created_at, updated_at
+        FROM anime_reviews
+        WHERE user_id = #{userId}
+          AND anime_id = #{animeId}
+          AND status &lt;&gt; 'DELETED'
+        FOR UPDATE
+    </select>
+
+    <!-- 原子递增点赞总数（保持 updated_at 不变） -->
+    <update id="incrementLikeCount">
+        UPDATE anime_reviews
+        SET like_count = like_count + 1
+        WHERE id = #{reviewId}
+    </update>
+
+    <!-- 原子递减点赞总数并做非负兜底（保持 updated_at 不变） -->
+    <update id="decrementLikeCount">
+        UPDATE anime_reviews
+        SET like_count = GREATEST(like_count - 1, 0)
+        WHERE id = #{reviewId}
+    </update>
+
+    <!-- 按主键升序加锁条件切换治理状态，返回按番剧分组的实际翻转条数与评分和 -->
+    <select id="updateStatusReturningDeltas"
+            resultType="com.nep.yozora.interaction.review.model.dto.ReviewAnimeDelta"
+            flushCache="true">
+        WITH target AS (
+            SELECT id, anime_id, score
+            FROM anime_reviews
+            WHERE id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+              AND status &lt;&gt; 'DELETED'
+              AND status &lt;&gt; #{targetStatus}
+            ORDER BY id ASC
+            FOR UPDATE
+        ),
+        updated AS (
+            UPDATE anime_reviews r
+            SET status = #{targetStatus},
+                updated_at = #{now}
+            FROM target t
+            WHERE r.id = t.id
+            RETURNING t.anime_id, t.score
+        )
+        SELECT anime_id,
+               COUNT(*)::int AS affected_count,
+               COUNT(*)::int AS normal_count,
+               COALESCE(SUM(score), 0)::bigint AS score_sum,
+               COALESCE(SUM(score), 0)::bigint AS normal_score_sum
+        FROM updated
+        GROUP BY anime_id
+        ORDER BY anime_id ASC
+    </select>
+
+    <!-- 按主键升序加锁条件逻辑删除，返回按番剧分组的总删数与原 NORMAL 计数及评分和 -->
+    <select id="softDeleteReturningDeltas"
+            resultType="com.nep.yozora.interaction.review.model.dto.ReviewAnimeDelta"
+            flushCache="true">
+        WITH target AS (
+            SELECT id, anime_id, score, status
+            FROM anime_reviews
+            WHERE id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+              AND status &lt;&gt; 'DELETED'
+            ORDER BY id ASC
+            FOR UPDATE
+        ),
+        deleted AS (
+            UPDATE anime_reviews r
+            SET status = 'DELETED',
+                updated_at = #{now}
+            FROM target t
+            WHERE r.id = t.id
+            RETURNING t.anime_id, t.score, t.status AS previous_status
+        )
+        SELECT anime_id,
+               COUNT(*)::int AS affected_count,
+               COUNT(*) FILTER (WHERE previous_status = 'NORMAL')::int AS normal_count,
+               COALESCE(SUM(score), 0)::bigint AS score_sum,
+               COALESCE(SUM(score) FILTER (WHERE previous_status = 'NORMAL'), 0)::bigint AS normal_score_sum
+        FROM deleted
+        GROUP BY anime_id
+        ORDER BY anime_id ASC
+    </select>
+</mapper>

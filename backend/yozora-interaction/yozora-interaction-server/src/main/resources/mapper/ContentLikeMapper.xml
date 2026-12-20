@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nep.yozora.interaction.like.mapper.ContentLikeMapper">
+    <!-- 幂等写入点赞记录 -->
+    <insert id="insertIgnore">
+        INSERT INTO content_likes (user_id, target_type, target_id, created_at)
+        VALUES (#{userId}, #{targetType}, #{targetId}, #{now})
+        ON CONFLICT (user_id, target_type, target_id) DO NOTHING
+    </insert>
+
+    <!-- 幂等删除点赞记录 -->
+    <delete id="deleteLike">
+        DELETE FROM content_likes
+        WHERE user_id = #{userId}
+          AND target_type = #{targetType}
+          AND target_id = #{targetId}
+    </delete>
+
+    <!-- 批量查询当前用户对目标集合的已点赞 ID -->
+    <select id="selectLikedTargetIds" resultType="java.lang.Long">
+        SELECT target_id
+        FROM content_likes
+        WHERE user_id = #{userId}
+          AND target_type = #{targetType}
+          AND target_id IN
+          <foreach collection="targetIds" item="id" open="(" separator="," close=")">
+              #{id}
+          </foreach>
+    </select>
+</mapper>
