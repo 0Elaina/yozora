@@ -1,5 +1,7 @@
 package com.nep.yozora.interaction.danmaku.model.dto;
 
+import java.util.Locale;
+
 import com.nep.yozora.interaction.danmaku.constants.DanmakuConstants;
 import com.nep.yozora.interaction.danmaku.model.enums.DanmakuMode;
 
@@ -26,4 +28,10 @@ public record SendDanmakuRequest(
         @Size(max = DanmakuConstants.CONTENT_MAX_LENGTH, message = "弹幕内容长度不能超过 100 个字符")
         @Pattern(regexp = DanmakuConstants.NO_CONTROL_CHAR_PATTERN, message = "弹幕内容不能包含换行或控制字符")
         String content) {
+
+    public SendDanmakuRequest {
+        mode = mode != null ? mode : DanmakuMode.SCROLL;
+        color = color != null ? color.toUpperCase(Locale.ROOT) : DanmakuConstants.DEFAULT_COLOR;
+        content = content != null ? content.strip() : null;
+    }
 }

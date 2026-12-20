@@ -19,7 +19,6 @@ import com.nep.yozora.anime.api.model.dto.AnimeInternalSummaryDTO;
 import com.nep.yozora.anime.api.model.dto.EpisodeBatchQueryRequest;
 import com.nep.yozora.anime.api.model.dto.EpisodeInternalSummaryDTO;
 import com.nep.yozora.common.core.exception.BusinessException;
-import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.response.PageResult;
 import com.nep.yozora.common.core.utils.ResponseUtils;
 import com.nep.yozora.common.core.utils.SqlUtils;
@@ -59,15 +58,6 @@ public class DanmakuManageServiceImpl implements DanmakuManageService {
      */
     @Override
     public PageResult<DanmakuManageItemVO> pageDanmakus(DanmakuPageQuery query) {
-        if (query.getStatus() != null && !query.getStatus().isModerable()) {
-            throw new BusinessException(ApiCode.VALIDATION_FAILED, "状态筛选仅支持 NORMAL 或 HIDDEN");
-        }
-        if (query.getCreatedFrom() != null
-                && query.getCreatedTo() != null
-                && query.getCreatedFrom().isAfter(query.getCreatedTo())) {
-            throw new BusinessException(ApiCode.VALIDATION_FAILED, "开始时间不能晚于结束时间");
-        }
-
         // 固定排除已逻辑删除记录，叠加多维度筛选条件并按创建时间倒序分页
         LambdaQueryWrapper<Danmaku> wrapper = new LambdaQueryWrapper<Danmaku>()
                 .ne(Danmaku::getStatus, DanmakuStatus.DELETED)
@@ -127,10 +117,6 @@ public class DanmakuManageServiceImpl implements DanmakuManageService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void updateStatus(Long danmakuId, DanmakuStatus targetStatus) {
-        if (targetStatus == null || !targetStatus.isModerable()) {
-            throw new BusinessException(ApiCode.VALIDATION_FAILED, "目标状态仅支持 NORMAL 或 HIDDEN");
-        }
-
         // 先校验单条记录存在且未逻辑删除，同状态时幂等返回
         Danmaku existing = danmakuMapper.selectById(danmakuId);
         if (existing == null || existing.getStatus() == DanmakuStatus.DELETED) {
@@ -155,13 +141,6 @@ public class DanmakuManageServiceImpl implements DanmakuManageService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void batchUpdateStatus(List<Long> danmakuIds, DanmakuStatus targetStatus) {
-        if (targetStatus == null || !targetStatus.isModerable()) {
-            throw new BusinessException(ApiCode.VALIDATION_FAILED, "目标状态仅支持 NORMAL 或 HIDDEN");
-        }
-        if (danmakuIds == null || danmakuIds.isEmpty()) {
-            return;
-        }
-
         // 去重后按主键升序加锁更新，跳过不存在、已逻辑删除或已同状态记录
         List<Long> distinctIds = danmakuIds.stream().distinct().toList();
         OffsetDateTime now = TimeUtils.utcNow();
@@ -193,10 +172,6 @@ public class DanmakuManageServiceImpl implements DanmakuManageService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void batchDeleteDanmakus(List<Long> danmakuIds) {
-        if (danmakuIds == null || danmakuIds.isEmpty()) {
-            return;
-        }
-
         List<Long> distinctIds = danmakuIds.stream().distinct().toList();
         OffsetDateTime now = TimeUtils.utcNow();
         List<DanmakuAnimeDelta> deltas = danmakuMapper.softDeleteReturningDeltas(distinctIds, now);

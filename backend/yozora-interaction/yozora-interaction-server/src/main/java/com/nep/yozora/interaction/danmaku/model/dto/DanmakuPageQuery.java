@@ -4,10 +4,13 @@ import java.time.OffsetDateTime;
 
 import org.springframework.format.annotation.DateTimeFormat;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.nep.yozora.common.core.request.PageQuery;
 import com.nep.yozora.interaction.danmaku.constants.DanmakuConstants;
 import com.nep.yozora.interaction.danmaku.model.enums.DanmakuStatus;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
@@ -39,4 +42,18 @@ public class DanmakuPageQuery extends PageQuery {
 
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
     private OffsetDateTime createdTo;
+
+    @JsonIgnore
+    @Schema(hidden = true)
+    @AssertTrue(message = "状态筛选仅支持 NORMAL 或 HIDDEN")
+    public boolean isStatusValid() {
+        return status == null || status.isModerable();
+    }
+
+    @JsonIgnore
+    @Schema(hidden = true)
+    @AssertTrue(message = "开始时间不能晚于结束时间")
+    public boolean isCreatedRangeValid() {
+        return createdFrom == null || createdTo == null || !createdFrom.isAfter(createdTo);
+    }
 }

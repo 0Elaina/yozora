@@ -2,9 +2,12 @@ package com.nep.yozora.interaction.danmaku.model.dto;
 
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.nep.yozora.interaction.danmaku.constants.DanmakuConstants;
 import com.nep.yozora.interaction.danmaku.model.enums.DanmakuStatus;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -20,4 +23,11 @@ public record BatchUpdateDanmakuStatusRequest(
 
         @NotNull(message = "目标状态不能为空")
         DanmakuStatus status) {
+
+    @JsonIgnore
+    @Schema(hidden = true)
+    @AssertTrue(message = "目标状态仅支持 NORMAL 或 HIDDEN")
+    public boolean isTargetStatusModerable() {
+        return status == null || status.isModerable();
+    }
 }

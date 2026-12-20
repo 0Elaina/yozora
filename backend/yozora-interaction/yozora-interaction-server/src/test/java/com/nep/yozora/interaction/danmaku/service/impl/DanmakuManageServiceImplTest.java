@@ -24,7 +24,6 @@ import com.nep.yozora.anime.api.model.dto.AnimeInternalSummaryDTO;
 import com.nep.yozora.anime.api.model.dto.EpisodeInternalSummaryDTO;
 import com.nep.yozora.anime.api.model.enums.EpisodeType;
 import com.nep.yozora.common.core.exception.BusinessException;
-import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.response.ApiResponse;
 import com.nep.yozora.common.core.response.PageResult;
 import com.nep.yozora.interaction.api.constants.InteractionApiCode;
@@ -112,24 +111,6 @@ class DanmakuManageServiceImplTest {
         assertThat(vo.episodeTitle()).isEqualTo("冒险的终点");
         assertThat(vo.username()).isEqualTo("yozora_fan");
         assertThat(vo.nickname()).isEqualTo("夜空旅人");
-    }
-
-    @Test
-    void pageDanmakusRejectsDeletedStatusAndInvalidTimeRange() {
-        DanmakuPageQuery deletedStatusQuery = new DanmakuPageQuery();
-        deletedStatusQuery.setStatus(DanmakuStatus.DELETED);
-        assertThatThrownBy(() -> manageService.pageDanmakus(deletedStatusQuery))
-                .isInstanceOf(BusinessException.class)
-                .extracting(ex -> ((BusinessException) ex).getApiCode())
-                .isEqualTo(ApiCode.VALIDATION_FAILED);
-
-        DanmakuPageQuery invalidRangeQuery = new DanmakuPageQuery();
-        invalidRangeQuery.setCreatedFrom(OffsetDateTime.parse("2026-12-20T10:00:00Z"));
-        invalidRangeQuery.setCreatedTo(OffsetDateTime.parse("2026-12-20T09:00:00Z"));
-        assertThatThrownBy(() -> manageService.pageDanmakus(invalidRangeQuery))
-                .isInstanceOf(BusinessException.class)
-                .extracting(ex -> ((BusinessException) ex).getApiCode())
-                .isEqualTo(ApiCode.VALIDATION_FAILED);
     }
 
     @Test

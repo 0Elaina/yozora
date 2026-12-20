@@ -2,7 +2,6 @@ package com.nep.yozora.interaction.danmaku.service.impl;
 
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Locale;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,11 +16,9 @@ import com.nep.yozora.common.core.response.ApiResponse;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.interaction.api.constants.InteractionApiCode;
 import com.nep.yozora.interaction.danmaku.config.InteractionDanmakuProperties;
-import com.nep.yozora.interaction.danmaku.constants.DanmakuConstants;
 import com.nep.yozora.interaction.danmaku.mapper.DanmakuMapper;
 import com.nep.yozora.interaction.danmaku.model.dto.SendDanmakuRequest;
 import com.nep.yozora.interaction.danmaku.model.entity.Danmaku;
-import com.nep.yozora.interaction.danmaku.model.enums.DanmakuMode;
 import com.nep.yozora.interaction.danmaku.model.enums.DanmakuStatus;
 import com.nep.yozora.interaction.danmaku.model.vo.DanmakuVO;
 import com.nep.yozora.interaction.danmaku.service.DanmakuService;
@@ -75,23 +72,18 @@ public class DanmakuServiceImpl implements DanmakuService {
             throw new BusinessException(InteractionApiCode.DANMAKU_EPISODE_UNAVAILABLE);
         }
 
-        // 钳制弹幕时间点不超过分集总时长，并规范化模式、颜色与正文
+        // 钳制弹幕时间点不超过分集总时长，其余模式/颜色/正文已在入口 DTO 完成规范化
         int maxTimeMs = (int) Math.min((long) episode.durationSeconds() * 1000L, Integer.MAX_VALUE);
         int clampedTimeMs = Math.min(request.timeMs(), maxTimeMs);
-        DanmakuMode mode = request.mode() != null ? request.mode() : DanmakuMode.SCROLL;
-        String color = request.color() != null
-                ? request.color().toUpperCase(Locale.ROOT)
-                : DanmakuConstants.DEFAULT_COLOR;
-        String content = request.content().strip();
 
         Danmaku danmaku = new Danmaku();
         danmaku.setAnimeId(episode.animeId());
         danmaku.setEpisodeId(episodeId);
         danmaku.setUserId(userId);
         danmaku.setTimeMs(clampedTimeMs);
-        danmaku.setMode(mode);
-        danmaku.setColor(color);
-        danmaku.setContent(content);
+        danmaku.setMode(request.mode());
+        danmaku.setColor(request.color());
+        danmaku.setContent(request.content());
         danmaku.setStatus(DanmakuStatus.NORMAL);
 
         // 本地短事务内写入弹幕并原子递增番剧可见弹幕总数
