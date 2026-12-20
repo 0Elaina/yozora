@@ -13,6 +13,7 @@ public record AnimeInteractionOverviewVO(
         int danmakuCount,
         int ratingCount,
         BigDecimal averageScore,
+        int commentCount,
         Boolean favorited,
         LastWatchedVO lastWatched,
         MyReviewSummaryVO myReview) {
