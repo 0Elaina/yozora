@@ -60,4 +60,59 @@
         FROM locked l
         WHERE s.anime_id = l.anime_id
     </update>
+
+    <!-- 批量原子递增番剧评分人数与评分总和，按 anime_id 升序聚合写入防死锁 -->
+    <insert id="batchIncrementRatingStats">
+        INSERT INTO anime_stats (anime_id, rating_count, rating_sum, created_at, updated_at)
+        SELECT v.anime_id, SUM(v.count_delta)::integer, SUM(v.score_sum_delta)::bigint, #{now}, #{now}
+        FROM (
+            VALUES
+            <foreach collection="deltas" item="item" separator=",">
+                (#{item.animeId}::bigint, #{item.countDelta}::integer, #{item.scoreSumDelta}::bigint)
+            </foreach>
+        ) AS v(anime_id, count_delta, score_sum_delta)
+        GROUP BY v.anime_id
+        ORDER BY v.anime_id ASC
+        ON CONFLICT (anime_id) DO UPDATE
+        SET rating_count = anime_stats.rating_count + EXCLUDED.rating_count,
+            rating_sum = anime_stats.rating_sum + EXCLUDED.rating_sum,
+            updated_at = #{now}
+    </insert>
+
+    <!-- 批量原子递减番剧评分人数与评分总和，按 anime_id 升序加行锁并做非负兜底 -->
+    <update id="batchDecrementRatingStats">
+        WITH aggregated AS (
+            SELECT v.anime_id,
+                   SUM(v.count_delta)::integer AS count_delta,
+                   SUM(v.score_sum_delta)::bigint AS score_sum_delta
+            FROM (
+                VALUES
+                <foreach collection="deltas" item="item" separator=",">
+                    (#{item.animeId}::bigint, #{item.countDelta}::integer, #{item.scoreSumDelta}::bigint)
+                </foreach>
+            ) AS v(anime_id, count_delta, score_sum_delta)
+            GROUP BY v.anime_id
+        ),
+        locked AS (
+            SELECT s.anime_id, a.count_delta, a.score_sum_delta
+            FROM anime_stats s
+            JOIN aggregated a ON s.anime_id = a.anime_id
+            ORDER BY s.anime_id ASC
+            FOR UPDATE OF s
+        )
+        UPDATE anime_stats s
+        SET rating_count = GREATEST(s.rating_count - l.count_delta, 0),
+            rating_sum = GREATEST(s.rating_sum - l.score_sum_delta, 0),
+            updated_at = #{now}
+        FROM locked l
+        WHERE s.anime_id = l.anime_id
+    </update>
+
+    <!-- 原子按差值调整指定番剧评分总和并做非负兜底 -->
+    <update id="adjustRatingScoreSum">
+        UPDATE anime_stats
+        SET rating_sum = GREATEST(rating_sum + #{scoreDelta}, 0),
+            updated_at = #{now}
+        WHERE anime_id = #{animeId}
+    </update>
 </mapper>

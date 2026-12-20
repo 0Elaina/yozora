@@ -124,7 +124,7 @@
 
 ## GET /api/v1/interactions/animes/{animeId}
 
-查询番剧详情页互动概览（公开免登录，不跨服务校验番剧存在性；返回收藏人数与可见弹幕总数，仅当携带普通用户登录态时同步返回 `favorited` 与 `lastWatched`，游客或管理员访问时均为 `null`）。
+查询番剧详情页互动概览（公开免登录，不跨服务校验番剧存在性；返回收藏人数、可见弹幕总数、有效评分人数与均分，仅当携带普通用户登录态时同步返回 `favorited`、`lastWatched` 与 `myReview`，游客或管理员访问时均为 `null`）。
 
 **请求参数**
 
@@ -142,6 +142,8 @@
     "animeId": "1928374655123457001",
     "favoriteCount": 128,
     "danmakuCount": 356,
+    "ratingCount": 42,
+    "averageScore": 9.3,
     "favorited": true,
     "lastWatched": {
       "episodeId": "1928374655123458001",
@@ -149,6 +151,16 @@
       "durationSeconds": 1440,
       "completed": false,
       "watchedAt": "2026-12-19T08:10:00Z"
+    },
+    "myReview": {
+      "id": "1928374655123463001",
+      "animeId": "1928374655123457001",
+      "score": 9,
+      "content": "节奏温柔治愈，作画和配乐都很顶",
+      "likeCount": 12,
+      "status": "NORMAL",
+      "createdAt": "2026-12-20T06:00:00Z",
+      "updatedAt": "2026-12-20T06:00:00Z"
     }
   }
 }
