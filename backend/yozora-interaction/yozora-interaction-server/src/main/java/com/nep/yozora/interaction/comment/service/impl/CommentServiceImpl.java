@@ -29,7 +29,7 @@ import com.nep.yozora.interaction.comment.model.enums.CommentTargetType;
 import com.nep.yozora.interaction.comment.model.vo.CommentReplyVO;
 import com.nep.yozora.interaction.comment.model.vo.CommentVO;
 import com.nep.yozora.interaction.comment.service.CommentService;
-import com.nep.yozora.interaction.comment.support.CommentSummarySupport;
+import com.nep.yozora.interaction.common.support.InternalSummarySupport;
 import com.nep.yozora.interaction.like.mapper.ContentLikeMapper;
 import com.nep.yozora.interaction.like.model.enums.LikeTargetType;
 import com.nep.yozora.interaction.stats.mapper.AnimeStatsMapper;
@@ -46,7 +46,7 @@ public class CommentServiceImpl implements CommentService {
     private final AnimeStatsMapper animeStatsMapper;
     private final AnimeInternalClient animeInternalClient;
     private final EpisodeInternalClient episodeInternalClient;
-    private final CommentSummarySupport commentSummarySupport;
+    private final InternalSummarySupport internalSummarySupport;
     private final TransactionTemplate transactionTemplate;
 
     /**
@@ -60,7 +60,7 @@ public class CommentServiceImpl implements CommentService {
     public CommentVO createComment(Long userId, CreateCommentRequest request) {
         // 事务外完成目标可用性校验与作者摘要查询，避免提交后外部 RPC 失败导致重复提交
         Long animeId = resolveAvailableAnimeId(request.targetType(), request.targetId());
-        Map<Long, UserSummaryDTO> userMap = commentSummarySupport.batchGetUsers(List.of(userId));
+        Map<Long, UserSummaryDTO> userMap = internalSummarySupport.batchGetUsers(List.of(userId));
 
         Comment comment = new Comment();
         comment.setAnimeId(animeId);
@@ -98,7 +98,7 @@ public class CommentServiceImpl implements CommentService {
 
         // 事务外校验目标上架可用并前置查询作者与被回复者摘要，避免落库后再因 Feign 失败报错
         resolveAvailableAnimeId(initialParent.getTargetType(), initialParent.getTargetId());
-        Map<Long, UserSummaryDTO> userMap = commentSummarySupport.batchGetUsers(
+        Map<Long, UserSummaryDTO> userMap = internalSummarySupport.batchGetUsers(
                 List.of(userId, initialParent.getUserId()));
 
         Long rootId = initialParent.isRoot() ? initialParent.getId() : initialParent.getRootId();

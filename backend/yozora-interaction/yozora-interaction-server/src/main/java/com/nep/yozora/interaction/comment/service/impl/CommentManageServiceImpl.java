@@ -28,7 +28,7 @@ import com.nep.yozora.interaction.comment.model.enums.CommentStatus;
 import com.nep.yozora.interaction.comment.model.enums.CommentTargetType;
 import com.nep.yozora.interaction.comment.model.vo.CommentManageItemVO;
 import com.nep.yozora.interaction.comment.service.CommentManageService;
-import com.nep.yozora.interaction.comment.support.CommentSummarySupport;
+import com.nep.yozora.interaction.common.support.InternalSummarySupport;
 import com.nep.yozora.interaction.stats.mapper.AnimeStatsMapper;
 import com.nep.yozora.interaction.stats.model.dto.AnimeCountDelta;
 import com.nep.yozora.user.api.model.dto.UserSummaryDTO;
@@ -41,7 +41,7 @@ public class CommentManageServiceImpl implements CommentManageService {
 
     private final CommentMapper commentMapper;
     private final AnimeStatsMapper animeStatsMapper;
-    private final CommentSummarySupport commentSummarySupport;
+    private final InternalSummarySupport internalSummarySupport;
 
     /**
      * 多维度分页检索未逻辑删除的评论列表
@@ -87,9 +87,9 @@ public class CommentManageServiceImpl implements CommentManageService {
             }
         }
 
-        Map<Long, AnimeInternalSummaryDTO> animeMap = commentSummarySupport.batchGetAnimes(animeIds);
-        Map<Long, EpisodeInternalSummaryDTO> episodeMap = commentSummarySupport.batchGetEpisodes(episodeIds);
-        Map<Long, UserSummaryDTO> userMap = commentSummarySupport.batchGetUsers(userIds);
+        Map<Long, AnimeInternalSummaryDTO> animeMap = internalSummarySupport.batchGetAnimes(animeIds);
+        Map<Long, EpisodeInternalSummaryDTO> episodeMap = internalSummarySupport.batchGetEpisodes(episodeIds);
+        Map<Long, UserSummaryDTO> userMap = internalSummarySupport.batchGetUsers(userIds);
 
         return PageUtils.of(page, item -> CommentManageItemVO.of(
                 item,

@@ -1,4 +1,4 @@
-package com.nep.yozora.interaction.comment.support;
+package com.nep.yozora.interaction.common.support;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -14,7 +14,7 @@ import com.nep.yozora.anime.api.model.dto.AnimeInternalSummaryDTO;
 import com.nep.yozora.anime.api.model.dto.EpisodeBatchQueryRequest;
 import com.nep.yozora.anime.api.model.dto.EpisodeInternalSummaryDTO;
 import com.nep.yozora.common.core.utils.ResponseUtils;
-import com.nep.yozora.interaction.comment.constants.CommentConstants;
+import com.nep.yozora.interaction.common.constants.InteractionConstants;
 import com.nep.yozora.user.api.client.UserInternalClient;
 import com.nep.yozora.user.api.model.dto.UserBatchQueryRequest;
 import com.nep.yozora.user.api.model.dto.UserSummaryDTO;
@@ -22,11 +22,11 @@ import com.nep.yozora.user.api.model.dto.UserSummaryDTO;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 评论子域跨服务批量摘要回填辅助组件（按单次 100 条分片避免触发下游批量上限）
+ * 互动服务跨服务批量摘要回填共享组件（按各下游批量契约分片查询）
  */
 @Component
 @RequiredArgsConstructor
-public class CommentSummarySupport {
+public class InternalSummarySupport {
 
     private final UserInternalClient userInternalClient;
     private final AnimeInternalClient animeInternalClient;
@@ -38,9 +38,9 @@ public class CommentSummarySupport {
             return Map.of();
         }
         Map<Long, UserSummaryDTO> result = new HashMap<>(distinctIds.size());
-        for (int start = 0; start < distinctIds.size(); start += CommentConstants.BATCH_MAX_SIZE) {
+        for (int start = 0; start < distinctIds.size(); start += InteractionConstants.INTERNAL_BATCH_QUERY_MAX_SIZE) {
             List<Long> batch = distinctIds.subList(
-                    start, Math.min(start + CommentConstants.BATCH_MAX_SIZE, distinctIds.size()));
+                    start, Math.min(start + InteractionConstants.INTERNAL_BATCH_QUERY_MAX_SIZE, distinctIds.size()));
             for (UserSummaryDTO item : ResponseUtils.getListData(
                     userInternalClient.batchGetUsers(new UserBatchQueryRequest(batch)))) {
                 result.putIfAbsent(item.id(), item);
@@ -55,9 +55,9 @@ public class CommentSummarySupport {
             return Map.of();
         }
         Map<Long, AnimeInternalSummaryDTO> result = new HashMap<>(distinctIds.size());
-        for (int start = 0; start < distinctIds.size(); start += CommentConstants.BATCH_MAX_SIZE) {
+        for (int start = 0; start < distinctIds.size(); start += InteractionConstants.INTERNAL_BATCH_QUERY_MAX_SIZE) {
             List<Long> batch = distinctIds.subList(
-                    start, Math.min(start + CommentConstants.BATCH_MAX_SIZE, distinctIds.size()));
+                    start, Math.min(start + InteractionConstants.INTERNAL_BATCH_QUERY_MAX_SIZE, distinctIds.size()));
             for (AnimeInternalSummaryDTO item : ResponseUtils.getListData(
                     animeInternalClient.batchGetAnimes(new AnimeBatchQueryRequest(batch)))) {
                 result.putIfAbsent(item.id(), item);
@@ -72,9 +72,9 @@ public class CommentSummarySupport {
             return Map.of();
         }
         Map<Long, EpisodeInternalSummaryDTO> result = new HashMap<>(distinctIds.size());
-        for (int start = 0; start < distinctIds.size(); start += CommentConstants.BATCH_MAX_SIZE) {
+        for (int start = 0; start < distinctIds.size(); start += InteractionConstants.INTERNAL_BATCH_QUERY_MAX_SIZE) {
             List<Long> batch = distinctIds.subList(
-                    start, Math.min(start + CommentConstants.BATCH_MAX_SIZE, distinctIds.size()));
+                    start, Math.min(start + InteractionConstants.INTERNAL_BATCH_QUERY_MAX_SIZE, distinctIds.size()));
             for (EpisodeInternalSummaryDTO item : ResponseUtils.getListData(
                     episodeInternalClient.batchGetEpisodes(new EpisodeBatchQueryRequest(batch)))) {
                 result.putIfAbsent(item.id(), item);

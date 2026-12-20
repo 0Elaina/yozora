@@ -28,7 +28,7 @@ import com.nep.yozora.interaction.comment.model.vo.CommentReplyVO;
 import com.nep.yozora.interaction.comment.model.vo.CommentVO;
 import com.nep.yozora.interaction.comment.model.vo.MyCommentItemVO;
 import com.nep.yozora.interaction.comment.service.CommentQueryService;
-import com.nep.yozora.interaction.comment.support.CommentSummarySupport;
+import com.nep.yozora.interaction.common.support.InternalSummarySupport;
 import com.nep.yozora.interaction.like.mapper.ContentLikeMapper;
 import com.nep.yozora.interaction.like.model.enums.LikeTargetType;
 import com.nep.yozora.user.api.model.dto.UserSummaryDTO;
@@ -41,7 +41,7 @@ public class CommentQueryServiceImpl implements CommentQueryService {
 
     private final CommentMapper commentMapper;
     private final ContentLikeMapper contentLikeMapper;
-    private final CommentSummarySupport commentSummarySupport;
+    private final InternalSummarySupport internalSummarySupport;
 
     /**
      * 公开分页查询指定目标的主楼评论列表（附带每条主楼前 3 条预览子回复）
@@ -96,7 +96,7 @@ public class CommentQueryServiceImpl implements CommentQueryService {
             allCommentIds.add(reply.getId());
         }
 
-        Map<Long, UserSummaryDTO> userMap = commentSummarySupport.batchGetUsers(userIds);
+        Map<Long, UserSummaryDTO> userMap = internalSummarySupport.batchGetUsers(userIds);
         Set<Long> likedIds = currentUserId == null
                 ? Set.of()
                 : new HashSet<>(contentLikeMapper.selectLikedTargetIds(
@@ -160,7 +160,7 @@ public class CommentQueryServiceImpl implements CommentQueryService {
             replyIds.add(reply.getId());
         }
 
-        Map<Long, UserSummaryDTO> userMap = commentSummarySupport.batchGetUsers(userIds);
+        Map<Long, UserSummaryDTO> userMap = internalSummarySupport.batchGetUsers(userIds);
         Set<Long> likedIds = currentUserId == null
                 ? Set.of()
                 : new HashSet<>(contentLikeMapper.selectLikedTargetIds(
@@ -202,8 +202,8 @@ public class CommentQueryServiceImpl implements CommentQueryService {
                 .map(Comment::getTargetId)
                 .toList();
 
-        Map<Long, AnimeInternalSummaryDTO> animeMap = commentSummarySupport.batchGetAnimes(animeIds);
-        Map<Long, EpisodeInternalSummaryDTO> episodeMap = commentSummarySupport.batchGetEpisodes(episodeIds);
+        Map<Long, AnimeInternalSummaryDTO> animeMap = internalSummarySupport.batchGetAnimes(animeIds);
+        Map<Long, EpisodeInternalSummaryDTO> episodeMap = internalSummarySupport.batchGetEpisodes(episodeIds);
 
         return PageUtils.of(page, item -> MyCommentItemVO.of(
                 item,

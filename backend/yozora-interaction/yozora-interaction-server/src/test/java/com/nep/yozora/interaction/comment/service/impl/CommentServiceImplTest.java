@@ -45,7 +45,7 @@ import com.nep.yozora.interaction.comment.model.enums.CommentStatus;
 import com.nep.yozora.interaction.comment.model.enums.CommentTargetType;
 import com.nep.yozora.interaction.comment.model.vo.CommentReplyVO;
 import com.nep.yozora.interaction.comment.model.vo.CommentVO;
-import com.nep.yozora.interaction.comment.support.CommentSummarySupport;
+import com.nep.yozora.interaction.common.support.InternalSummarySupport;
 import com.nep.yozora.interaction.like.mapper.ContentLikeMapper;
 import com.nep.yozora.interaction.like.model.enums.LikeTargetType;
 import com.nep.yozora.interaction.stats.mapper.AnimeStatsMapper;
@@ -70,7 +70,7 @@ class CommentServiceImplTest {
     private EpisodeInternalClient episodeInternalClient;
 
     @Mock
-    private CommentSummarySupport commentSummarySupport;
+    private InternalSummarySupport internalSummarySupport;
 
     @Mock
     private TransactionTemplate transactionTemplate;
@@ -90,7 +90,7 @@ class CommentServiceImplTest {
                 animeStatsMapper,
                 animeInternalClient,
                 episodeInternalClient,
-                commentSummarySupport,
+                internalSummarySupport,
                 transactionTemplate);
     }
 
@@ -109,7 +109,7 @@ class CommentServiceImplTest {
             target.setCreatedAt(OffsetDateTime.parse("2026-12-20T06:00:00Z"));
             return 1;
         });
-        when(commentSummarySupport.batchGetUsers(List.of(1001L))).thenReturn(Map.of(
+        when(internalSummarySupport.batchGetUsers(List.of(1001L))).thenReturn(Map.of(
                 1001L, UserSummaryDTO.builder().id(1001L).nickname("夜空旅人").build()));
 
         CommentVO result = commentService.createComment(
@@ -118,8 +118,8 @@ class CommentServiceImplTest {
         assertThat(result.id()).isEqualTo("500");
         assertThat(result.animeId()).isEqualTo("10");
         assertThat(result.authorNickname()).isEqualTo("夜空旅人");
-        InOrder order = inOrder(commentSummarySupport, transactionTemplate);
-        order.verify(commentSummarySupport).batchGetUsers(List.of(1001L));
+        InOrder order = inOrder(internalSummarySupport, transactionTemplate);
+        order.verify(internalSummarySupport).batchGetUsers(List.of(1001L));
         order.verify(transactionTemplate).executeWithoutResult(any());
         verify(animeStatsMapper).incrementCommentCount(eq(10L), eq(1), any(OffsetDateTime.class));
     }
@@ -143,7 +143,7 @@ class CommentServiceImplTest {
             target.setCreatedAt(OffsetDateTime.parse("2026-12-20T06:05:00Z"));
             return 1;
         });
-        when(commentSummarySupport.batchGetUsers(List.of(1003L, 1002L))).thenReturn(Map.of(
+        when(internalSummarySupport.batchGetUsers(List.of(1003L, 1002L))).thenReturn(Map.of(
                 1003L, UserSummaryDTO.builder().id(1003L).nickname("三楼").build(),
                 1002L, UserSummaryDTO.builder().id(1002L).nickname("二楼").build()));
 
@@ -153,8 +153,8 @@ class CommentServiceImplTest {
         assertThat(result.rootId()).isEqualTo("100");
         assertThat(result.parentId()).isEqualTo("101");
         assertThat(result.replyToNickname()).isEqualTo("二楼");
-        InOrder order = inOrder(commentSummarySupport, transactionTemplate);
-        order.verify(commentSummarySupport).batchGetUsers(List.of(1003L, 1002L));
+        InOrder order = inOrder(internalSummarySupport, transactionTemplate);
+        order.verify(internalSummarySupport).batchGetUsers(List.of(1003L, 1002L));
         order.verify(transactionTemplate).execute(any());
         verify(commentMapper).incrementReplyCount(100L, 1);
     }

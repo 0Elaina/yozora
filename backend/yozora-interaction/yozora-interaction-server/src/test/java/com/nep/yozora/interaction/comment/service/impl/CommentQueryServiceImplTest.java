@@ -29,7 +29,7 @@ import com.nep.yozora.interaction.comment.model.enums.CommentStatus;
 import com.nep.yozora.interaction.comment.model.enums.CommentTargetType;
 import com.nep.yozora.interaction.comment.model.vo.CommentReplyVO;
 import com.nep.yozora.interaction.comment.model.vo.CommentVO;
-import com.nep.yozora.interaction.comment.support.CommentSummarySupport;
+import com.nep.yozora.interaction.common.support.InternalSummarySupport;
 import com.nep.yozora.interaction.like.mapper.ContentLikeMapper;
 import com.nep.yozora.interaction.like.model.enums.LikeTargetType;
 import com.nep.yozora.user.api.model.dto.UserSummaryDTO;
@@ -44,13 +44,13 @@ class CommentQueryServiceImplTest {
     private ContentLikeMapper contentLikeMapper;
 
     @Mock
-    private CommentSummarySupport commentSummarySupport;
+    private InternalSummarySupport internalSummarySupport;
 
     private CommentQueryServiceImpl queryService;
 
     @BeforeEach
     void setUp() {
-        queryService = new CommentQueryServiceImpl(commentMapper, contentLikeMapper, commentSummarySupport);
+        queryService = new CommentQueryServiceImpl(commentMapper, contentLikeMapper, internalSummarySupport);
     }
 
     @Test
@@ -64,7 +64,7 @@ class CommentQueryServiceImplTest {
         when(commentMapper.selectPage(any(), any())).thenReturn(dbPage);
         when(commentMapper.selectPreviewRepliesByRootIds(List.of(100L), CommentConstants.PREVIEW_REPLY_LIMIT))
                 .thenReturn(List.of(childReplyToRoot, childReplyToChild));
-        when(commentSummarySupport.batchGetUsers(any())).thenReturn(Map.of(
+        when(internalSummarySupport.batchGetUsers(any())).thenReturn(Map.of(
                 1001L, UserSummaryDTO.builder().id(1001L).nickname("楼主").build(),
                 1002L, UserSummaryDTO.builder().id(1002L).nickname("二楼").build(),
                 1003L, UserSummaryDTO.builder().id(1003L).nickname("三楼").build()));

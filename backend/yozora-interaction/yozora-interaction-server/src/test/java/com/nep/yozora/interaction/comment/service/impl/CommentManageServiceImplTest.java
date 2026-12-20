@@ -34,7 +34,7 @@ import com.nep.yozora.interaction.comment.model.entity.Comment;
 import com.nep.yozora.interaction.comment.model.enums.CommentStatus;
 import com.nep.yozora.interaction.comment.model.enums.CommentTargetType;
 import com.nep.yozora.interaction.comment.model.vo.CommentManageItemVO;
-import com.nep.yozora.interaction.comment.support.CommentSummarySupport;
+import com.nep.yozora.interaction.common.support.InternalSummarySupport;
 import com.nep.yozora.interaction.stats.mapper.AnimeStatsMapper;
 import com.nep.yozora.interaction.stats.model.dto.AnimeCountDelta;
 import com.nep.yozora.user.api.model.dto.UserSummaryDTO;
@@ -49,13 +49,13 @@ class CommentManageServiceImplTest {
     private AnimeStatsMapper animeStatsMapper;
 
     @Mock
-    private CommentSummarySupport commentSummarySupport;
+    private InternalSummarySupport internalSummarySupport;
 
     private CommentManageServiceImpl manageService;
 
     @BeforeEach
     void setUp() {
-        manageService = new CommentManageServiceImpl(commentMapper, animeStatsMapper, commentSummarySupport);
+        manageService = new CommentManageServiceImpl(commentMapper, animeStatsMapper, internalSummarySupport);
     }
 
     @Test
@@ -79,12 +79,12 @@ class CommentManageServiceImplTest {
         Page<Comment> dbPage = new Page<>(1, 20, 1);
         dbPage.setRecords(List.of(reply));
         when(commentMapper.selectPage(any(), any())).thenReturn(dbPage);
-        when(commentSummarySupport.batchGetAnimes(any())).thenReturn(Map.of(
+        when(internalSummarySupport.batchGetAnimes(any())).thenReturn(Map.of(
                 10L, AnimeInternalSummaryDTO.builder().id(10L).title("葬送的芙莉莲").build()));
-        when(commentSummarySupport.batchGetEpisodes(any())).thenReturn(Map.of(
+        when(internalSummarySupport.batchGetEpisodes(any())).thenReturn(Map.of(
                 20L, EpisodeInternalSummaryDTO.builder()
                         .id(20L).animeId(10L).episodeType(EpisodeType.MAIN).episodeNumber("1").title("冒险的终点").build()));
-        when(commentSummarySupport.batchGetUsers(any())).thenReturn(Map.of(
+        when(internalSummarySupport.batchGetUsers(any())).thenReturn(Map.of(
                 1001L, UserSummaryDTO.builder().id(1001L).username("user_a").nickname("楼主").build(),
                 1002L, UserSummaryDTO.builder().id(1002L).username("user_b").nickname("回复者").build()));
 
