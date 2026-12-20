@@ -115,4 +115,47 @@
             updated_at = #{now}
         WHERE anime_id = #{animeId}
     </update>
+
+    <!-- 批量原子递增番剧可见主楼评论总数，按 anime_id 升序聚合写入防死锁 -->
+    <insert id="batchIncrementCommentCount">
+        INSERT INTO anime_stats (anime_id, comment_count, created_at, updated_at)
+        SELECT v.anime_id, SUM(v.delta)::integer, #{now}, #{now}
+        FROM (
+            VALUES
+            <foreach collection="deltas" item="item" separator=",">
+                (#{item.animeId}::bigint, #{item.delta}::integer)
+            </foreach>
+        ) AS v(anime_id, delta)
+        GROUP BY v.anime_id
+        ORDER BY v.anime_id ASC
+        ON CONFLICT (anime_id) DO UPDATE
+        SET comment_count = anime_stats.comment_count + EXCLUDED.comment_count,
+            updated_at = #{now}
+    </insert>
+
+    <!-- 批量原子递减番剧可见主楼评论总数，按 anime_id 升序显式加行锁并做非负兜底 -->
+    <update id="batchDecrementCommentCount">
+        WITH aggregated AS (
+            SELECT v.anime_id, SUM(v.delta)::integer AS delta
+            FROM (
+                VALUES
+                <foreach collection="deltas" item="item" separator=",">
+                    (#{item.animeId}::bigint, #{item.delta}::integer)
+                </foreach>
+            ) AS v(anime_id, delta)
+            GROUP BY v.anime_id
+        ),
+        locked AS (
+            SELECT s.anime_id, a.delta
+            FROM anime_stats s
+            JOIN aggregated a ON s.anime_id = a.anime_id
+            ORDER BY s.anime_id ASC
+            FOR UPDATE OF s
+        )
+        UPDATE anime_stats s
+        SET comment_count = GREATEST(s.comment_count - l.delta, 0),
+            updated_at = #{now}
+        FROM locked l
+        WHERE s.anime_id = l.anime_id
+    </update>
 </mapper>
