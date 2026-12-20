@@ -14,6 +14,7 @@
 | :--- | :--- | :--- | :--- |
 | `anime_id` | `BIGINT` | `PK` | 番剧 ID（逻辑关联 `yozora_anime.animes.id`，上游输入主键） |
 | `favorite_count` | `INTEGER` | `NOT NULL, DEFAULT 0, CHECK (favorite_count >= 0)` | 收藏人数（非负约束兜底） |
+| `danmaku_count` | `INTEGER` | `NOT NULL, DEFAULT 0, CHECK (danmaku_count >= 0)` | 可见弹幕总数（非负约束兜底） |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 更新时间（UTC） |
 
@@ -21,13 +22,13 @@
 
 | 索引名 | 类型 | 字段 | 理由 |
 | :--- | :--- | :--- | :--- |
-| `anime_stats_pkey` | 主键 | `(anime_id)` | 支撑番剧详情页互动概览按 `anime_id` 单点查询及收藏增减时按主键原子 Upsert 计数 |
+| `anime_stats_pkey` | 主键 | `(anime_id)` | 支撑番剧详情页互动概览按 `anime_id` 单点查询及收藏/弹幕增减时按主键原子 Upsert 计数 |
 
 **关系**
 
 | 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
 | :--- | :--- | :--- | :--- |
-| 1:1（跨库逻辑引用） | `yozora-anime` / `animes` | `anime_stats.anime_id` → `animes.id` | 一部番剧最多对应一条统计行，首次发生收藏时惰性初始化 |
+| 1:1（跨库逻辑引用） | `yozora-anime` / `animes` | `anime_stats.anime_id` → `animes.id` | 一部番剧最多对应一条统计行，首次发生收藏或发送弹幕时惰性初始化 |
 
 **建表 SQL**
 
@@ -35,14 +36,17 @@
 CREATE TABLE anime_stats (
     anime_id BIGINT PRIMARY KEY,
     favorite_count INTEGER NOT NULL DEFAULT 0,
+    danmaku_count INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT chk_anime_stats_favorite_count CHECK (favorite_count >= 0)
+    CONSTRAINT chk_anime_stats_favorite_count CHECK (favorite_count >= 0),
+    CONSTRAINT chk_anime_stats_danmaku_count CHECK (danmaku_count >= 0)
 );
 
 COMMENT ON TABLE anime_stats IS '番剧互动统计表';
 COMMENT ON COLUMN anime_stats.anime_id IS '番剧 ID';
 COMMENT ON COLUMN anime_stats.favorite_count IS '收藏人数';
+COMMENT ON COLUMN anime_stats.danmaku_count IS '可见弹幕总数';
 COMMENT ON COLUMN anime_stats.created_at IS '创建时间 (UTC)';
 COMMENT ON COLUMN anime_stats.updated_at IS '更新时间 (UTC)';
 ```
@@ -223,4 +227,96 @@ COMMENT ON COLUMN watch_histories.completed IS '该集是否已看完';
 COMMENT ON COLUMN watch_histories.watched_at IS '最近观看时间 (UTC)';
 COMMENT ON COLUMN watch_histories.created_at IS '创建时间 (UTC)';
 COMMENT ON COLUMN watch_histories.updated_at IS '更新时间 (UTC)';
+```
+
+---
+
+## danmakus 表
+
+存储分集维度的点播时间轴弹幕记录，使用单列 `status` 表达正常展示、管理端隐藏与逻辑删除三态生命周期。
+
+**字段**
+
+| 字段名 | 类型 | 约束 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | `PK` | 弹幕主键 ID（应用层雪花算法生成） |
+| `anime_id` | `BIGINT` | `NOT NULL` | 所属番剧 ID（逻辑关联 `yozora_anime.animes.id`，由服务端根据分集摘要权威写入） |
+| `episode_id` | `BIGINT` | `NOT NULL` | 所属分集 ID（逻辑关联 `yozora_anime.episodes.id`） |
+| `user_id` | `BIGINT` | `NOT NULL` | 发送者用户 ID（逻辑关联 `yozora_user.user_accounts.id`） |
+| `time_ms` | `INTEGER` | `NOT NULL, CHECK (time_ms >= 0)` | 弹幕时间点（毫秒，超分集时长时钳制至分集末尾） |
+| `mode` | `VARCHAR(32)` | `NOT NULL, DEFAULT 'SCROLL'` | 展示模式：`SCROLL`=滚动，`TOP`=顶部，`BOTTOM`=底部 |
+| `color` | `VARCHAR(16)` | `NOT NULL, DEFAULT '#FFFFFF'` | 弹幕颜色十六进制值（规范化为大写 `#RRGGBB`） |
+| `content` | `VARCHAR(255)` | `NOT NULL` | 弹幕正文内容（业务上限 100 字符，底层长度放宽兜底） |
+| `status` | `VARCHAR(32)` | `NOT NULL, DEFAULT 'NORMAL'` | 治理状态：`NORMAL`=正常可见，`HIDDEN`=管理端隐藏，`DELETED`=逻辑删除 |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 更新时间（UTC，逻辑删除后即删除时间） |
+
+**索引**
+
+| 索引名 | 类型 | 字段 | 理由 |
+| :--- | :--- | :--- | :--- |
+| `danmakus_pkey` | 主键 | `(id)` | 支撑单条弹幕查询、用户自删与管理端按主键加锁批量状态变更/逻辑删除 |
+| `idx_danmakus_episode_public` | 部分普通索引 | `(episode_id, id DESC) WHERE status = 'NORMAL'` | 支撑 C 端分集拉取最新 N 条正常弹幕后再按时间轴正序返回 |
+| `idx_danmakus_manage_created` | 部分普通索引 | `(created_at DESC, id DESC) WHERE status <> 'DELETED'` | 支撑管理端默认按创建时间倒序分页及按发送时间范围筛选未逻辑删除弹幕 |
+| `idx_danmakus_manage_episode` | 部分普通索引 | `(episode_id, created_at DESC, id DESC) WHERE status <> 'DELETED'` | 支撑管理端按分集筛选未逻辑删除弹幕并按创建时间倒序分页 |
+| `idx_danmakus_manage_anime` | 部分普通索引 | `(anime_id, created_at DESC, id DESC) WHERE status <> 'DELETED'` | 支撑管理端按番剧筛选未逻辑删除弹幕并按创建时间倒序分页 |
+| `idx_danmakus_manage_user` | 部分普通索引 | `(user_id, created_at DESC, id DESC) WHERE status <> 'DELETED'` | 支撑管理端按发送者用户追溯历史未逻辑删除弹幕并按创建时间倒序分页 |
+
+**关系**
+
+| 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
+| :--- | :--- | :--- | :--- |
+| N:1（跨库逻辑引用） | `yozora-user` / `user_accounts` | `danmakus.user_id` → `user_accounts.id` | 仅普通用户账号可发送与删除本人正常弹幕；管理端检索批量回填用户名与昵称 |
+| N:1（跨库逻辑引用） | `yozora-anime` / `animes`、`episodes` | `anime_id` → `animes.id`、`episode_id` → `episodes.id` | 发送前校验分集上架且可播；管理端检索批量回填番剧与分集摘要 |
+
+**建表 SQL**
+
+```sql
+CREATE TABLE danmakus (
+    id BIGINT PRIMARY KEY,
+    anime_id BIGINT NOT NULL,
+    episode_id BIGINT NOT NULL,
+    user_id BIGINT NOT NULL,
+    time_ms INTEGER NOT NULL,
+    mode VARCHAR(32) NOT NULL DEFAULT 'SCROLL',
+    color VARCHAR(16) NOT NULL DEFAULT '#FFFFFF',
+    content VARCHAR(255) NOT NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'NORMAL',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_danmakus_time_ms CHECK (time_ms >= 0)
+);
+
+CREATE INDEX idx_danmakus_episode_public
+    ON danmakus (episode_id, id DESC)
+    WHERE status = 'NORMAL';
+
+CREATE INDEX idx_danmakus_manage_created
+    ON danmakus (created_at DESC, id DESC)
+    WHERE status <> 'DELETED';
+
+CREATE INDEX idx_danmakus_manage_episode
+    ON danmakus (episode_id, created_at DESC, id DESC)
+    WHERE status <> 'DELETED';
+
+CREATE INDEX idx_danmakus_manage_anime
+    ON danmakus (anime_id, created_at DESC, id DESC)
+    WHERE status <> 'DELETED';
+
+CREATE INDEX idx_danmakus_manage_user
+    ON danmakus (user_id, created_at DESC, id DESC)
+    WHERE status <> 'DELETED';
+
+COMMENT ON TABLE danmakus IS '分集点播时间轴弹幕表';
+COMMENT ON COLUMN danmakus.id IS '弹幕主键 ID';
+COMMENT ON COLUMN danmakus.anime_id IS '所属番剧 ID';
+COMMENT ON COLUMN danmakus.episode_id IS '所属分集 ID';
+COMMENT ON COLUMN danmakus.user_id IS '发送者用户 ID';
+COMMENT ON COLUMN danmakus.time_ms IS '弹幕时间点 (毫秒)';
+COMMENT ON COLUMN danmakus.mode IS '弹幕展示模式';
+COMMENT ON COLUMN danmakus.color IS '弹幕颜色十六进制值';
+COMMENT ON COLUMN danmakus.content IS '弹幕正文内容';
+COMMENT ON COLUMN danmakus.status IS '弹幕治理状态';
+COMMENT ON COLUMN danmakus.created_at IS '创建时间 (UTC)';
+COMMENT ON COLUMN danmakus.updated_at IS '更新时间 (UTC)';
 ```

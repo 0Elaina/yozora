@@ -6,11 +6,13 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.cloud.openfeign.EnableFeignClients;
 
 import com.nep.yozora.anime.api.client.AnimeInternalClient;
+import com.nep.yozora.interaction.danmaku.config.InteractionDanmakuProperties;
 import com.nep.yozora.interaction.watch.config.InteractionWatchProperties;
+import com.nep.yozora.user.api.client.UserInternalClient;
 
 @SpringBootApplication
-@EnableFeignClients(basePackageClasses = AnimeInternalClient.class)
-@EnableConfigurationProperties(InteractionWatchProperties.class)
+@EnableFeignClients(basePackageClasses = {AnimeInternalClient.class, UserInternalClient.class})
+@EnableConfigurationProperties({InteractionWatchProperties.class, InteractionDanmakuProperties.class})
 public class YozoraInteractionApplication {
 
     public static void main(String[] args) {

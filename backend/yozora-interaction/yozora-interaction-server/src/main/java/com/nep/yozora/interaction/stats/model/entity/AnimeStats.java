@@ -24,6 +24,8 @@ public class AnimeStats {
 
     private Integer favoriteCount;
 
+    private Integer danmakuCount;
+
     @TableField(fill = FieldFill.INSERT)
     private OffsetDateTime createdAt;
 
@@ -33,6 +35,12 @@ public class AnimeStats {
     public static int getFavoriteCount(AnimeStats stats) {
         return stats != null && stats.getFavoriteCount() != null
                 ? stats.getFavoriteCount()
+                : 0;
+    }
+
+    public static int getDanmakuCount(AnimeStats stats) {
+        return stats != null && stats.getDanmakuCount() != null
+                ? stats.getDanmakuCount()
                 : 0;
     }
 }

@@ -17,4 +17,10 @@ public final class InteractionApiCode {
 
     public static final ApiCode WATCH_EPISODE_UNAVAILABLE = new ApiCode(
             HttpStatus.BAD_REQUEST, "WATCH_EPISODE_UNAVAILABLE", "该分集暂不可播或已下架");
+
+    public static final ApiCode DANMAKU_EPISODE_UNAVAILABLE = new ApiCode(
+            HttpStatus.BAD_REQUEST, "DANMAKU_EPISODE_UNAVAILABLE", "该分集暂不可播或已下架，暂不可发送弹幕");
+
+    public static final ApiCode DANMAKU_NOT_FOUND = new ApiCode(
+            HttpStatus.NOT_FOUND, "DANMAKU_NOT_FOUND", "弹幕不存在");
 }
