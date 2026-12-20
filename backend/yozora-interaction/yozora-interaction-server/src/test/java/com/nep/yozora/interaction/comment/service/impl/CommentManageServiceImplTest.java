@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -14,6 +15,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -96,7 +98,7 @@ class CommentManageServiceImplTest {
     }
 
     @Test
-    void batchUpdateStatusSyncsBothReplyCountAndAnimeCommentCountInBatch() {
+    void batchUpdateStatusLocksRootsFirstAndSyncsCountsInBatch() {
         when(commentMapper.updateStatusReturningDeltas(eq(List.of(100L, 201L, 202L)), eq(CommentStatus.BLOCKED), any()))
                 .thenReturn(List.of(
                         createDelta(10L, null, true, 1, 1),
@@ -104,13 +106,17 @@ class CommentManageServiceImplTest {
 
         manageService.batchUpdateStatus(List.of(100L, 201L, 202L, 100L), CommentStatus.BLOCKED);
 
-        verify(commentMapper).batchDecrementReplyCount(List.of(new CommentCountDelta(200L, 2)));
-        verify(animeStatsMapper).batchDecrementCommentCount(
+        InOrder order = inOrder(commentMapper, animeStatsMapper);
+        order.verify(commentMapper).lockInvolvedRootsForUpdate(List.of(100L, 201L, 202L));
+        order.verify(commentMapper).updateStatusReturningDeltas(
+                eq(List.of(100L, 201L, 202L)), eq(CommentStatus.BLOCKED), any());
+        order.verify(commentMapper).batchDecrementReplyCount(List.of(new CommentCountDelta(200L, 2)));
+        order.verify(animeStatsMapper).batchDecrementCommentCount(
                 eq(List.of(new AnimeCountDelta(10L, 1))), any(OffsetDateTime.class));
     }
 
     @Test
-    void batchDeleteCommentsSkipsCascadedChildrenAndOnlyDecrementsLiveRoots() {
+    void batchDeleteCommentsLocksRootsFirstAndOnlyDecrementsLiveRoots() {
         when(commentMapper.softDeleteReturningDeltas(eq(List.of(999L)), any())).thenReturn(List.of());
         assertThatThrownBy(() -> manageService.deleteComment(999L))
                 .isInstanceOf(BusinessException.class)
@@ -126,8 +132,11 @@ class CommentManageServiceImplTest {
 
         manageService.batchDeleteComments(List.of(100L, 201L));
 
-        verify(commentMapper).batchDecrementReplyCount(List.of(new CommentCountDelta(200L, 1)));
-        verify(animeStatsMapper).batchDecrementCommentCount(
+        InOrder order = inOrder(commentMapper, animeStatsMapper);
+        order.verify(commentMapper).lockInvolvedRootsForUpdate(List.of(100L, 201L));
+        order.verify(commentMapper).softDeleteReturningDeltas(eq(List.of(100L, 201L)), any());
+        order.verify(commentMapper).batchDecrementReplyCount(List.of(new CommentCountDelta(200L, 1)));
+        order.verify(animeStatsMapper).batchDecrementCommentCount(
                 eq(List.of(new AnimeCountDelta(10L, 1))), any(OffsetDateTime.class));
     }
 

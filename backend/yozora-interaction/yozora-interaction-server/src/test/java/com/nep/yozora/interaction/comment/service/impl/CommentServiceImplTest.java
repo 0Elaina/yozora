@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.TransactionStatus;
@@ -116,6 +118,9 @@ class CommentServiceImplTest {
         assertThat(result.id()).isEqualTo("500");
         assertThat(result.animeId()).isEqualTo("10");
         assertThat(result.authorNickname()).isEqualTo("夜空旅人");
+        InOrder order = inOrder(commentSummarySupport, transactionTemplate);
+        order.verify(commentSummarySupport).batchGetUsers(List.of(1001L));
+        order.verify(transactionTemplate).executeWithoutResult(any());
         verify(animeStatsMapper).incrementCommentCount(eq(10L), eq(1), any(OffsetDateTime.class));
     }
 
@@ -148,6 +153,9 @@ class CommentServiceImplTest {
         assertThat(result.rootId()).isEqualTo("100");
         assertThat(result.parentId()).isEqualTo("101");
         assertThat(result.replyToNickname()).isEqualTo("二楼");
+        InOrder order = inOrder(commentSummarySupport, transactionTemplate);
+        order.verify(commentSummarySupport).batchGetUsers(List.of(1003L, 1002L));
+        order.verify(transactionTemplate).execute(any());
         verify(commentMapper).incrementReplyCount(100L, 1);
     }
 

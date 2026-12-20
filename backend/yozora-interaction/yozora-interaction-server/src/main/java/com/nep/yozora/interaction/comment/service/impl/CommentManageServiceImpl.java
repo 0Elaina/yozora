@@ -108,6 +108,9 @@ public class CommentManageServiceImpl implements CommentManageService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void updateStatus(Long commentId, CommentStatus targetStatus) {
+        // 先锁定所属主楼，确保与用户端发回复/删子回复保持主楼优先的统一锁序
+        commentMapper.lockInvolvedRootsForUpdate(List.of(commentId));
+
         Comment existing = commentMapper.selectById(commentId);
         if (existing == null || existing.getStatus() == CommentStatus.DELETED) {
             throw new BusinessException(InteractionApiCode.COMMENT_NOT_FOUND);
@@ -132,6 +135,9 @@ public class CommentManageServiceImpl implements CommentManageService {
     @Transactional(rollbackFor = Exception.class)
     public void batchUpdateStatus(List<Long> commentIds, CommentStatus targetStatus) {
         List<Long> distinctIds = commentIds.stream().distinct().toList();
+        // 先批量按主键升序锁定所有涉及主楼，避免与并发回复形成反向加锁死锁
+        commentMapper.lockInvolvedRootsForUpdate(distinctIds);
+
         OffsetDateTime now = TimeUtils.utcNow();
         List<CommentMutationDelta> deltas = commentMapper.updateStatusReturningDeltas(distinctIds, targetStatus, now);
         syncStatsForStatusChange(deltas, targetStatus, now);
@@ -145,6 +151,9 @@ public class CommentManageServiceImpl implements CommentManageService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void deleteComment(Long commentId) {
+        // 独立语句先锁定涉及主楼，确保后续级联删除以新语句快照看到已提交的新回复
+        commentMapper.lockInvolvedRootsForUpdate(List.of(commentId));
+
         OffsetDateTime now = TimeUtils.utcNow();
         List<CommentMutationDelta> deltas = commentMapper.softDeleteReturningDeltas(List.of(commentId), now);
         if (deltas.isEmpty()) {
@@ -162,6 +171,9 @@ public class CommentManageServiceImpl implements CommentManageService {
     @Transactional(rollbackFor = Exception.class)
     public void batchDeleteComments(List<Long> commentIds) {
         List<Long> distinctIds = commentIds.stream().distinct().toList();
+        // 独立语句先批量锁定涉及主楼，保证统一主楼优先锁序及级联删除新快照可见性
+        commentMapper.lockInvolvedRootsForUpdate(distinctIds);
+
         OffsetDateTime now = TimeUtils.utcNow();
         List<CommentMutationDelta> deltas = commentMapper.softDeleteReturningDeltas(distinctIds, now);
         syncStatsForDeletion(deltas, now);

@@ -25,6 +25,14 @@ public interface CommentMapper extends BaseMapper<Comment> {
     List<Comment> selectByIdsForUpdate(@Param("ids") Collection<Long> ids);
 
     /**
+     * 按主键升序锁定目标评论集合所涉及的全部主楼评论（独立语句执行，确保后续查询看到最新子回复并统一主楼优先锁序）
+     *
+     * @param ids 评论 ID 集合，须非空
+     * @return 已锁定的主楼评论 ID 列表
+     */
+    List<Long> lockInvolvedRootsForUpdate(@Param("ids") Collection<Long> ids);
+
+    /**
      * 通过窗口函数一次性查询一批主楼各自最早的 N 条正常子回复
      *
      * @param rootIds      主楼评论 ID 集合，须非空

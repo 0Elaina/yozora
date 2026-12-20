@@ -58,7 +58,9 @@ public class CommentServiceImpl implements CommentService {
      */
     @Override
     public CommentVO createComment(Long userId, CreateCommentRequest request) {
+        // 事务外完成目标可用性校验与作者摘要查询，避免提交后外部 RPC 失败导致重复提交
         Long animeId = resolveAvailableAnimeId(request.targetType(), request.targetId());
+        Map<Long, UserSummaryDTO> userMap = commentSummarySupport.batchGetUsers(List.of(userId));
 
         Comment comment = new Comment();
         comment.setAnimeId(animeId);
@@ -76,7 +78,6 @@ public class CommentServiceImpl implements CommentService {
             animeStatsMapper.incrementCommentCount(animeId, 1, now);
         });
 
-        Map<Long, UserSummaryDTO> userMap = commentSummarySupport.batchGetUsers(List.of(userId));
         return CommentVO.of(comment, userMap.get(userId), false, userId, List.of());
     }
 
@@ -95,8 +96,10 @@ public class CommentServiceImpl implements CommentService {
             throw new BusinessException(InteractionApiCode.COMMENT_NOT_FOUND);
         }
 
-        // 事务外校验所属番剧或分集仍处于上架可用状态
+        // 事务外校验目标上架可用并前置查询作者与被回复者摘要，避免落库后再因 Feign 失败报错
         resolveAvailableAnimeId(initialParent.getTargetType(), initialParent.getTargetId());
+        Map<Long, UserSummaryDTO> userMap = commentSummarySupport.batchGetUsers(
+                List.of(userId, initialParent.getUserId()));
 
         Long rootId = initialParent.isRoot() ? initialParent.getId() : initialParent.getRootId();
         List<Long> lockIds = rootId.equals(commentId) ? List.of(rootId) : List.of(rootId, commentId);
@@ -130,8 +133,6 @@ public class CommentServiceImpl implements CommentService {
             return created;
         });
 
-        Map<Long, UserSummaryDTO> userMap = commentSummarySupport.batchGetUsers(
-                List.of(userId, reply.getReplyToUserId()));
         return CommentReplyVO.of(
                 reply, userMap.get(userId), userMap.get(reply.getReplyToUserId()), false, userId);
     }

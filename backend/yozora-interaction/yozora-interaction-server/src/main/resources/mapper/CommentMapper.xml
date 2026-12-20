@@ -16,6 +16,22 @@
         FOR UPDATE
     </select>
 
+    <!-- 按主键升序锁定本次治理涉及的全部主楼评论，确保后续独立语句可见最新子回复并统一主楼优先锁序 -->
+    <select id="lockInvolvedRootsForUpdate" resultType="java.lang.Long" flushCache="true">
+        SELECT id
+        FROM comments
+        WHERE id IN (
+            SELECT DISTINCT COALESCE(root_id, id)
+            FROM comments
+            WHERE id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+        )
+        ORDER BY id ASC
+        FOR UPDATE
+    </select>
+
     <!-- 窗口函数单次查询每条主楼最早的 N 条正常子回复 -->
     <select id="selectPreviewRepliesByRootIds"
             resultType="com.nep.yozora.interaction.comment.model.entity.Comment">
