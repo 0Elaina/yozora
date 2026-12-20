@@ -124,7 +124,7 @@
 
 ## GET /api/v1/interactions/animes/{animeId}
 
-查询番剧详情页互动概览（公开免登录，不跨服务校验番剧存在性；返回收藏人数、可见弹幕总数、有效评分人数与均分，仅当携带普通用户登录态时同步返回 `favorited`、`lastWatched` 与 `myReview`，游客或管理员访问时均为 `null`）。
+查询番剧详情页互动概览（公开免登录，不跨服务校验番剧存在性；返回收藏人数、可见弹幕总数、有效评分人数与均分、可见主楼评论总数，仅当携带普通用户登录态时同步返回 `favorited`、`lastWatched` 与 `myReview`，游客或管理员访问时均为 `null`）。
 
 **请求参数**
 
@@ -144,6 +144,7 @@
     "danmakuCount": 356,
     "ratingCount": 42,
     "averageScore": 9.3,
+    "commentCount": 18,
     "favorited": true,
     "lastWatched": {
       "episodeId": "1928374655123458001",
