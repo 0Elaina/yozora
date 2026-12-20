@@ -34,6 +34,7 @@ import com.nep.yozora.interaction.danmaku.model.enums.DanmakuStatus;
 import com.nep.yozora.interaction.danmaku.model.vo.DanmakuManageItemVO;
 import com.nep.yozora.interaction.danmaku.service.DanmakuManageService;
 import com.nep.yozora.interaction.stats.mapper.AnimeStatsMapper;
+import com.nep.yozora.interaction.stats.model.dto.AnimeCountDelta;
 import com.nep.yozora.user.api.client.UserInternalClient;
 import com.nep.yozora.user.api.model.dto.UserBatchQueryRequest;
 import com.nep.yozora.user.api.model.dto.UserSummaryDTO;
@@ -204,23 +205,27 @@ public class DanmakuManageServiceImpl implements DanmakuManageService {
 
     private void syncStatsForStatusChange(
             List<DanmakuAnimeDelta> deltas, DanmakuStatus targetStatus, OffsetDateTime now) {
-        for (DanmakuAnimeDelta delta : deltas) {
-            if (delta.getAffectedCount() == null || delta.getAffectedCount() <= 0) {
-                continue;
-            }
-            if (targetStatus == DanmakuStatus.NORMAL) {
-                animeStatsMapper.incrementDanmakuCount(delta.getAnimeId(), delta.getAffectedCount(), now);
-            } else {
-                animeStatsMapper.decrementDanmakuCount(delta.getAnimeId(), delta.getAffectedCount(), now);
-            }
+        List<AnimeCountDelta> countDeltas = deltas.stream()
+                .filter(delta -> delta.getAffectedCount() != null && delta.getAffectedCount() > 0)
+                .map(delta -> new AnimeCountDelta(delta.getAnimeId(), delta.getAffectedCount()))
+                .toList();
+        if (countDeltas.isEmpty()) {
+            return;
+        }
+        if (targetStatus == DanmakuStatus.NORMAL) {
+            animeStatsMapper.batchIncrementDanmakuCount(countDeltas, now);
+        } else {
+            animeStatsMapper.batchDecrementDanmakuCount(countDeltas, now);
         }
     }
 
     private void syncStatsForDeletion(List<DanmakuAnimeDelta> deltas, OffsetDateTime now) {
-        for (DanmakuAnimeDelta delta : deltas) {
-            if (delta.getNormalCount() != null && delta.getNormalCount() > 0) {
-                animeStatsMapper.decrementDanmakuCount(delta.getAnimeId(), delta.getNormalCount(), now);
-            }
+        List<AnimeCountDelta> countDeltas = deltas.stream()
+                .filter(delta -> delta.getNormalCount() != null && delta.getNormalCount() > 0)
+                .map(delta -> new AnimeCountDelta(delta.getAnimeId(), delta.getNormalCount()))
+                .toList();
+        if (!countDeltas.isEmpty()) {
+            animeStatsMapper.batchDecrementDanmakuCount(countDeltas, now);
         }
     }
 }

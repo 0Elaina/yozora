@@ -36,6 +36,7 @@ import com.nep.yozora.interaction.danmaku.model.enums.DanmakuMode;
 import com.nep.yozora.interaction.danmaku.model.enums.DanmakuStatus;
 import com.nep.yozora.interaction.danmaku.model.vo.DanmakuManageItemVO;
 import com.nep.yozora.interaction.stats.mapper.AnimeStatsMapper;
+import com.nep.yozora.interaction.stats.model.dto.AnimeCountDelta;
 import com.nep.yozora.user.api.client.UserInternalClient;
 import com.nep.yozora.user.api.model.dto.UserSummaryDTO;
 
@@ -142,7 +143,8 @@ class DanmakuManageServiceImplTest {
                 .thenReturn(List.of(createDelta(10L, 1, 1)));
 
         manageService.updateStatus(501L, DanmakuStatus.HIDDEN);
-        verify(animeStatsMapper).decrementDanmakuCount(eq(10L), eq(1), any(OffsetDateTime.class));
+        verify(animeStatsMapper).batchDecrementDanmakuCount(
+                eq(List.of(new AnimeCountDelta(10L, 1))), any(OffsetDateTime.class));
 
         // 同状态幂等直接返回
         existing.setStatus(DanmakuStatus.HIDDEN);
@@ -158,13 +160,14 @@ class DanmakuManageServiceImplTest {
     }
 
     @Test
-    void batchUpdateStatusRestoresAndIncrementsStats() {
-        when(danmakuMapper.updateStatusReturningDeltas(eq(List.of(501L, 502L)), eq(DanmakuStatus.NORMAL), any()))
-                .thenReturn(List.of(createDelta(10L, 2, 2)));
+    void batchUpdateStatusRestoresAcrossAnimesInSingleBatchStatsCall() {
+        when(danmakuMapper.updateStatusReturningDeltas(eq(List.of(501L, 502L, 503L)), eq(DanmakuStatus.NORMAL), any()))
+                .thenReturn(List.of(createDelta(10L, 2, 2), createDelta(11L, 1, 1)));
 
-        manageService.batchUpdateStatus(List.of(501L, 502L, 501L), DanmakuStatus.NORMAL);
+        manageService.batchUpdateStatus(List.of(501L, 502L, 503L, 501L), DanmakuStatus.NORMAL);
 
-        verify(animeStatsMapper).incrementDanmakuCount(eq(10L), eq(2), any(OffsetDateTime.class));
+        verify(animeStatsMapper).batchIncrementDanmakuCount(
+                eq(List.of(new AnimeCountDelta(10L, 2), new AnimeCountDelta(11L, 1))), any(OffsetDateTime.class));
     }
 
     @Test
@@ -175,14 +178,14 @@ class DanmakuManageServiceImplTest {
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(InteractionApiCode.DANMAKU_NOT_FOUND);
 
-        // 番剧 10 删除 2 条且删前均已隐藏（normalCount=0），番剧 11 删除 3 条其中 2 条为 NORMAL
+        // 番剧 10 删除 2 条且删前均已隐藏（normalCount=0），番剧 11 与 12 存在 NORMAL 记录应单次批量扣减
         when(danmakuMapper.softDeleteReturningDeltas(eq(List.of(601L, 602L, 603L)), any()))
-                .thenReturn(List.of(createDelta(10L, 2, 0), createDelta(11L, 3, 2)));
+                .thenReturn(List.of(createDelta(10L, 2, 0), createDelta(11L, 3, 2), createDelta(12L, 1, 1)));
 
         manageService.batchDeleteDanmakus(List.of(601L, 602L, 603L, 601L));
 
-        verify(animeStatsMapper, never()).decrementDanmakuCount(eq(10L), any(Integer.class), any());
-        verify(animeStatsMapper).decrementDanmakuCount(eq(11L), eq(2), any(OffsetDateTime.class));
+        verify(animeStatsMapper).batchDecrementDanmakuCount(
+                eq(List.of(new AnimeCountDelta(11L, 2), new AnimeCountDelta(12L, 1))), any(OffsetDateTime.class));
     }
 
     private DanmakuAnimeDelta createDelta(Long animeId, int affectedCount, int normalCount) {
