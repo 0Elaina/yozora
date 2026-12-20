@@ -53,6 +53,7 @@ class AnimeOverviewServiceImplTest {
         stats.setDanmakuCount(45);
         stats.setRatingCount(3);
         stats.setRatingSum(28L);
+        stats.setCommentCount(18);
         when(animeStatsMapper.selectById(10L)).thenReturn(stats);
         when(userFavoriteMapper.exists(any())).thenReturn(true);
         when(watchHistoryMapper.selectOne(any())).thenReturn(null);
@@ -76,6 +77,7 @@ class AnimeOverviewServiceImplTest {
         assertThat(overview.danmakuCount()).isEqualTo(45);
         assertThat(overview.ratingCount()).isEqualTo(3);
         assertThat(overview.averageScore()).isEqualByComparingTo(new BigDecimal("9.3"));
+        assertThat(overview.commentCount()).isEqualTo(18);
         assertThat(overview.favorited()).isTrue();
         assertThat(overview.lastWatched()).isNull();
         assertThat(overview.myReview()).isNotNull();
@@ -94,6 +96,7 @@ class AnimeOverviewServiceImplTest {
         assertThat(overview.danmakuCount()).isZero();
         assertThat(overview.ratingCount()).isZero();
         assertThat(overview.averageScore()).isNull();
+        assertThat(overview.commentCount()).isZero();
         assertThat(overview.favorited()).isNull();
         assertThat(overview.lastWatched()).isNull();
         assertThat(overview.myReview()).isNull();

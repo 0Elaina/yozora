@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nep.yozora.interaction.comment.mapper.CommentMapper">
+    <!-- 按主键升序查询并锁定指定评论集合，确保父子锁序一致防死锁 -->
+    <select id="selectByIdsForUpdate"
+            resultType="com.nep.yozora.interaction.comment.model.entity.Comment"
+            flushCache="true">
+        SELECT id, anime_id, target_type, target_id, root_id, parent_id, reply_to_user_id,
+               user_id, content, reply_count, like_count, status, created_at, updated_at
+        FROM comments
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        ORDER BY id ASC
+        FOR UPDATE
+    </select>
+
+    <!-- 按主键升序锁定本次治理涉及的全部主楼评论，确保后续独立语句可见最新子回复并统一主楼优先锁序 -->
+    <select id="lockInvolvedRootsForUpdate" resultType="java.lang.Long" flushCache="true">
+        SELECT id
+        FROM comments
+        WHERE id IN (
+            SELECT DISTINCT COALESCE(root_id, id)
+            FROM comments
+            WHERE id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+        )
+        ORDER BY id ASC
+        FOR UPDATE
+    </select>
+
+    <!-- 窗口函数单次查询每条主楼最早的 N 条正常子回复 -->
+    <select id="selectPreviewRepliesByRootIds"
+            resultType="com.nep.yozora.interaction.comment.model.entity.Comment">
+        SELECT id, anime_id, target_type, target_id, root_id, parent_id, reply_to_user_id,
+               user_id, content, reply_count, like_count, status, created_at, updated_at
+        FROM (
+            SELECT id, anime_id, target_type, target_id, root_id, parent_id, reply_to_user_id,
+                   user_id, content, reply_count, like_count, status, created_at, updated_at,
+                   ROW_NUMBER() OVER (PARTITION BY root_id ORDER BY created_at ASC, id ASC) AS rn
+            FROM comments
+            WHERE root_id IN
+            <foreach collection="rootIds" item="rootId" open="(" separator="," close=")">
+                #{rootId}
+            </foreach>
+              AND status = 'NORMAL'
+        ) ranked
+        WHERE rn &lt;= #{limitPerRoot}
+        ORDER BY root_id ASC, created_at ASC, id ASC
+    </select>
+
+    <!-- 按主键升序加锁批量递增主楼正常子回复数（不修改 updated_at） -->
+    <update id="batchIncrementReplyCount">
+        WITH aggregated AS (
+            SELECT v.comment_id, SUM(v.delta)::integer AS delta
+            FROM (
+                VALUES
+                <foreach collection="deltas" item="item" separator=",">
+                    (#{item.commentId}::bigint, #{item.delta}::integer)
+                </foreach>
+            ) AS v(comment_id, delta)
+            GROUP BY v.comment_id
+        ),
+        locked AS (
+            SELECT c.id, a.delta
+            FROM comments c
+            JOIN aggregated a ON c.id = a.comment_id
+            ORDER BY c.id ASC
+            FOR UPDATE OF c
+        )
+        UPDATE comments c
+        SET reply_count = c.reply_count + l.delta
+        FROM locked l
+        WHERE c.id = l.id
+    </update>
+
+    <!-- 按主键升序加锁批量递减主楼正常子回复数并做非负兜底（不修改 updated_at） -->
+    <update id="batchDecrementReplyCount">
+        WITH aggregated AS (
+            SELECT v.comment_id, SUM(v.delta)::integer AS delta
+            FROM (
+                VALUES
+                <foreach collection="deltas" item="item" separator=",">
+                    (#{item.commentId}::bigint, #{item.delta}::integer)
+                </foreach>
+            ) AS v(comment_id, delta)
+            GROUP BY v.comment_id
+        ),
+        locked AS (
+            SELECT c.id, a.delta
+            FROM comments c
+            JOIN aggregated a ON c.id = a.comment_id
+            ORDER BY c.id ASC
+            FOR UPDATE OF c
+        )
+        UPDATE comments c
+        SET reply_count = GREATEST(c.reply_count - l.delta, 0)
+        FROM locked l
+        WHERE c.id = l.id
+    </update>
+
+    <!-- 原子递增点赞总数（保持 updated_at 不变） -->
+    <update id="incrementLikeCount">
+        UPDATE comments
+        SET like_count = like_count + 1
+        WHERE id = #{commentId}
+    </update>
+
+    <!-- 原子递减点赞总数并做非负兜底（保持 updated_at 不变） -->
+    <update id="decrementLikeCount">
+        UPDATE comments
+        SET like_count = GREATEST(like_count - 1, 0)
+        WHERE id = #{commentId}
+    </update>
+
+    <!-- 按主键升序加锁条件切换治理状态，返回按番剧/主楼分组的实际翻转统计 -->
+    <select id="updateStatusReturningDeltas"
+            resultType="com.nep.yozora.interaction.comment.model.dto.CommentMutationDelta"
+            flushCache="true">
+        WITH target AS (
+            SELECT id, anime_id, root_id
+            FROM comments
+            WHERE id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+              AND status &lt;&gt; 'DELETED'
+              AND status &lt;&gt; #{targetStatus}
+            ORDER BY id ASC
+            FOR UPDATE
+        ),
+        updated AS (
+            UPDATE comments c
+            SET status = #{targetStatus},
+                updated_at = #{now}
+            FROM target t
+            WHERE c.id = t.id
+            RETURNING t.anime_id, t.root_id
+        )
+        SELECT anime_id,
+               root_id AS effective_root_id,
+               (root_id IS NULL) AS root_comment,
+               COUNT(*)::int AS affected_count,
+               COUNT(*)::int AS normal_count
+        FROM updated
+        GROUP BY anime_id, root_id
+        ORDER BY anime_id ASC, root_id ASC NULLS FIRST
+    </select>
+
+    <!-- 按主键升序加锁条件逻辑删除（删主楼时级联逻辑删除未删子回复） -->
+    <select id="softDeleteReturningDeltas"
+            resultType="com.nep.yozora.interaction.comment.model.dto.CommentMutationDelta"
+            flushCache="true">
+        WITH direct_ids AS (
+            SELECT id, root_id
+            FROM comments
+            WHERE id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+              AND status &lt;&gt; 'DELETED'
+        ),
+        deleted_root_ids AS (
+            SELECT id
+            FROM direct_ids
+            WHERE root_id IS NULL
+        ),
+        target AS (
+            SELECT id, anime_id, root_id, status
+            FROM comments
+            WHERE status &lt;&gt; 'DELETED'
+              AND (
+                  id IN (SELECT id FROM direct_ids)
+                  OR root_id IN (SELECT id FROM deleted_root_ids)
+              )
+            ORDER BY id ASC
+            FOR UPDATE
+        ),
+        deleted AS (
+            UPDATE comments c
+            SET status = 'DELETED',
+                updated_at = #{now}
+            FROM target t
+            WHERE c.id = t.id
+            RETURNING t.anime_id, t.root_id, t.status AS previous_status
+        )
+        SELECT anime_id,
+               CASE
+                   WHEN root_id IS NOT NULL AND root_id IN (SELECT id FROM deleted_root_ids) THEN NULL
+                   ELSE root_id
+               END AS effective_root_id,
+               (root_id IS NULL) AS root_comment,
+               COUNT(*)::int AS affected_count,
+               COUNT(*) FILTER (WHERE previous_status = 'NORMAL')::int AS normal_count
+        FROM deleted
+        GROUP BY anime_id, effective_root_id, root_comment
+        ORDER BY anime_id ASC, effective_root_id ASC NULLS FIRST
+    </select>
+</mapper>

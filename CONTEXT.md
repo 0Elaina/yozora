@@ -23,7 +23,7 @@ Yozora 是基于 Spring Boot + Spring Cloud 的二次元在线番剧播放与追
 - [docs/03-database-design/01-file.md](docs/03-database-design/01-file.md)：`yozora_file` 库（`file_objects`、`file_upload_sessions`、`file_process_jobs`）
 - [docs/03-database-design/02-user.md](docs/03-database-design/02-user.md)：`yozora_user` 库（`user_accounts`、`user_profiles`、`auth_sessions`）
 - [docs/03-database-design/03-anime.md](docs/03-database-design/03-anime.md)：`yozora_anime` 库（`categories`、`tags`、`animes`、`anime_tags`、`episodes`、`episode_videos`）
-- [docs/03-database-design/04-interaction.md](docs/03-database-design/04-interaction.md)：`yozora_interaction` 库（`anime_stats`、`user_favorites`、`episode_progresses`、`watch_histories`、`danmakus`、`anime_reviews`、`content_likes`）
+- [docs/03-database-design/04-interaction.md](docs/03-database-design/04-interaction.md)：`yozora_interaction` 库（`anime_stats`、`user_favorites`、`episode_progresses`、`watch_histories`、`danmakus`、`anime_reviews`、`content_likes`、`comments`）
 
 ### 接口契约
 - [docs/04-api-design/01-file-api.md](docs/04-api-design/01-file-api.md)：文件资产双端直传、管理与内部 Feign 接口
@@ -40,6 +40,7 @@ Yozora 是基于 Spring Boot + Spring Cloud 的二次元在线番剧播放与追
 - [docs/04-api-design/12-interaction-watch-api.md](docs/04-api-design/12-interaction-watch-api.md)：分集播放进度上报查询与番剧观看历史管理接口
 - [docs/04-api-design/13-interaction-danmaku-api.md](docs/04-api-design/13-interaction-danmaku-api.md)：分集点播时间轴弹幕与管理端内容治理接口
 - [docs/04-api-design/14-interaction-review-api.md](docs/04-api-design/14-interaction-review-api.md)：番剧评分、短评、共享点赞与管理端评价治理接口
+- [docs/04-api-design/15-interaction-comment-api.md](docs/04-api-design/15-interaction-comment-api.md)：番剧讨论区与分集评论、两级楼中楼回复、点赞与管理端评论治理接口
 
 ## 长期架构约定
 
@@ -50,5 +51,5 @@ Yozora 是基于 Spring Boot + Spring Cloud 的二次元在线番剧播放与追
 - **公共能力复用**：统一 `ApiResponse<T>` / RESTful 状态码 / 命令查询分离与中文提示文案；请求串联（`X-Request-Id` + MDC）、网关限流、Redis（`yozora:<domain>:*` + 强制 TTL）、RabbitMQ（直接收发领域事件 + 原生 `MessageProperties` + 重试 + 共享死信交换机）、OpenFeign 与聚合 Swagger UI 统一复用 `yozora-common` 与框架原生能力，不重复造轮子。
 - **编码风格约束**：避免在业务类定义无意义的私有常量与私有辅助方法——调优参数入配置，跨处复用的稳定常量归公共常量类，单处使用的字面量与简短逻辑直接行内书写。
 - **文件底座边界**：`yozora-file` 定位为通用对象存储与异步媒体处理底座，只管传输协议、魔数防伪、体积配额、桶安全与任务执行，不感知上游业务大类；上游绑定统一经 `FileAssetHelper` 先行调用 `batch-claim`（行锁 + 条件更新原子核验并回写 `bound_at`）再业务落库，超时未认领文件由 `FileCleanupTask` 互斥自动回收；大文件分片采用独立上传会话，合片校验通过后再落资产主表；异步处理统一落 `file_process_jobs`（支持可选幂等键 `key`、活跃规格防重与 `FileJobResult` 多态结果），由 RabbitMQ 专属单预取容器异步执行 FFmpeg 多清晰度 HLS 转码并向 `yozora.file.events` 广播终态事件，已删任务产物由 `FileJobCleanupTask` 过宽限期按前缀物理回收。
-- **核心业务边界**：番剧资料以本地维护为唯一权威数据源（不内置爬虫/第三方同步）；视频采用管理端分片直传私有桶 + FFmpeg 异步转码至公开只读 HLS 桶；弹幕为纯 HTTP 点播时间轴（单列 `status` 承载 `NORMAL`/`HIDDEN`/`DELETED` 三态治理与逻辑删除，网关对发送路径单独低频限流，不引入 Redis）；评分与短评采用单表合一 `anime_reviews`（`1~10` 整数分必填、短评正文可选，单列 `status` 承载 `NORMAL`/`BLOCKED`/`DELETED` 三态，被屏蔽移出统计且禁止用户修改或删除），短评及后续评论点赞统一复用 `content_likes` 通用点赞表；收藏以轻量管理为主，不维护多态追番状态；观看历史与分集进度采用双表无代理键复合主键解耦（清理观看历史不清除分集断点与粘性已看标记）；番剧互动统计（`anime_stats`）由 `yozora-interaction` 独占维护，不回写 `yozora-anime`，对外按独立顶层资源前缀路由避免网关通配冲突。
+- **核心业务边界**：番剧资料以本地维护为唯一权威数据源（不内置爬虫/第三方同步）；视频采用管理端分片直传私有桶 + FFmpeg 异步转码至公开只读 HLS 桶；弹幕为纯 HTTP 点播时间轴（单列 `status` 承载 `NORMAL`/`HIDDEN`/`DELETED` 三态治理与逻辑删除，网关对发送路径单独低频限流，不引入 Redis）；评分与短评采用单表合一 `anime_reviews`（`1~10` 整数分必填、短评正文可选，单列 `status` 承载 `NORMAL`/`BLOCKED`/`DELETED` 三态，被屏蔽移出统计且禁止用户修改或删除）；评论采用 `ANIME`/`EPISODE` 双挂载与两级扁平楼中楼单表 `comments`（主楼列表附带前 3 条预览回复，`anime_stats.comment_count` 仅统计 `NORMAL` 主楼数，主楼屏蔽整楼隐藏可无损恢复、删主楼级联逻辑删除未删子回复，网关对发表与回复路径单独低频限流）；短评与评论点赞统一复用 `content_likes` 通用点赞表；收藏以轻量管理为主，不维护多态追番状态；观看历史与分集进度采用双表无代理键复合主键解耦（清理观看历史不清除分集断点与粘性已看标记）；番剧互动统计（`anime_stats`）由 `yozora-interaction` 独占维护，不回写 `yozora-anime`，对外按独立顶层资源前缀路由避免网关通配冲突。
 - **配置与 Git 规范**：Nacos 命名空间固定 `yozora-dev`，遵循 `application.yml` < `Nacos shared-*.yaml` < `Nacos <service>.yaml` < 本地共享/单服务私有配置覆盖，同步镜像存放在 `config/nacos/`；以 `next` 作为当前长期演进主干（原 `main` 并行保留），采用 GitHub Flow 短分支（`feat/*` / `fix/*`）向 `next` 提 PR 合并与 `type(scope): 中文摘要` 提交；正式文档只记稳定事实与已落地契约，`CONTEXT.md` 纳入 Git 追踪（不混入 `docs/`），`AGENTS.md` 保持本地忽略不入 Git。

@@ -17,6 +17,7 @@
 | `danmaku_count` | `INTEGER` | `NOT NULL, DEFAULT 0, CHECK (danmaku_count >= 0)` | 可见弹幕总数（非负约束兜底） |
 | `rating_count` | `INTEGER` | `NOT NULL, DEFAULT 0, CHECK (rating_count >= 0)` | 有效评分人数（仅统计 `NORMAL` 状态评价） |
 | `rating_sum` | `BIGINT` | `NOT NULL, DEFAULT 0, CHECK (rating_sum >= 0)` | 有效评分总和（与 `rating_count` 配合计算均分） |
+| `comment_count` | `INTEGER` | `NOT NULL, DEFAULT 0, CHECK (comment_count >= 0)` | 可见主楼评论总数（仅统计 `root_id IS NULL` 且 `NORMAL` 主楼） |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 更新时间（UTC） |
 
@@ -24,13 +25,13 @@
 
 | 索引名 | 类型 | 字段 | 理由 |
 | :--- | :--- | :--- | :--- |
-| `anime_stats_pkey` | 主键 | `(anime_id)` | 支撑番剧详情页互动概览按 `anime_id` 单点查询及收藏/弹幕/评分增减时按主键顺序加锁批量原子更新 |
+| `anime_stats_pkey` | 主键 | `(anime_id)` | 支撑番剧详情页互动概览按 `anime_id` 单点查询及收藏/弹幕/评分/评论增减时按主键顺序加锁批量原子更新 |
 
 **关系**
 
 | 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
 | :--- | :--- | :--- | :--- |
-| 1:1（跨库逻辑引用） | `yozora-anime` / `animes` | `anime_stats.anime_id` → `animes.id` | 一部番剧最多对应一条统计行，首次发生收藏、发送弹幕或评分时惰性初始化 |
+| 1:1（跨库逻辑引用） | `yozora-anime` / `animes` | `anime_stats.anime_id` → `animes.id` | 一部番剧最多对应一条统计行，首次发生收藏、发送弹幕、评分或主楼评论时惰性初始化 |
 
 **建表 SQL**
 
@@ -41,12 +42,14 @@ CREATE TABLE anime_stats (
     danmaku_count INTEGER NOT NULL DEFAULT 0,
     rating_count INTEGER NOT NULL DEFAULT 0,
     rating_sum BIGINT NOT NULL DEFAULT 0,
+    comment_count INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_anime_stats_favorite_count CHECK (favorite_count >= 0),
     CONSTRAINT chk_anime_stats_danmaku_count CHECK (danmaku_count >= 0),
     CONSTRAINT chk_anime_stats_rating_count CHECK (rating_count >= 0),
-    CONSTRAINT chk_anime_stats_rating_sum CHECK (rating_sum >= 0)
+    CONSTRAINT chk_anime_stats_rating_sum CHECK (rating_sum >= 0),
+    CONSTRAINT chk_anime_stats_comment_count CHECK (comment_count >= 0)
 );
 
 COMMENT ON TABLE anime_stats IS '番剧互动统计表';
@@ -55,6 +58,7 @@ COMMENT ON COLUMN anime_stats.favorite_count IS '收藏人数';
 COMMENT ON COLUMN anime_stats.danmaku_count IS '可见弹幕总数';
 COMMENT ON COLUMN anime_stats.rating_count IS '有效评分人数';
 COMMENT ON COLUMN anime_stats.rating_sum IS '有效评分总和';
+COMMENT ON COLUMN anime_stats.comment_count IS '可见主楼评论总数';
 COMMENT ON COLUMN anime_stats.created_at IS '创建时间 (UTC)';
 COMMENT ON COLUMN anime_stats.updated_at IS '更新时间 (UTC)';
 ```
@@ -437,8 +441,8 @@ COMMENT ON COLUMN anime_reviews.updated_at IS '更新时间 (UTC)';
 | 字段名 | 类型 | 约束 | 说明 |
 | :--- | :--- | :--- | :--- |
 | `user_id` | `BIGINT` | `PK, NOT NULL` | 点赞用户 ID（逻辑关联 `yozora_user.user_accounts.id`） |
-| `target_type` | `VARCHAR(32)` | `PK, NOT NULL` | 目标类型：`REVIEW`=番剧短评 |
-| `target_id` | `BIGINT` | `PK, NOT NULL` | 目标主键 ID（如 `anime_reviews.id`） |
+| `target_type` | `VARCHAR(32)` | `PK, NOT NULL` | 目标类型：`REVIEW`=番剧短评，`COMMENT`=评论或回复 |
+| `target_id` | `BIGINT` | `PK, NOT NULL` | 目标主键 ID（`anime_reviews.id` 或 `comments.id`） |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 点赞时间（UTC） |
 
 **索引**
@@ -470,4 +474,117 @@ COMMENT ON COLUMN content_likes.user_id IS '点赞用户 ID';
 COMMENT ON COLUMN content_likes.target_type IS '点赞目标类型';
 COMMENT ON COLUMN content_likes.target_id IS '点赞目标主键 ID';
 COMMENT ON COLUMN content_likes.created_at IS '点赞时间 (UTC)';
+```
+
+---
+
+## comments 表
+
+存储番剧讨论区与分集评论区的两级扁平楼中楼评论与回复记录（双挂载单表统一承载，主楼 `root_id IS NULL`，子回复 `root_id = 主楼 ID`）。
+
+**字段**
+
+| 字段名 | 类型 | 约束 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | `PK` | 评论主键 ID（应用层雪花算法生成） |
+| `anime_id` | `BIGINT` | `NOT NULL` | 所属番剧 ID（逻辑关联 `yozora_anime.animes.id`，由服务端权威写入） |
+| `target_type` | `VARCHAR(32)` | `NOT NULL` | 挂载目标类型：`ANIME`=番剧讨论区，`EPISODE`=分集评论区 |
+| `target_id` | `BIGINT` | `NOT NULL` | 挂载目标主键 ID（`animes.id` 或 `episodes.id`） |
+| `root_id` | `BIGINT` | — | 所属主楼评论 ID（主楼为 `NULL`，子回复指向主楼 `comments.id`） |
+| `parent_id` | `BIGINT` | — | 直接回复的父评论 ID（主楼为 `NULL`，回复主楼时等于 `root_id`） |
+| `reply_to_user_id` | `BIGINT` | — | 被回复评论作者用户 ID（主楼为 `NULL`，回复子回复时用于展示被回复者昵称） |
+| `user_id` | `BIGINT` | `NOT NULL` | 发表用户 ID（逻辑关联 `yozora_user.user_accounts.id`） |
+| `content` | `VARCHAR(2048)` | `NOT NULL` | 评论正文内容（业务上限 1000 字符，底层长度放宽兜底） |
+| `reply_count` | `INTEGER` | `NOT NULL, DEFAULT 0, CHECK (reply_count >= 0)` | 正常子回复总数（仅主楼维护，与子回复变更同事务原子维护） |
+| `like_count` | `INTEGER` | `NOT NULL, DEFAULT 0, CHECK (like_count >= 0)` | 点赞总数（非负约束兜底，与 `content_likes` 同事务维护） |
+| `status` | `VARCHAR(32)` | `NOT NULL, DEFAULT 'NORMAL'` | 治理状态：`NORMAL`=正常可见，`BLOCKED`=管理员屏蔽，`DELETED`=逻辑删除 |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 更新时间（UTC，点赞与回复计数变更不刷新该时间） |
+
+**索引**
+
+| 索引名 | 类型 | 字段 | 理由 |
+| :--- | :--- | :--- | :--- |
+| `comments_pkey` | 主键 | `(id)` | 支撑单条评论查询、按 `id ASC` 顺序加锁防死锁及管理端批量治理 |
+| `idx_comments_target_hot` | 部分普通索引 | `(target_type, target_id, like_count DESC, created_at DESC, id DESC) WHERE root_id IS NULL AND status = 'NORMAL'` | 支撑 C 端主楼评论默认按热门（点赞数）倒序分页 |
+| `idx_comments_target_latest` | 部分普通索引 | `(target_type, target_id, created_at DESC, id DESC) WHERE root_id IS NULL AND status = 'NORMAL'` | 支撑 C 端主楼评论按最新发布时间倒序分页 |
+| `idx_comments_root_replies` | 部分普通索引 | `(root_id, created_at ASC, id ASC) WHERE root_id IS NOT NULL AND status = 'NORMAL'` | 支撑窗口函数一次性拉取各主楼前 3 条预览回复及展开子回复按时间正序分页 |
+| `idx_comments_root_active` | 部分普通索引 | `(root_id) WHERE root_id IS NOT NULL AND status <> 'DELETED'` | 支撑删除主楼时快速定位并级联逻辑删除其下未删子回复 |
+| `idx_comments_user_created` | 部分普通索引 | `(user_id, created_at DESC, id DESC) WHERE status <> 'DELETED'` | 支撑 C 端个人中心「我的评论」按创建时间倒序分页 |
+| `idx_comments_manage_created` | 部分普通索引 | `(created_at DESC, id DESC) WHERE status <> 'DELETED'` | 支撑管理端评论列表默认倒序分页与时间范围筛选 |
+| `idx_comments_manage_anime` | 部分普通索引 | `(anime_id, created_at DESC, id DESC) WHERE status <> 'DELETED'` | 支撑管理端按番剧维度筛选整部番及各分集评论 |
+
+**关系**
+
+| 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
+| :--- | :--- | :--- | :--- |
+| N:1（跨库逻辑引用） | `yozora-user` / `user_accounts` | `comments.user_id`、`reply_to_user_id` → `user_accounts.id` | C 端批量回填昵称与头像，管理端批量回填用户名与昵称 |
+| N:1（跨库逻辑引用） | `yozora-anime` / `animes`、`episodes` | `anime_id` → `animes.id`、`target_id` → `animes.id`/`episodes.id` | 发表与回复前校验对应番剧或分集处于上架可用状态 |
+| N:1（自引用） | `yozora-interaction` / `comments` | `root_id`、`parent_id` → `comments.id` | 两级楼中楼层级关系，删主楼级联逻辑删除未删子回复 |
+
+**建表 SQL**
+
+```sql
+CREATE TABLE comments (
+    id BIGINT PRIMARY KEY,
+    anime_id BIGINT NOT NULL,
+    target_type VARCHAR(32) NOT NULL,
+    target_id BIGINT NOT NULL,
+    root_id BIGINT,
+    parent_id BIGINT,
+    reply_to_user_id BIGINT,
+    user_id BIGINT NOT NULL,
+    content VARCHAR(2048) NOT NULL,
+    reply_count INTEGER NOT NULL DEFAULT 0,
+    like_count INTEGER NOT NULL DEFAULT 0,
+    status VARCHAR(32) NOT NULL DEFAULT 'NORMAL',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_comments_reply_count CHECK (reply_count >= 0),
+    CONSTRAINT chk_comments_like_count CHECK (like_count >= 0)
+);
+
+CREATE INDEX idx_comments_target_hot
+    ON comments (target_type, target_id, like_count DESC, created_at DESC, id DESC)
+    WHERE root_id IS NULL AND status = 'NORMAL';
+
+CREATE INDEX idx_comments_target_latest
+    ON comments (target_type, target_id, created_at DESC, id DESC)
+    WHERE root_id IS NULL AND status = 'NORMAL';
+
+CREATE INDEX idx_comments_root_replies
+    ON comments (root_id, created_at ASC, id ASC)
+    WHERE root_id IS NOT NULL AND status = 'NORMAL';
+
+CREATE INDEX idx_comments_root_active
+    ON comments (root_id)
+    WHERE root_id IS NOT NULL AND status <> 'DELETED';
+
+CREATE INDEX idx_comments_user_created
+    ON comments (user_id, created_at DESC, id DESC)
+    WHERE status <> 'DELETED';
+
+CREATE INDEX idx_comments_manage_created
+    ON comments (created_at DESC, id DESC)
+    WHERE status <> 'DELETED';
+
+CREATE INDEX idx_comments_manage_anime
+    ON comments (anime_id, created_at DESC, id DESC)
+    WHERE status <> 'DELETED';
+
+COMMENT ON TABLE comments IS '番剧讨论区与分集评论表';
+COMMENT ON COLUMN comments.id IS '评论主键 ID';
+COMMENT ON COLUMN comments.anime_id IS '所属番剧 ID';
+COMMENT ON COLUMN comments.target_type IS '挂载目标类型';
+COMMENT ON COLUMN comments.target_id IS '挂载目标主键 ID';
+COMMENT ON COLUMN comments.root_id IS '所属主楼评论 ID (主楼为空)';
+COMMENT ON COLUMN comments.parent_id IS '直接回复的父评论 ID (主楼为空)';
+COMMENT ON COLUMN comments.reply_to_user_id IS '被回复评论作者用户 ID (主楼为空)';
+COMMENT ON COLUMN comments.user_id IS '发表用户 ID';
+COMMENT ON COLUMN comments.content IS '评论正文内容';
+COMMENT ON COLUMN comments.reply_count IS '正常子回复总数 (仅主楼维护)';
+COMMENT ON COLUMN comments.like_count IS '点赞总数';
+COMMENT ON COLUMN comments.status IS '评论治理状态';
+COMMENT ON COLUMN comments.created_at IS '创建时间 (UTC)';
+COMMENT ON COLUMN comments.updated_at IS '更新时间 (UTC)';
 ```

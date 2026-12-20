@@ -32,6 +32,8 @@ public class AnimeStats {
 
     private Long ratingSum;
 
+    private Integer commentCount;
+
     @TableField(fill = FieldFill.INSERT)
     private OffsetDateTime createdAt;
 
@@ -63,5 +65,11 @@ public class AnimeStats {
         }
         return BigDecimal.valueOf(stats.getRatingSum())
                 .divide(BigDecimal.valueOf(count), 1, RoundingMode.HALF_UP);
+    }
+
+    public static int getCommentCount(AnimeStats stats) {
+        return stats != null && stats.getCommentCount() != null
+                ? stats.getCommentCount()
+                : 0;
     }
 }

@@ -136,4 +136,50 @@ public interface AnimeStatsMapper extends BaseMapper<AnimeStats> {
             @Param("animeId") Long animeId,
             @Param("scoreDelta") int scoreDelta,
             @Param("now") OffsetDateTime now);
+
+    /**
+     * 批量原子递增番剧可见主楼评论总数（按 animeId 升序聚合写入，不存在时自动初始化）
+     *
+     * @param deltas 番剧主楼评论增量列表，须非空
+     * @param now    当前 UTC 时间
+     * @return 受影响行数
+     */
+    int batchIncrementCommentCount(
+            @Param("deltas") List<AnimeCountDelta> deltas,
+            @Param("now") OffsetDateTime now);
+
+    /**
+     * 批量原子递减番剧可见主楼评论总数（按 animeId 升序加行锁，下限保护为 0）
+     *
+     * @param deltas 番剧主楼评论减量列表，须非空
+     * @param now    当前 UTC 时间
+     * @return 受影响行数
+     */
+    int batchDecrementCommentCount(
+            @Param("deltas") List<AnimeCountDelta> deltas,
+            @Param("now") OffsetDateTime now);
+
+    /**
+     * 原子递增指定番剧的可见主楼评论总数（复用批量实现）
+     *
+     * @param animeId 番剧 ID
+     * @param delta   递增数量，须大于 0
+     * @param now     当前 UTC 时间
+     * @return 受影响行数
+     */
+    default int incrementCommentCount(Long animeId, int delta, OffsetDateTime now) {
+        return batchIncrementCommentCount(List.of(new AnimeCountDelta(animeId, delta)), now);
+    }
+
+    /**
+     * 原子递减指定番剧的可见主楼评论总数（复用批量实现）
+     *
+     * @param animeId 番剧 ID
+     * @param delta   递减数量，须大于 0
+     * @param now     当前 UTC 时间
+     * @return 受影响行数
+     */
+    default int decrementCommentCount(Long animeId, int delta, OffsetDateTime now) {
+        return batchDecrementCommentCount(List.of(new AnimeCountDelta(animeId, delta)), now);
+    }
 }

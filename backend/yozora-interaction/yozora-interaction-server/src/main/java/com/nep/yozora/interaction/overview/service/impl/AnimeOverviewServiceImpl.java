@@ -38,12 +38,13 @@ public class AnimeOverviewServiceImpl implements AnimeOverviewService {
      */
     @Override
     public AnimeInteractionOverviewVO getAnimeOverview(Long animeId, Long userId) {
-        // 查询番剧统计信息并获取收藏数、弹幕数与评分概览
+        // 查询番剧统计信息并获取收藏数、弹幕数、评分概览与主楼评论数
         AnimeStats stats = animeStatsMapper.selectById(animeId);
         int favoriteCount = AnimeStats.getFavoriteCount(stats);
         int danmakuCount = AnimeStats.getDanmakuCount(stats);
         int ratingCount = AnimeStats.getRatingCount(stats);
         BigDecimal averageScore = AnimeStats.getAverageScore(stats);
+        int commentCount = AnimeStats.getCommentCount(stats);
 
         // 已登录时查询当前用户收藏状态、上次观看记录与个人评价摘要
         Boolean favorited = null;
@@ -75,6 +76,7 @@ public class AnimeOverviewServiceImpl implements AnimeOverviewService {
                 .danmakuCount(danmakuCount)
                 .ratingCount(ratingCount)
                 .averageScore(averageScore)
+                .commentCount(commentCount)
                 .favorited(favorited)
                 .lastWatched(lastWatched)
                 .myReview(myReview)
