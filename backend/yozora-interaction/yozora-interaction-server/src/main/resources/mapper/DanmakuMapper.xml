@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nep.yozora.interaction.danmaku.mapper.DanmakuMapper">
+    <!-- 取分集最新 N 条正常弹幕后按时间轴与主键升序返回 -->
+    <select id="selectLatestNormalByEpisode"
+            resultType="com.nep.yozora.interaction.danmaku.model.entity.Danmaku">
+        SELECT id, anime_id, episode_id, user_id, time_ms, mode, color, content, status, created_at, updated_at
+        FROM (
+            SELECT id, anime_id, episode_id, user_id, time_ms, mode, color, content, status, created_at, updated_at
+            FROM danmakus
+            WHERE episode_id = #{episodeId}
+              AND status = 'NORMAL'
+            ORDER BY id DESC
+            LIMIT #{limit}
+        ) latest
+        ORDER BY time_ms ASC, id ASC
+    </select>
+
+    <!-- 按主键升序加行锁条件切换治理状态，返回按番剧分组的实际翻转行数 -->
+    <select id="updateStatusReturningDeltas"
+            resultType="com.nep.yozora.interaction.danmaku.model.dto.DanmakuAnimeDelta"
+            flushCache="true">
+        WITH target AS (
+            SELECT id, anime_id
+            FROM danmakus
+            WHERE id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+              AND status &lt;&gt; 'DELETED'
+              AND status &lt;&gt; #{targetStatus}
+            ORDER BY id ASC
+            FOR UPDATE
+        ),
+        updated AS (
+            UPDATE danmakus d
+            SET status = #{targetStatus},
+                updated_at = #{now}
+            FROM target t
+            WHERE d.id = t.id
+            RETURNING t.anime_id
+        )
+        SELECT anime_id,
+               COUNT(*)::int AS affected_count,
+               COUNT(*)::int AS normal_count
+        FROM updated
+        GROUP BY anime_id
+        ORDER BY anime_id ASC
+    </select>
+
+    <!-- 按主键升序加行锁条件逻辑删除，返回按番剧分组的总删数与原 NORMAL 数量 -->
+    <select id="softDeleteReturningDeltas"
+            resultType="com.nep.yozora.interaction.danmaku.model.dto.DanmakuAnimeDelta"
+            flushCache="true">
+        WITH target AS (
+            SELECT id, anime_id, status
+            FROM danmakus
+            WHERE id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+              AND status &lt;&gt; 'DELETED'
+            ORDER BY id ASC
+            FOR UPDATE
+        ),
+        deleted AS (
+            UPDATE danmakus d
+            SET status = 'DELETED',
+                updated_at = #{now}
+            FROM target t
+            WHERE d.id = t.id
+            RETURNING t.anime_id, t.status AS previous_status
+        )
+        SELECT anime_id,
+               COUNT(*)::int AS affected_count,
+               COUNT(*) FILTER (WHERE previous_status = 'NORMAL')::int AS normal_count
+        FROM deleted
+        GROUP BY anime_id
+        ORDER BY anime_id ASC
+    </select>
+</mapper>

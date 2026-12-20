@@ -28,4 +28,30 @@ public interface AnimeStatsMapper extends BaseMapper<AnimeStats> {
      * @return 受影响行数
      */
     int decrementFavoriteCount(@Param("animeId") Long animeId, @Param("now") OffsetDateTime now);
+
+    /**
+     * 原子递增指定番剧的可见弹幕总数，不存在统计记录时自动初始化
+     *
+     * @param animeId 番剧 ID
+     * @param delta   递增数量，须大于 0
+     * @param now     当前 UTC 时间
+     * @return 受影响行数
+     */
+    int incrementDanmakuCount(
+            @Param("animeId") Long animeId,
+            @Param("delta") int delta,
+            @Param("now") OffsetDateTime now);
+
+    /**
+     * 原子递减指定番剧的可见弹幕总数（下限保护为 0）
+     *
+     * @param animeId 番剧 ID
+     * @param delta   递减数量，须大于 0
+     * @param now     当前 UTC 时间
+     * @return 受影响行数
+     */
+    int decrementDanmakuCount(
+            @Param("animeId") Long animeId,
+            @Param("delta") int delta,
+            @Param("now") OffsetDateTime now);
 }

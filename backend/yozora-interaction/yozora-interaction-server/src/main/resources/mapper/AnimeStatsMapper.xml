@@ -17,4 +17,21 @@
             updated_at = #{now}
         WHERE anime_id = #{animeId}
     </update>
+
+    <!-- 原子递增番剧可见弹幕总数，首次写入时自动初始化记录 -->
+    <insert id="incrementDanmakuCount">
+        INSERT INTO anime_stats (anime_id, danmaku_count, created_at, updated_at)
+        VALUES (#{animeId}, #{delta}, #{now}, #{now})
+        ON CONFLICT (anime_id) DO UPDATE
+        SET danmaku_count = anime_stats.danmaku_count + #{delta},
+            updated_at = #{now}
+    </insert>
+
+    <!-- 原子递减番剧可见弹幕总数并做非负兜底 -->
+    <update id="decrementDanmakuCount">
+        UPDATE anime_stats
+        SET danmaku_count = GREATEST(danmaku_count - #{delta}, 0),
+            updated_at = #{now}
+        WHERE anime_id = #{animeId}
+    </update>
 </mapper>
