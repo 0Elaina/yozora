@@ -3,13 +3,13 @@ name: CI
 on:
   push:
     branches:
-      - main
+      - next
     paths:
       - "backend/**"
       - ".github/workflows/ci.yml"
   pull_request:
     branches:
-      - main
+      - next
     paths:
       - "backend/**"
       - ".github/workflows/ci.yml"

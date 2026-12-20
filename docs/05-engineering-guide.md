@@ -86,6 +86,6 @@
 
 ## 6. 持续集成（CI）与 Git 规范
 
-- **GitHub Actions CI**：工作流位于 `.github/workflows/ci.yml`，在 `push` / `pull_request` 至 `main` 分支且改动命中 `backend/**` 或工作流文件时触发（支持 `workflow_dispatch` 手动触发，同分支并发任务自动取消旧运行）；在 `ubuntu-latest` + Temurin JDK 21 环境（开启 `backend/**/pom.xml` 粒度 Maven 缓存）执行 `./mvnw -B -ntp clean package -DskipTests`，校验全模块编译与 Spring Boot 打包完整性（后续初始化 `frontend/` 后补充前端构建任务）。
-- **分支模型**：采用 GitHub Flow，`main` 主干始终保持可编译打包；按功能或修复切短生命周期分支（`feat/<名称>` / `fix/<名称>`），验收合入 `main` 后清理已完成分支。
+- **GitHub Actions CI**：工作流位于 `.github/workflows/ci.yml`，在 `push` / `pull_request` 至 `next` 分支且改动命中 `backend/**` 或工作流文件时触发（支持 `workflow_dispatch` 手动触发，同分支并发任务自动取消旧运行）；在 `ubuntu-latest` + Temurin JDK 21 环境（开启 `backend/**/pom.xml` 粒度 Maven 缓存）执行 `./mvnw -B -ntp clean package -DskipTests`，校验全模块编译与 Spring Boot 打包完整性（后续初始化 `frontend/` 后补充前端构建任务）。
+- **分支模型**：采用 GitHub Flow，以 `next` 作为当前长期演进主干（原 `main` 并行保留），主干始终保持可编译打包；按功能或修复从 `next` 切短生命周期分支（`feat/<名称>` / `fix/<名称>`），推送远端向 `next` 发起 PR 并经 CI 与评审合入后清理已完成分支。
 - **提交信息格式**：采用 Conventional Commits 英文前缀 + 中文摘要，格式为 `type(scope): 中文简短摘要`（常用类型：`feat`、`fix`、`docs`、`refactor`、`ci`、`chore`、`perf`、`style`，无特定模块范围时可省略 `(scope)`）。
