@@ -15,6 +15,8 @@
 | `anime_id` | `BIGINT` | `PK` | 番剧 ID（逻辑关联 `yozora_anime.animes.id`，上游输入主键） |
 | `favorite_count` | `INTEGER` | `NOT NULL, DEFAULT 0, CHECK (favorite_count >= 0)` | 收藏人数（非负约束兜底） |
 | `danmaku_count` | `INTEGER` | `NOT NULL, DEFAULT 0, CHECK (danmaku_count >= 0)` | 可见弹幕总数（非负约束兜底） |
+| `rating_count` | `INTEGER` | `NOT NULL, DEFAULT 0, CHECK (rating_count >= 0)` | 有效评分人数（仅统计 `NORMAL` 状态评价） |
+| `rating_sum` | `BIGINT` | `NOT NULL, DEFAULT 0, CHECK (rating_sum >= 0)` | 有效评分总和（与 `rating_count` 配合计算均分） |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 更新时间（UTC） |
 
@@ -22,13 +24,13 @@
 
 | 索引名 | 类型 | 字段 | 理由 |
 | :--- | :--- | :--- | :--- |
-| `anime_stats_pkey` | 主键 | `(anime_id)` | 支撑番剧详情页互动概览按 `anime_id` 单点查询及收藏/弹幕增减时按主键原子 Upsert 计数 |
+| `anime_stats_pkey` | 主键 | `(anime_id)` | 支撑番剧详情页互动概览按 `anime_id` 单点查询及收藏/弹幕/评分增减时按主键顺序加锁批量原子更新 |
 
 **关系**
 
 | 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
 | :--- | :--- | :--- | :--- |
-| 1:1（跨库逻辑引用） | `yozora-anime` / `animes` | `anime_stats.anime_id` → `animes.id` | 一部番剧最多对应一条统计行，首次发生收藏或发送弹幕时惰性初始化 |
+| 1:1（跨库逻辑引用） | `yozora-anime` / `animes` | `anime_stats.anime_id` → `animes.id` | 一部番剧最多对应一条统计行，首次发生收藏、发送弹幕或评分时惰性初始化 |
 
 **建表 SQL**
 
@@ -37,16 +39,22 @@ CREATE TABLE anime_stats (
     anime_id BIGINT PRIMARY KEY,
     favorite_count INTEGER NOT NULL DEFAULT 0,
     danmaku_count INTEGER NOT NULL DEFAULT 0,
+    rating_count INTEGER NOT NULL DEFAULT 0,
+    rating_sum BIGINT NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_anime_stats_favorite_count CHECK (favorite_count >= 0),
-    CONSTRAINT chk_anime_stats_danmaku_count CHECK (danmaku_count >= 0)
+    CONSTRAINT chk_anime_stats_danmaku_count CHECK (danmaku_count >= 0),
+    CONSTRAINT chk_anime_stats_rating_count CHECK (rating_count >= 0),
+    CONSTRAINT chk_anime_stats_rating_sum CHECK (rating_sum >= 0)
 );
 
 COMMENT ON TABLE anime_stats IS '番剧互动统计表';
 COMMENT ON COLUMN anime_stats.anime_id IS '番剧 ID';
 COMMENT ON COLUMN anime_stats.favorite_count IS '收藏人数';
 COMMENT ON COLUMN anime_stats.danmaku_count IS '可见弹幕总数';
+COMMENT ON COLUMN anime_stats.rating_count IS '有效评分人数';
+COMMENT ON COLUMN anime_stats.rating_sum IS '有效评分总和';
 COMMENT ON COLUMN anime_stats.created_at IS '创建时间 (UTC)';
 COMMENT ON COLUMN anime_stats.updated_at IS '更新时间 (UTC)';
 ```
@@ -319,4 +327,147 @@ COMMENT ON COLUMN danmakus.content IS '弹幕正文内容';
 COMMENT ON COLUMN danmakus.status IS '弹幕治理状态';
 COMMENT ON COLUMN danmakus.created_at IS '创建时间 (UTC)';
 COMMENT ON COLUMN danmakus.updated_at IS '更新时间 (UTC)';
+```
+
+---
+
+## anime_reviews 表
+
+存储普通用户对番剧的评分与可选短评记录（单表合一，每人每部番剧最多保留一条未删除记录）。
+
+**字段**
+
+| 字段名 | 类型 | 约束 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | `PK` | 评价主键 ID（应用层雪花算法生成） |
+| `anime_id` | `BIGINT` | `NOT NULL` | 所属番剧 ID（逻辑关联 `yozora_anime.animes.id`） |
+| `user_id` | `BIGINT` | `NOT NULL` | 评价用户 ID（逻辑关联 `yozora_user.user_accounts.id`） |
+| `score` | `SMALLINT` | `NOT NULL, CHECK (score BETWEEN 1 AND 10)` | 番剧评分（1~10 整数分） |
+| `content` | `VARCHAR(1024)` | — | 短评正文内容（纯打分时为 `NULL`，业务上限 500 字符） |
+| `like_count` | `INTEGER` | `NOT NULL, DEFAULT 0, CHECK (like_count >= 0)` | 点赞总数（非负约束兜底，与 `content_likes` 同事务维护） |
+| `status` | `VARCHAR(32)` | `NOT NULL, DEFAULT 'NORMAL'` | 治理状态：`NORMAL`=正常可见，`BLOCKED`=管理员屏蔽，`DELETED`=逻辑删除 |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 更新时间（UTC，点赞不刷新该时间） |
+
+**索引**
+
+| 索引名 | 类型 | 字段 | 理由 |
+| :--- | :--- | :--- | :--- |
+| `anime_reviews_pkey` | 主键 | `(id)` | 支撑单条评价查询、点赞校验及管理端按主键顺序加锁批量状态变更/逻辑删除 |
+| `uk_anime_reviews_user_anime` | 部分唯一索引 | `(user_id, anime_id) WHERE status <> 'DELETED'` | 保证每人每部番剧最多保留一条未删除评价，并支撑详情页 `myReview` 与 `PUT` 幂等加锁查询 |
+| `idx_anime_reviews_anime_hot` | 部分普通索引 | `(anime_id, like_count DESC, created_at DESC, id DESC) WHERE status = 'NORMAL' AND content IS NOT NULL` | 支撑 C 端番剧公开短评默认按热门（点赞数）倒序分页 |
+| `idx_anime_reviews_anime_latest` | 部分普通索引 | `(anime_id, created_at DESC, id DESC) WHERE status = 'NORMAL' AND content IS NOT NULL` | 支撑 C 端番剧公开短评按最新发布时间倒序分页 |
+| `idx_anime_reviews_anime_score` | 部分普通索引 | `(anime_id, score DESC, created_at DESC, id DESC) WHERE status = 'NORMAL' AND content IS NOT NULL` | 支撑 C 端番剧公开短评按高分/低分正反向扫描分页 |
+| `idx_anime_reviews_user_updated` | 部分普通索引 | `(user_id, updated_at DESC, id DESC) WHERE status <> 'DELETED'` | 支撑 C 端个人中心「我的评价」按最近更新时间倒序分页 |
+| `idx_anime_reviews_manage_created` | 部分普通索引 | `(created_at DESC, id DESC) WHERE status <> 'DELETED'` | 支撑管理端评价列表默认倒序分页与发送时间范围筛选 |
+| `idx_anime_reviews_manage_anime` | 部分普通索引 | `(anime_id, created_at DESC, id DESC) WHERE status <> 'DELETED'` | 支撑管理端按番剧维度筛选评价并按创建时间倒序分页 |
+
+**关系**
+
+| 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
+| :--- | :--- | :--- | :--- |
+| N:1（跨库逻辑引用） | `yozora-user` / `user_accounts` | `anime_reviews.user_id` → `user_accounts.id` | 仅普通用户可发表、编辑或删除本人评价；C 端回填作者昵称头像，管理端回填用户名与昵称 |
+| N:1（跨库逻辑引用） | `yozora-anime` / `animes` | `anime_reviews.anime_id` → `animes.id` | 发表或修改前校验番剧已上架；个人评价与管理端列表批量回填番剧摘要 |
+
+**建表 SQL**
+
+```sql
+CREATE TABLE anime_reviews (
+    id BIGINT PRIMARY KEY,
+    anime_id BIGINT NOT NULL,
+    user_id BIGINT NOT NULL,
+    score SMALLINT NOT NULL,
+    content VARCHAR(1024),
+    like_count INTEGER NOT NULL DEFAULT 0,
+    status VARCHAR(32) NOT NULL DEFAULT 'NORMAL',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_anime_reviews_score CHECK (score BETWEEN 1 AND 10),
+    CONSTRAINT chk_anime_reviews_like_count CHECK (like_count >= 0)
+);
+
+CREATE UNIQUE INDEX uk_anime_reviews_user_anime
+    ON anime_reviews (user_id, anime_id)
+    WHERE status <> 'DELETED';
+
+CREATE INDEX idx_anime_reviews_anime_hot
+    ON anime_reviews (anime_id, like_count DESC, created_at DESC, id DESC)
+    WHERE status = 'NORMAL' AND content IS NOT NULL;
+
+CREATE INDEX idx_anime_reviews_anime_latest
+    ON anime_reviews (anime_id, created_at DESC, id DESC)
+    WHERE status = 'NORMAL' AND content IS NOT NULL;
+
+CREATE INDEX idx_anime_reviews_anime_score
+    ON anime_reviews (anime_id, score DESC, created_at DESC, id DESC)
+    WHERE status = 'NORMAL' AND content IS NOT NULL;
+
+CREATE INDEX idx_anime_reviews_user_updated
+    ON anime_reviews (user_id, updated_at DESC, id DESC)
+    WHERE status <> 'DELETED';
+
+CREATE INDEX idx_anime_reviews_manage_created
+    ON anime_reviews (created_at DESC, id DESC)
+    WHERE status <> 'DELETED';
+
+CREATE INDEX idx_anime_reviews_manage_anime
+    ON anime_reviews (anime_id, created_at DESC, id DESC)
+    WHERE status <> 'DELETED';
+
+COMMENT ON TABLE anime_reviews IS '番剧评分与短评表';
+COMMENT ON COLUMN anime_reviews.id IS '评价主键 ID';
+COMMENT ON COLUMN anime_reviews.anime_id IS '所属番剧 ID';
+COMMENT ON COLUMN anime_reviews.user_id IS '评价用户 ID';
+COMMENT ON COLUMN anime_reviews.score IS '番剧评分 (1-10)';
+COMMENT ON COLUMN anime_reviews.content IS '短评正文内容 (纯打分时为空)';
+COMMENT ON COLUMN anime_reviews.like_count IS '点赞总数';
+COMMENT ON COLUMN anime_reviews.status IS '评价治理状态';
+COMMENT ON COLUMN anime_reviews.created_at IS '创建时间 (UTC)';
+COMMENT ON COLUMN anime_reviews.updated_at IS '更新时间 (UTC)';
+```
+
+---
+
+## content_likes 表
+
+存储跨子域共享的用户互动内容点赞关系（复合主键天然防重，统一承载短评及后续评论点赞）。
+
+**字段**
+
+| 字段名 | 类型 | 约束 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `user_id` | `BIGINT` | `PK, NOT NULL` | 点赞用户 ID（逻辑关联 `yozora_user.user_accounts.id`） |
+| `target_type` | `VARCHAR(32)` | `PK, NOT NULL` | 目标类型：`REVIEW`=番剧短评 |
+| `target_id` | `BIGINT` | `PK, NOT NULL` | 目标主键 ID（如 `anime_reviews.id`） |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 点赞时间（UTC） |
+
+**索引**
+
+| 索引名 | 类型 | 字段 | 理由 |
+| :--- | :--- | :--- | :--- |
+| `content_likes_pkey` | 复合主键 | `(user_id, target_type, target_id)` | 保证同一用户不重复点赞同一内容，并支撑列表分页按 `user_id + target_type + target_id IN (...)` 批量回查点赞态及精准取消点赞 |
+
+**关系**
+
+| 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
+| :--- | :--- | :--- | :--- |
+| N:1（跨库逻辑引用） | `yozora-user` / `user_accounts` | `content_likes.user_id` → `user_accounts.id` | 仅普通用户账号可写入与删除点赞记录 |
+| N:1（多态逻辑引用） | `yozora-interaction` / `anime_reviews` 等 | `(target_type, target_id)` → 目标表主键 | 通过 `target_type` 区分目标业务表，与目标表 `like_count` 同事务维护 |
+
+**建表 SQL**
+
+```sql
+CREATE TABLE content_likes (
+    user_id BIGINT NOT NULL,
+    target_type VARCHAR(32) NOT NULL,
+    target_id BIGINT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, target_type, target_id)
+);
+
+COMMENT ON TABLE content_likes IS '用户互动内容通用点赞表';
+COMMENT ON COLUMN content_likes.user_id IS '点赞用户 ID';
+COMMENT ON COLUMN content_likes.target_type IS '点赞目标类型';
+COMMENT ON COLUMN content_likes.target_id IS '点赞目标主键 ID';
+COMMENT ON COLUMN content_likes.created_at IS '点赞时间 (UTC)';
 ```
