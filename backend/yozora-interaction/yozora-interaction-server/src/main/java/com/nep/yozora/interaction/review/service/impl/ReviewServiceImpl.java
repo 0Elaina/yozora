@@ -124,8 +124,8 @@ public class ReviewServiceImpl implements ReviewService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void deleteOwnReview(Long userId, Long reviewId) {
-        // 不校验番剧当前上架状态，确保下架番剧的本人正常评价仍可删除；已屏蔽评价禁止自删
-        AnimeReview review = animeReviewMapper.selectById(reviewId);
+        // 事务内按主键锁定评价行，避免并发修改评分时按旧分值扣减导致统计漂移
+        AnimeReview review = animeReviewMapper.selectByIdForUpdate(reviewId);
         if (review == null || review.getStatus() == ReviewStatus.DELETED) {
             throw new BusinessException(InteractionApiCode.REVIEW_NOT_FOUND);
         }
@@ -136,17 +136,12 @@ public class ReviewServiceImpl implements ReviewService {
             throw new BusinessException(InteractionApiCode.REVIEW_BLOCKED_RESTRICTED);
         }
 
-        // 条件更新确保并发重复删除时不重复扣减番剧评分统计
+        // 持有行锁后更新状态并按锁定记录的实际分值扣减番剧评分统计
         OffsetDateTime now = TimeUtils.utcNow();
-        int updated = animeReviewMapper.update(null, new LambdaUpdateWrapper<AnimeReview>()
+        animeReviewMapper.update(null, new LambdaUpdateWrapper<AnimeReview>()
                 .set(AnimeReview::getStatus, ReviewStatus.DELETED)
                 .set(AnimeReview::getUpdatedAt, now)
-                .eq(AnimeReview::getId, reviewId)
-                .eq(AnimeReview::getUserId, userId)
-                .eq(AnimeReview::getStatus, ReviewStatus.NORMAL));
-        if (updated == 0) {
-            throw new BusinessException(InteractionApiCode.REVIEW_NOT_FOUND);
-        }
+                .eq(AnimeReview::getId, reviewId));
         animeStatsMapper.decrementRatingStats(review.getAnimeId(), review.getScore(), now);
     }
 

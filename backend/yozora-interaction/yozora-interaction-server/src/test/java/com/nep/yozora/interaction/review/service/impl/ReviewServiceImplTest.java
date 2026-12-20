@@ -147,20 +147,20 @@ class ReviewServiceImplTest {
     @Test
     void deleteOwnReviewHandlesNormalBlockedAndOtherUser() {
         AnimeReview normal = createReview(8001L, 10L, 1001L, 8, "好看", ReviewStatus.NORMAL);
-        when(animeReviewMapper.selectById(8001L)).thenReturn(normal);
+        when(animeReviewMapper.selectByIdForUpdate(8001L)).thenReturn(normal);
         when(animeReviewMapper.update(isNull(), any())).thenReturn(1);
         reviewService.deleteOwnReview(1001L, 8001L);
         verify(animeStatsMapper).decrementRatingStats(eq(10L), eq(8), any(OffsetDateTime.class));
 
         AnimeReview blocked = createReview(8002L, 10L, 1001L, 2, "违规", ReviewStatus.BLOCKED);
-        when(animeReviewMapper.selectById(8002L)).thenReturn(blocked);
+        when(animeReviewMapper.selectByIdForUpdate(8002L)).thenReturn(blocked);
         assertThatThrownBy(() -> reviewService.deleteOwnReview(1001L, 8002L))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(InteractionApiCode.REVIEW_BLOCKED_RESTRICTED);
 
         AnimeReview others = createReview(8003L, 10L, 2002L, 9, "别人的", ReviewStatus.NORMAL);
-        when(animeReviewMapper.selectById(8003L)).thenReturn(others);
+        when(animeReviewMapper.selectByIdForUpdate(8003L)).thenReturn(others);
         assertThatThrownBy(() -> reviewService.deleteOwnReview(1001L, 8003L))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())

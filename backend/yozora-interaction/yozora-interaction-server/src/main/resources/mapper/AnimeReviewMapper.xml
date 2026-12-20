@@ -1,6 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.nep.yozora.interaction.review.mapper.AnimeReviewMapper">
+    <!-- 按主键查询并加行锁，避免删除与并发改分产生分值读取竞争 -->
+    <select id="selectByIdForUpdate"
+            resultType="com.nep.yozora.interaction.review.model.entity.AnimeReview"
+            flushCache="true">
+        SELECT id, anime_id, user_id, score, content, like_count, status, created_at, updated_at
+        FROM anime_reviews
+        WHERE id = #{reviewId}
+        FOR UPDATE
+    </select>
+
     <!-- 查询并锁定用户对指定番剧的未删除评价 -->
     <select id="selectActiveForUpdate"
             resultType="com.nep.yozora.interaction.review.model.entity.AnimeReview"

@@ -15,6 +15,14 @@ import com.nep.yozora.interaction.review.model.enums.ReviewStatus;
 public interface AnimeReviewMapper extends BaseMapper<AnimeReview> {
 
     /**
+     * 按主键查询并锁定指定评价记录（防止并发改分导致删除扣减旧分值）
+     *
+     * @param reviewId 评价 ID
+     * @return 评价实体，不存在时为 null
+     */
+    AnimeReview selectByIdForUpdate(@Param("reviewId") Long reviewId);
+
+    /**
      * 查询并锁定用户对指定番剧的未逻辑删除评价记录
      *
      * @param userId  用户 ID
