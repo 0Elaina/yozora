@@ -42,9 +42,24 @@ public class DistributedLockHelper {
             action.run();
             return true;
         } finally {
-            if (lock.isHeldByCurrentThread()) {
-                lock.unlock();
-            }
+            unlockQuietly(lock, lockKey);
+        }
+    }
+
+    /**
+     * 安全释放已获取的 Redisson 锁
+     * 直接调用原生 unlock()，避免前置 isHeldByCurrentThread() 远程校验因网络抖动跳过释放导致看门狗持续续期
+     */
+    public static void unlockQuietly(RLock lock, String lockKey) {
+        if (lock == null) {
+            return;
+        }
+        try {
+            lock.unlock();
+        } catch (IllegalMonitorStateException ex) {
+            log.warn("释放分布式锁时已失去持有权（锁可能已过期或释放）: key={}", lockKey);
+        } catch (RuntimeException ex) {
+            log.warn("释放分布式锁异常: key={}, reason={}", lockKey, ex.getMessage());
         }
     }
 }

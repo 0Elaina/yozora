@@ -49,6 +49,7 @@ import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.handler.PgJsonbTypeHandler;
+import com.nep.yozora.common.redis.helper.DistributedLockHelper;
 import com.nep.yozora.common.redis.helper.RedisHelper;
 import com.nep.yozora.file.api.helper.FileAssetHelper;
 
@@ -167,7 +168,8 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
     @Override
     public AnimeSyncResultVO syncAnime(Long animeId, SyncAnimeRequest request, Long operatorId) {
         // 按番剧粒度加分布式互斥锁，串行化手动同步与定时追更，避免远端旧快照后发覆盖新数据
-        RLock syncLock = redissonClient.getLock(SyncRedisConstants.animeSyncLockKey(animeId));
+        String lockKey = SyncRedisConstants.animeSyncLockKey(animeId);
+        RLock syncLock = redissonClient.getLock(lockKey);
         boolean locked;
         try {
             locked = syncLock.tryLock(0, TimeUnit.SECONDS);
@@ -181,9 +183,7 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
         try {
             return executeSyncAnime(animeId, request, operatorId);
         } finally {
-            if (syncLock.isHeldByCurrentThread()) {
-                syncLock.unlock();
-            }
+            DistributedLockHelper.unlockQuietly(syncLock, lockKey);
         }
     }
 

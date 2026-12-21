@@ -2,6 +2,7 @@ package com.nep.yozora.common.redis.helper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -32,19 +33,19 @@ class DistributedLockHelperTest {
     @BeforeEach
     void setUp() {
         lockHelper = new DistributedLockHelper(redissonClient);
-        when(redissonClient.getLock(LOCK_KEY)).thenReturn(lock);
+        lenient().when(redissonClient.getLock(LOCK_KEY)).thenReturn(lock);
     }
 
     @Test
-    void runsActionAndUnlocksWhenLockAcquired() throws Exception {
+    void runsActionAndUnlocksDirectlyWithoutRemoteHeldCheck() throws Exception {
         when(lock.tryLock(0, TimeUnit.SECONDS)).thenReturn(true);
-        when(lock.isHeldByCurrentThread()).thenReturn(true);
         AtomicBoolean executed = new AtomicBoolean(false);
 
         boolean ran = lockHelper.tryRun(LOCK_KEY, () -> executed.set(true));
 
         assertThat(ran).isTrue();
         assertThat(executed).isTrue();
+        verify(lock, never()).isHeldByCurrentThread();
         verify(lock).unlock();
     }
 
@@ -63,11 +64,19 @@ class DistributedLockHelperTest {
     @Test
     void unlocksEvenWhenActionThrows() throws Exception {
         when(lock.tryLock(0, TimeUnit.SECONDS)).thenReturn(true);
-        when(lock.isHeldByCurrentThread()).thenReturn(true);
 
         assertThatThrownBy(() -> lockHelper.tryRun(LOCK_KEY, () -> {
             throw new IllegalStateException("boom");
         })).isInstanceOf(IllegalStateException.class);
+
+        verify(lock).unlock();
+    }
+
+    @Test
+    void unlockQuietlySwallowsExpiredLockException() {
+        org.mockito.Mockito.doThrow(new IllegalMonitorStateException("expired")).when(lock).unlock();
+
+        DistributedLockHelper.unlockQuietly(lock, LOCK_KEY);
 
         verify(lock).unlock();
     }
