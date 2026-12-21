@@ -41,20 +41,6 @@ public class RedisHelper {
             """, Long.class);
 
     /**
-     * 当指定键的值与目标值一致时原子性删除该键的Lua脚本
-     */
-    private static final RedisScript<Long> DELETE_IF_EQUALS_SCRIPT = RedisScript.of("""
-                -- 比对当前键值与目标值是否一致
-                if redis.call('GET', KEYS[1]) == ARGV[1] then
-                    -- 一致则删除该键并返回删除数量
-                    return redis.call('DEL', KEYS[1])
-                else
-                    -- 不一致则不删除并返回0
-                    return 0
-                end
-            """, Long.class);
-
-    /**
      * 将对象序列化为 JSON 写入缓存并设置过期时间
      *
      * @param key   缓存键
@@ -220,28 +206,6 @@ public class RedisHelper {
         return Boolean.TRUE.equals(
                 stringRedisTemplate.opsForValue().setIfAbsent(
                         key, json, ttl));
-    }
-
-    /**
-     * 当指定键对应的缓存值与目标值一致时原子性删除该键
-     *
-     * @param key   缓存键
-     * @param value 期望匹配的缓存值
-     * @return 删除成功返回true，未匹配或键不存在返回false
-     */
-    public boolean deleteIfEquals(String key, String value) {
-        // 目标值为空时直接返回
-        if (!StringUtils.hasText(value)) {
-            return false;
-        }
-
-        // 执行Lua脚本实现比对与删除的原子操作
-        Long deleted = stringRedisTemplate.execute(
-                DELETE_IF_EQUALS_SCRIPT,
-                List.of(key),
-                value);
-        // 根据脚本返回结果判断是否删除成功
-        return deleted != null && deleted > 0L;
     }
 
     /**
