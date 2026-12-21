@@ -243,9 +243,8 @@ public class TagServiceImpl implements TagService {
             throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
         }
 
-        // 清理公开标签缓存与关联番剧目录缓存并记录操作日志
-        redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
-        evictCatalogCaches(findBoundAnimeIds(List.of(tagId)));
+        // 清理公开标签缓存、关联番剧目录缓存并解耦广播变更事件
+        evictTagAndNotifyAnimes(findBoundAnimeIds(List.of(tagId)));
         log.info("管理端编辑标签成功: operatorId={}, tagId={}, name={}, featured={}",
                 AuthContext.currentAccountId(), tagId, name, featured);
     }
@@ -332,8 +331,7 @@ public class TagServiceImpl implements TagService {
                 .set(Tag::getStatus, targetStatus)
                 .set(Tag::getUpdatedAt, TimeUtils.utcNow()));
         if (updated > 0) {
-            redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
-            evictCatalogCaches(findBoundAnimeIds(distinctIds));
+            evictTagAndNotifyAnimes(findBoundAnimeIds(distinctIds));
         }
 
         log.info("管理端更新标签状态完成: operatorId={}, requestedCount={}, updatedCount={}, targetStatus={}",
@@ -360,8 +358,7 @@ public class TagServiceImpl implements TagService {
                 .set(Tag::getFeatured, targetFeatured)
                 .set(Tag::getUpdatedAt, TimeUtils.utcNow()));
         if (updated > 0) {
-            redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
-            evictCatalogCaches(findBoundAnimeIds(distinctIds));
+            evictTagAndNotifyAnimes(findBoundAnimeIds(distinctIds));
         }
 
         log.info("管理端更新标签推荐状态完成: operatorId={}, requestedCount={}, updatedCount={}, targetFeatured={}",
@@ -397,10 +394,9 @@ public class TagServiceImpl implements TagService {
             throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
         }
 
-        // 事务提交后存在实际删除时清理公开标签与关联番剧目录缓存
+        // 事务提交后存在实际删除时清理公开标签与关联番剧目录缓存并解耦广播变更事件
         if (deletedCount > 0) {
-            redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
-            evictCatalogCaches(boundAnimeIds);
+            evictTagAndNotifyAnimes(boundAnimeIds);
         }
 
         log.info("管理端删除标签完成: operatorId={}, requestedCount={}, deletedCount={}",
@@ -431,11 +427,16 @@ public class TagServiceImpl implements TagService {
      *
      * @param animeIds 受影响的番剧 ID 集合
      */
-    private void evictCatalogCaches(Collection<Long> animeIds) {
-        if (animeIds == null || animeIds.isEmpty()) {
-            return;
+    private void evictTagAndNotifyAnimes(Collection<Long> animeIds) {
+        try {
+            redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
+            if (animeIds != null && !animeIds.isEmpty()) {
+                redisHelper.delete(CatalogRedisConstants.publicKeys(animeIds));
+            }
+        } finally {
+            if (animeIds != null && !animeIds.isEmpty()) {
+                animeEventPublisher.publishAnimeChangedQuietly(animeIds);
+            }
         }
-        redisHelper.delete(CatalogRedisConstants.publicKeys(animeIds));
-        animeEventPublisher.publishAnimeChangedQuietly(animeIds);
     }
 }

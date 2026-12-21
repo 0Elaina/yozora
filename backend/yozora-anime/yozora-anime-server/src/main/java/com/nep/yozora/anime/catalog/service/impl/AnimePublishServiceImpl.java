@@ -97,12 +97,15 @@ public class AnimePublishServiceImpl implements AnimePublishService {
                 .set(Anime::getPublishStatus, targetStatus)
                 .set(Anime::getUpdatedAt, TimeUtils.utcNow()));
         if (updated > 0) {
-            redisHelper.delete(CatalogRedisConstants.publicKeys(distinctIds));
-            // 番剧下架时同步清理关联剧集的公开缓存
-            if (targetStatus == PublishStatus.OFFLINE) {
-                episodeLifecycleService.evictPublicCachesForOfflineAnimes(distinctIds);
+            try {
+                redisHelper.delete(CatalogRedisConstants.publicKeys(distinctIds));
+                // 番剧下架时同步清理关联剧集的公开缓存
+                if (targetStatus == PublishStatus.OFFLINE) {
+                    episodeLifecycleService.evictPublicCachesForOfflineAnimes(distinctIds);
+                }
+            } finally {
+                animeEventPublisher.publishAnimeChangedQuietly(distinctIds);
             }
-            animeEventPublisher.publishAnimeChangedQuietly(distinctIds);
         }
         log.info("管理端更新番剧上下架状态完成: operatorId={}, requestedCount={}, updatedCount={}, targetStatus={}",
                 AuthContext.currentAccountId(), distinctIds.size(), updated, targetStatus);

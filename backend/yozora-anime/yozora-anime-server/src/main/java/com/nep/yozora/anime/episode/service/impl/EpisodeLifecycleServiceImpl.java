@@ -205,14 +205,19 @@ public class EpisodeLifecycleServiceImpl implements EpisodeLifecycleService {
             if (updated > 0) {
                 List<Long> affectedAnimeIds = toChange.stream().map(Episode::getAnimeId).distinct().toList();
                 boolean hasMainChanged = toChange.stream().anyMatch(ep -> ep.getEpisodeType() == EpisodeType.MAIN);
-                episodeCacheHelper.evictByAnimes(affectedAnimeIds, changedIds, hasMainChanged);
-                if (hasMainChanged) {
-                    List<Long> mainAffectedAnimeIds = toChange.stream()
-                            .filter(ep -> ep.getEpisodeType() == EpisodeType.MAIN)
-                            .map(Episode::getAnimeId)
-                            .distinct()
-                            .toList();
-                    animeEventPublisher.publishAnimeChangedQuietly(mainAffectedAnimeIds);
+                List<Long> mainAffectedAnimeIds = hasMainChanged
+                        ? toChange.stream()
+                                .filter(ep -> ep.getEpisodeType() == EpisodeType.MAIN)
+                                .map(Episode::getAnimeId)
+                                .distinct()
+                                .toList()
+                        : List.of();
+                try {
+                    episodeCacheHelper.evictByAnimes(affectedAnimeIds, changedIds, hasMainChanged);
+                } finally {
+                    if (!mainAffectedAnimeIds.isEmpty()) {
+                        animeEventPublisher.publishAnimeChangedQuietly(mainAffectedAnimeIds);
+                    }
                 }
             }
         }

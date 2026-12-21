@@ -265,10 +265,13 @@ public class AnimeManageServiceImpl implements AnimeManageService {
             }
         });
 
-        // 已发布番剧同步刷新公开缓存（放送日历与详情）并广播变更事件
+        // 已发布番剧同步刷新公开缓存（放送日历与详情）并解耦广播变更事件
         if (existing.getPublishStatus() == PublishStatus.PUBLISHED) {
-            redisHelper.delete(CatalogRedisConstants.publicKeys(animeId));
-            animeEventPublisher.publishAnimeChangedQuietly(List.of(animeId));
+            try {
+                redisHelper.delete(CatalogRedisConstants.publicKeys(animeId));
+            } finally {
+                animeEventPublisher.publishAnimeChangedQuietly(List.of(animeId));
+            }
         }
 
         // 收集被替换或清空的旧图片并静默清理未被其他番剧引用的文件

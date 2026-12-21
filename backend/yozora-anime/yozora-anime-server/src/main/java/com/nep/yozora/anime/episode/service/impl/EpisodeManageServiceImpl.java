@@ -209,9 +209,12 @@ public class EpisodeManageServiceImpl implements EpisodeManageService {
         if (episode.getPublishStatus() == EpisodePublishStatus.PUBLISHED) {
             boolean mainCountChanged = (episode.getEpisodeType() == EpisodeType.MAIN) != (request
                     .episodeType() == EpisodeType.MAIN);
-            episodeCacheHelper.evictByAnime(episode.getAnimeId(), List.of(episodeId), mainCountChanged);
-            if (mainCountChanged) {
-                animeEventPublisher.publishAnimeChangedQuietly(List.of(episode.getAnimeId()));
+            try {
+                episodeCacheHelper.evictByAnime(episode.getAnimeId(), List.of(episodeId), mainCountChanged);
+            } finally {
+                if (mainCountChanged) {
+                    animeEventPublisher.publishAnimeChangedQuietly(List.of(episode.getAnimeId()));
+                }
             }
         }
         log.info("管理端编辑分集成功: operatorId={}, animeId={}, episodeId={}, episodeType={}, episodeNumber={}",
