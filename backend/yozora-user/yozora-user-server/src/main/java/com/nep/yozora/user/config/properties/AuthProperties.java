@@ -50,7 +50,6 @@ public record AuthProperties(
             @DefaultValue("false") boolean enabled,
             @DefaultValue("0 0 4 * * *") String cron,
             @DefaultValue("7d") Duration retention,
-            @DefaultValue("500") int batchSize,
-            @DefaultValue("5m") Duration lockTtl) {
+            @DefaultValue("500") int batchSize) {
     }
 }

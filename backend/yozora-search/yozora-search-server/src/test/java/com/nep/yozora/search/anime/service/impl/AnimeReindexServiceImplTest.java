@@ -3,16 +3,21 @@ package com.nep.yozora.search.anime.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +26,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.springframework.context.ApplicationEventPublisher;
 
 import com.nep.yozora.anime.api.client.AnimeInternalClient;
@@ -60,31 +67,44 @@ class AnimeReindexServiceImplTest {
     private RedisHelper redisHelper;
 
     @Mock
+    private RedissonClient redissonClient;
+
+    @Mock
+    private RLock reindexLock;
+
+    @Mock
+    private RLock writeFairLock;
+
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     private AnimeReindexServiceImpl reindexService;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         SearchIndexProperties indexProps = new SearchIndexProperties(
-                "yozora_animes", 10, Duration.ofMinutes(30), Duration.ofDays(7), Duration.ofHours(1));
+                "yozora_animes", 10, Duration.ofSeconds(30), Duration.ofDays(7), Duration.ofHours(1));
         Executor directExecutor = Runnable::run;
+        lenient().when(redissonClient.getLock(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY)).thenReturn(reindexLock);
+        lenient().when(redissonClient.getFairLock(SearchRedisConstants.ANIME_INDEX_WRITE_LOCK_KEY))
+                .thenReturn(writeFairLock);
+        lenient().when(writeFairLock.tryLock(anyLong(), eq(TimeUnit.MILLISECONDS))).thenReturn(true);
         reindexService = new AnimeReindexServiceImpl(
                 animeInternalClient,
                 animeIndexSyncService,
                 animeIndexManager,
                 reindexWindowBuffer,
-                new AnimeIndexWriteCoordinator(),
+                new AnimeIndexWriteCoordinator(redissonClient, indexProps),
                 redisHelper,
+                redissonClient,
                 indexProps,
                 eventPublisher,
                 directExecutor);
     }
 
     @Test
-    void triggerReindexRejectsConcurrentExecutionWhenLockHeld() {
-        when(redisHelper.setIfAbsent(eq(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY), any(), any()))
-                .thenReturn(false);
+    void triggerReindexRejectsConcurrentExecutionWhenLockHeld() throws Exception {
+        when(reindexLock.tryLock(0, TimeUnit.SECONDS)).thenReturn(false);
 
         assertThatThrownBy(() -> reindexService.triggerReindex())
                 .isInstanceOf(BusinessException.class)
@@ -93,9 +113,8 @@ class AnimeReindexServiceImplTest {
     }
 
     @Test
-    void triggerReindexReplaysWindowToNewIndexBeforeSwitchingAliasAndCleaningOldIndices() {
-        when(redisHelper.setIfAbsent(eq(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY), any(), any()))
-                .thenReturn(true);
+    void triggerReindexReplaysWindowToNewIndexBeforeSwitchingAliasAndCleaningOldIndices() throws Exception {
+        when(reindexLock.tryLock(0, TimeUnit.SECONDS)).thenReturn(true);
         when(animeIndexManager.createPhysicalIndex()).thenReturn("yozora_animes_new");
         AnimeIndexDocumentDTO doc = AnimeIndexDocumentDTO.builder().id(101L).title("测试番剧").build();
         when(animeInternalClient.scanPublishedSearchDocuments(new AnimeIndexScanRequest(null, 10)))
@@ -119,7 +138,7 @@ class AnimeReindexServiceImplTest {
         order.verify(animeIndexManager).cleanupOldIndices(List.of("yozora_animes_old"));
 
         verify(eventPublisher).publishEvent(any(com.nep.yozora.search.common.event.AnimeIndexRebuiltEvent.class));
-        verify(redisHelper).deleteIfEquals(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY, triggerVO.taskId());
+        verify(reindexLock).unlock();
 
         ArgumentCaptor<Object> stateCaptor = ArgumentCaptor.forClass(Object.class);
         verify(redisHelper, org.mockito.Mockito.atLeastOnce())
@@ -131,20 +150,48 @@ class AnimeReindexServiceImplTest {
     }
 
     @Test
-    void triggerReindexPreservesOldIndexAndDeletesNewIndexWhenWindowReplayFails() {
-        when(redisHelper.setIfAbsent(eq(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY), any(), any()))
-                .thenReturn(true);
+    void triggerReindexPreservesOldIndexAndDeletesNewIndexWhenWindowReplayFails() throws Exception {
+        when(reindexLock.tryLock(0, TimeUnit.SECONDS)).thenReturn(true);
         when(animeIndexManager.createPhysicalIndex()).thenReturn("yozora_animes_failed");
         when(animeInternalClient.scanPublishedSearchDocuments(any())).thenReturn(ApiResponse.success(List.of()));
         when(reindexWindowBuffer.drain()).thenReturn(Set.of(202L));
         when(animeIndexSyncService.syncAnimesToIndex("yozora_animes_failed", Set.of(202L)))
                 .thenThrow(new RuntimeException("补刷下游超时"));
 
-        ReindexTriggerVO triggerVO = reindexService.triggerReindex();
+        reindexService.triggerReindex();
 
         verify(animeIndexManager).deleteUnaliasedIndexQuietly("yozora_animes_failed");
         verify(animeIndexManager, never()).switchAlias(any());
         verify(animeIndexManager, never()).cleanupOldIndices(any());
-        verify(redisHelper).deleteIfEquals(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY, triggerVO.taskId());
+        verify(reindexLock).unlock();
+    }
+
+    @Test
+    void runReindexTaskSkipsStateWriteAndRebuildWhenAcceptanceAlreadyCancelled() throws Exception {
+        CompletableFuture<Boolean> acceptanceFuture = CompletableFuture.completedFuture(false);
+
+        reindexService.runReindexTask("task-cancelled", OffsetDateTime.now(), null, acceptanceFuture);
+
+        verify(reindexLock, never()).tryLock(0, TimeUnit.SECONDS);
+        verify(reindexWindowBuffer, never()).clear();
+        verify(redisHelper, never()).setJson(eq(SearchRedisConstants.ANIME_REINDEX_STATUS_KEY), any(), any());
+        verify(animeIndexManager, never()).createPhysicalIndex();
+    }
+
+    @Test
+    void runReindexTaskUnlocksWithoutWritingStateWhenCancelledDuringTryLock() throws Exception {
+        CompletableFuture<Boolean> acceptanceFuture = new CompletableFuture<>();
+        when(reindexLock.tryLock(0, TimeUnit.SECONDS)).thenAnswer(invocation -> {
+            // 模拟工作线程抢锁返回前，调用方已因超时将 acceptanceFuture 原子置为 false
+            acceptanceFuture.complete(false);
+            return true;
+        });
+
+        reindexService.runReindexTask("task-raced", OffsetDateTime.now(), null, acceptanceFuture);
+
+        verify(reindexLock).unlock();
+        verify(reindexWindowBuffer, never()).clear();
+        verify(redisHelper, never()).setJson(eq(SearchRedisConstants.ANIME_REINDEX_STATUS_KEY), any(), any());
+        verify(animeIndexManager, never()).createPhysicalIndex();
     }
 }

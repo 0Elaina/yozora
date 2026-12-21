@@ -114,7 +114,6 @@ class AnimeSyncCoreServiceImplTest {
                 episodeCacheHelper, animeEventPublisher, props);
         lenient().when(redissonClient.getLock(anyString())).thenReturn(syncLock);
         lenient().when(syncLock.tryLock(0, TimeUnit.SECONDS)).thenReturn(true);
-        lenient().when(syncLock.isHeldByCurrentThread()).thenReturn(true);
         lenient().when(transactionTemplate.execute(any())).thenAnswer(inv -> {
             TransactionCallback<?> cb = inv.getArgument(0);
             return cb.doInTransaction(null);

@@ -21,7 +21,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.nep.yozora.common.core.exception.BusinessException;
-import com.nep.yozora.common.redis.helper.RedisHelper;
 import com.nep.yozora.search.api.constants.SearchApiCode;
 import com.nep.yozora.search.config.properties.SearchIndexProperties;
 
@@ -43,7 +42,7 @@ class AnimeIndexManagerTest {
     private ElasticsearchIndicesClient indicesClient;
 
     @Mock
-    private RedisHelper redisHelper;
+    private AnimeIndexWriteCoordinator writeCoordinator;
 
     private AnimeIndexManager indexManager;
 
@@ -51,8 +50,8 @@ class AnimeIndexManagerTest {
     void setUp() {
         when(elasticsearchClient.indices()).thenReturn(indicesClient);
         SearchIndexProperties props = new SearchIndexProperties(
-                "yozora_animes", 100, Duration.ofMinutes(30), Duration.ofDays(7), Duration.ofHours(1));
-        indexManager = new AnimeIndexManager(elasticsearchClient, props, redisHelper, new AnimeIndexWriteCoordinator());
+                "yozora_animes", 100, Duration.ofSeconds(30), Duration.ofDays(7), Duration.ofHours(1));
+        indexManager = new AnimeIndexManager(elasticsearchClient, props, writeCoordinator);
     }
 
     @Test

@@ -3,11 +3,16 @@ package com.nep.yozora.search.anime.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +20,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 
 import com.nep.yozora.anime.api.client.AnimeInternalClient;
 import com.nep.yozora.anime.api.model.dto.AnimeIndexDocumentDTO;
@@ -56,14 +63,22 @@ class AnimeIndexSyncServiceImplTest {
     @Mock
     private ReindexWindowBuffer windowBuffer;
 
+    @Mock
+    private RedissonClient redissonClient;
+
+    @Mock
+    private RLock writeFairLock;
+
     private AnimeIndexSyncServiceImpl syncService;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         SearchIndexProperties indexProps = new SearchIndexProperties(
-                "yozora_animes", 100, Duration.ofMinutes(30), Duration.ofDays(7), Duration.ofHours(1));
+                "yozora_animes", 100, Duration.ofSeconds(30), Duration.ofDays(7), Duration.ofHours(1));
         AnimeDocumentAssembler assembler = new AnimeDocumentAssembler(
                 new SearchScoringProperties(5.0, 3.0, 2.0, 0.5, 3));
+        lenient().when(redissonClient.getFairLock(anyString())).thenReturn(writeFairLock);
+        lenient().when(writeFairLock.tryLock(anyLong(), eq(TimeUnit.MILLISECONDS))).thenReturn(true);
         syncService = new AnimeIndexSyncServiceImpl(
                 elasticsearchClient,
                 animeInternalClient,
@@ -71,7 +86,7 @@ class AnimeIndexSyncServiceImplTest {
                 assembler,
                 indexManager,
                 windowBuffer,
-                new AnimeIndexWriteCoordinator(),
+                new AnimeIndexWriteCoordinator(redissonClient, indexProps),
                 indexProps);
     }
 

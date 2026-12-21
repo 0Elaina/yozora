@@ -25,7 +25,7 @@ public record AnimeSyncProperties(
 
     public AnimeSyncProperties {
         bangumi = bangumi != null ? bangumi : new Bangumi(null, null, null, null, null, null, null);
-        scheduled = scheduled != null ? scheduled : new Scheduled(true, "0 0 4 * * ?", 30, Duration.ofMinutes(30));
+        scheduled = scheduled != null ? scheduled : new Scheduled(true, "0 0 4 * * ?", 30);
         maxEpisodesPerAnime = Math.clamp(maxEpisodesPerAnime, 10, 5000);
         previewMaxEpisodes = Math.clamp(previewMaxEpisodes, 10, 500);
         maxAutoCreateTags = Math.clamp(maxAutoCreateTags, 1, 20);
@@ -93,13 +93,11 @@ public record AnimeSyncProperties(
     public record Scheduled(
             @DefaultValue("true") boolean enabled,
             @DefaultValue("0 0 4 * * ?") String cron,
-            @DefaultValue("30") int batchSize,
-            @DefaultValue("30m") Duration lockTtl) {
+            @DefaultValue("30") int batchSize) {
 
         public Scheduled {
             cron = StringUtils.hasText(cron) ? cron.strip() : "0 0 4 * * ?";
             batchSize = Math.clamp(batchSize, 1, 50);
-            lockTtl = lockTtl != null && lockTtl.isPositive() ? lockTtl : Duration.ofMinutes(30);
         }
     }
 }
