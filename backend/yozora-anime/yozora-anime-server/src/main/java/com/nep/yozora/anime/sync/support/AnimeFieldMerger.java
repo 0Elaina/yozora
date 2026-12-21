@@ -49,7 +49,7 @@ public final class AnimeFieldMerger {
                 ? incoming.releaseDate()
                 : (existing.getReleaseDate() != null ? existing.getReleaseDate() : incoming.releaseDate());
         Integer releaseYear = releaseDate != null
-                ? releaseDate.getYear()
+                ? Integer.valueOf(releaseDate.getYear())
                 : (existing.getReleaseYear() != null ? existing.getReleaseYear() : incoming.releaseYear());
         AnimeSeason releaseSeason = overwrite && incoming.releaseSeason() != null
                 ? incoming.releaseSeason()
