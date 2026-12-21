@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
@@ -27,6 +28,7 @@ import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
 import com.nep.yozora.anime.catalog.service.AnimeManageService;
 import com.nep.yozora.anime.category.mapper.CategoryMapper;
 import com.nep.yozora.anime.category.model.entity.Category;
+import com.nep.yozora.anime.common.event.AnimesDeletedEvent;
 import com.nep.yozora.anime.common.mq.AnimeEventPublisher;
 import com.nep.yozora.anime.episode.service.EpisodeLifecycleService;
 import com.nep.yozora.anime.tag.mapper.TagMapper;
@@ -57,6 +59,7 @@ public class AnimeManageServiceImpl implements AnimeManageService {
     private final TransactionTemplate transactionTemplate;
     private final EpisodeLifecycleService episodeLifecycleService;
     private final AnimeEventPublisher animeEventPublisher;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     /**
      * 新增番剧
@@ -343,6 +346,7 @@ public class AnimeManageServiceImpl implements AnimeManageService {
                     .set(Anime::getUpdatedAt, now));
             animeTagMapper.delete(new LambdaQueryWrapper<AnimeTag>()
                     .in(AnimeTag::getAnimeId, targetIds));
+            applicationEventPublisher.publishEvent(new AnimesDeletedEvent(targetIds));
             return episodeLifecycleService.cascadeDeleteByAnimeIds(targetIds, now);
         });
 
