@@ -136,7 +136,7 @@ class AnimeReindexServiceImplTest {
 
         ReindexTriggerVO triggerVO = reindexService.triggerReindex();
 
-        verify(animeIndexManager).deletePhysicalIndexQuietly("yozora_animes_failed");
+        verify(animeIndexManager).deleteUnaliasedIndexQuietly("yozora_animes_failed");
         verify(animeIndexManager, never()).switchAlias(any());
         verify(animeIndexManager, never()).cleanupOldIndices(any());
         verify(redisHelper).deleteIfEquals(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY, triggerVO.taskId());

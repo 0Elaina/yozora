@@ -24,12 +24,13 @@ import com.nep.yozora.search.config.properties.SearchIndexProperties;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch.indices.UpdateAliasesRequest;
+import co.elastic.clients.elasticsearch.indices.UpdateAliasesResponse;
 import co.elastic.clients.elasticsearch.indices.update_aliases.Action;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 番剧 ES 索引生命周期管理器（封装建索引、互斥初始化别名、原子切别名与独立旧索引回收）
+ * 番剧 ES 索引生命周期管理器（封装建索引、互斥初始化别名、切别名状态核验与安全索引回收）
  */
 @Slf4j
 @Component
@@ -73,10 +74,10 @@ public class AnimeIndexManager {
     }
 
     /**
-     * 仅原子将别名切换至新物理索引并返回待回收的旧物理索引列表（不在此处删除旧索引）
+     * 原子将别名切换至新物理索引，核验响应与最终绑定状态后再返回待回收的旧物理索引列表
      *
      * @param newPhysicalIndex 已完成全量灌数与窗口期补刷的新物理索引名
-     * @return 被替换的旧物理索引名列表
+     * @return 确认已解绑的旧物理索引名列表
      */
     public List<String> switchAlias(String newPhysicalIndex) {
         String alias = indexProperties.animeAlias();
@@ -95,14 +96,29 @@ public class AnimeIndexManager {
                     .alias(alias)
                     .isWriteIndex(true))));
 
-            elasticsearchClient.indices().updateAliases(UpdateAliasesRequest.of(req -> req.actions(actions)));
-            log.info("已原子切换番剧 ES 别名: alias={}, newIndex={}, oldIndices={}", alias, newPhysicalIndex, toRemove);
+            UpdateAliasesResponse response = elasticsearchClient.indices()
+                    .updateAliases(UpdateAliasesRequest.of(req -> req.actions(actions)));
+            if (!response.acknowledged()) {
+                throw new BusinessException(
+                        SearchApiCode.SEARCH_ENGINE_UNAVAILABLE,
+                        "切换番剧搜索索引别名未被集群确认: alias=" + alias);
+            }
+
+            List<String> finalIndices = listAliasedIndices(alias);
+            if (finalIndices.size() != 1 || !newPhysicalIndex.equals(finalIndices.getFirst())) {
+                throw new BusinessException(
+                        SearchApiCode.SEARCH_ENGINE_UNAVAILABLE,
+                        "切换番剧搜索索引别名后绑定状态异常: expected=" + newPhysicalIndex + ", actual=" + finalIndices);
+            }
+
+            log.info("已原子切换并核验番剧 ES 别名: alias={}, newIndex={}, oldIndices={}",
+                    alias, newPhysicalIndex, toRemove);
             return toRemove;
         }, "切换番剧搜索索引别名失败");
     }
 
     /**
-     * 静默批量回收已替换的旧物理索引（应在别名切换确认成功后独立调用）
+     * 安全回收已确认解绑的旧物理索引（删除前逐一二次确认不在当前别名下）
      *
      * @param oldIndices 旧物理索引列表
      */
@@ -111,7 +127,7 @@ public class AnimeIndexManager {
             return;
         }
         for (String oldIndex : oldIndices) {
-            deletePhysicalIndexQuietly(oldIndex);
+            deleteUnaliasedIndexQuietly(oldIndex);
         }
     }
 
@@ -127,19 +143,36 @@ public class AnimeIndexManager {
     }
 
     /**
-     * 静默删除指定物理索引（用于重建失败回滚或旧索引回收）
+     * 仅在明确确认当前对外别名未指向目标索引时才静默删除；
+     * 若别名已指向目标索引或无法确认别名状态，则保留现场避免误删在线服务索引
      *
-     * @param indexName 物理索引名
+     * @param indexName 待清理的物理索引名
      */
-    public void deletePhysicalIndexQuietly(String indexName) {
+    public void deleteUnaliasedIndexQuietly(String indexName) {
         if (indexName == null || indexName.isBlank()) {
             return;
         }
+        String alias = indexProperties.animeAlias();
+        List<String> aliasedIndices;
+        try {
+            aliasedIndices = listAliasedIndices(alias);
+        } catch (Exception ex) {
+            log.warn("无法确认番剧 ES 别名当前绑定状态，已保留索引现场避免误删: alias={}, index={}",
+                    alias, indexName, ex);
+            return;
+        }
+
+        if (aliasedIndices.contains(indexName)) {
+            log.warn("检测到番剧 ES 别名正指向目标索引，已跳过删除以保护在线服务: alias={}, index={}",
+                    alias, indexName);
+            return;
+        }
+
         try {
             elasticsearchClient.indices().delete(req -> req.index(indexName));
-            log.info("已删除旧番剧 ES 物理索引: index={}", indexName);
+            log.info("已安全删除未绑定别名的番剧 ES 物理索引: index={}", indexName);
         } catch (Exception ex) {
-            log.warn("删除番剧 ES 物理索引失败（可稍后手工清理）: index={}", indexName, ex);
+            log.warn("删除未绑定别名的番剧 ES 物理索引失败（可稍后手工清理）: index={}", indexName, ex);
         }
     }
 
@@ -205,17 +238,30 @@ public class AnimeIndexManager {
 
             createdIndex = createPhysicalIndex();
             final String targetIndex = createdIndex;
-            ElasticsearchErrorSupport.executeVoid(
+            UpdateAliasesResponse response = ElasticsearchErrorSupport.execute(
                     () -> elasticsearchClient.indices().updateAliases(req -> req
                             .actions(action -> action.add(add -> add
                                     .index(targetIndex)
                                     .alias(alias)
                                     .isWriteIndex(true)))),
                     "绑定番剧搜索初始索引别名失败");
+            if (!response.acknowledged()) {
+                throw new BusinessException(
+                        SearchApiCode.SEARCH_ENGINE_UNAVAILABLE,
+                        "绑定番剧搜索初始索引别名未被集群确认: alias=" + alias);
+            }
+
+            List<String> boundIndices = ElasticsearchErrorSupport.execute(
+                    () -> listAliasedIndices(alias), "核验番剧搜索初始索引别名绑定失败");
+            if (boundIndices.size() != 1 || !targetIndex.equals(boundIndices.getFirst())) {
+                throw new BusinessException(
+                        SearchApiCode.SEARCH_ENGINE_UNAVAILABLE,
+                        "绑定番剧搜索初始索引别名后状态异常: expected=" + targetIndex + ", actual=" + boundIndices);
+            }
             log.info("已自动初始化番剧 ES 物理索引并绑定别名: alias={}, index={}", alias, createdIndex);
         } catch (RuntimeException ex) {
             if (createdIndex != null) {
-                deletePhysicalIndexQuietly(createdIndex);
+                deleteUnaliasedIndexQuietly(createdIndex);
             }
             throw ex;
         } finally {

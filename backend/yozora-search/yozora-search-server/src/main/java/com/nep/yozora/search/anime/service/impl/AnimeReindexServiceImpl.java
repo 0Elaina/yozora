@@ -208,7 +208,7 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
         } catch (RuntimeException ex) {
             log.error("番剧 ES 零停机全量重建失败: taskId={}, targetIndex={}", taskId, newIndex, ex);
             if (newIndex != null && !aliasSwitched) {
-                animeIndexManager.deletePhysicalIndexQuietly(newIndex);
+                animeIndexManager.deleteUnaliasedIndexQuietly(newIndex);
             }
             saveTaskState(ReindexTaskState.builder()
                     .taskId(taskId)
