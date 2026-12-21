@@ -4,9 +4,16 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
@@ -44,6 +51,7 @@ import lombok.extern.slf4j.Slf4j;
 public class AnimeReindexServiceImpl implements AnimeReindexService {
 
     private static final int ERROR_MESSAGE_MAX_LENGTH = 500;
+    private static final long LOCK_ACK_TIMEOUT_SECONDS = 5L;
 
     private final AnimeInternalClient animeInternalClient;
     private final AnimeIndexSyncService animeIndexSyncService;
@@ -51,6 +59,7 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
     private final ReindexWindowBuffer reindexWindowBuffer;
     private final AnimeIndexWriteCoordinator writeCoordinator;
     private final RedisHelper redisHelper;
+    private final RedissonClient redissonClient;
     private final SearchIndexProperties indexProperties;
     private final ApplicationEventPublisher eventPublisher;
     private final Executor reindexExecutor;
@@ -62,6 +71,7 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
             ReindexWindowBuffer reindexWindowBuffer,
             AnimeIndexWriteCoordinator writeCoordinator,
             RedisHelper redisHelper,
+            RedissonClient redissonClient,
             SearchIndexProperties indexProperties,
             ApplicationEventPublisher eventPublisher,
             @Qualifier(SearchAsyncConfig.REINDEX_EXECUTOR) Executor reindexExecutor) {
@@ -71,6 +81,7 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
         this.reindexWindowBuffer = reindexWindowBuffer;
         this.writeCoordinator = writeCoordinator;
         this.redisHelper = redisHelper;
+        this.redissonClient = redissonClient;
         this.indexProperties = indexProperties;
         this.eventPublisher = eventPublisher;
         this.reindexExecutor = reindexExecutor;
@@ -79,42 +90,37 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
     @Override
     public ReindexTriggerVO triggerReindex() {
         String taskId = UUID.randomUUID().toString().replace("-", "");
-        boolean acquired = redisHelper.setIfAbsent(
-                SearchRedisConstants.ANIME_REINDEX_LOCK_KEY,
-                taskId,
-                indexProperties.reindexLockTtl());
+        OffsetDateTime startedAt = TimeUtils.utcNow();
+        String requestId = MDC.get(TraceHeaders.MDC_KEY);
+        CompletableFuture<Boolean> lockFuture = new CompletableFuture<>();
+        try {
+            // 由异步工作线程持有 Redisson RLock 并启用看门狗续期，通过 Future 向调用方同步反馈抢锁结果
+            reindexExecutor.execute(() -> runReindexTask(taskId, startedAt, requestId, lockFuture));
+        } catch (RejectedExecutionException ex) {
+            throw new BusinessException(SearchApiCode.SEARCH_REINDEX_IN_PROGRESS);
+        }
+
+        boolean acquired;
+        try {
+            acquired = lockFuture.get(LOCK_ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(SearchApiCode.SEARCH_ENGINE_UNAVAILABLE, "等待全量重建锁结果被中断，请稍后重试", ex);
+        } catch (TimeoutException ex) {
+            throw new BusinessException(SearchApiCode.SEARCH_REINDEX_IN_PROGRESS);
+        } catch (ExecutionException ex) {
+            if (ex.getCause() instanceof BusinessException businessException) {
+                throw businessException;
+            }
+            throw new BusinessException(SearchApiCode.SEARCH_ENGINE_UNAVAILABLE, "触发全量重建失败，请稍后重试", ex.getCause());
+        }
         if (!acquired) {
             throw new BusinessException(SearchApiCode.SEARCH_REINDEX_IN_PROGRESS);
         }
 
-        OffsetDateTime startedAt = TimeUtils.utcNow();
-        String requestId = MDC.get(TraceHeaders.MDC_KEY);
-        try {
-            reindexWindowBuffer.clear();
-            saveTaskState(ReindexTaskState.builder()
-                    .taskId(taskId)
-                    .status(ReindexTaskStatus.RUNNING)
-                    .indexedCount(0L)
-                    .windowReplayedCount(0L)
-                    .startedAt(startedAt)
-                    .build());
-            reindexExecutor.execute(() -> runReindexTask(taskId, startedAt, requestId));
-            log.info("管理端已触发番剧 ES 异步全量重建: operatorId={}, taskId={}",
-                    AuthContext.currentAccountId(), taskId);
-            return new ReindexTriggerVO(taskId, ReindexTaskStatus.RUNNING, startedAt);
-        } catch (RuntimeException ex) {
-            redisHelper.deleteIfEquals(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY, taskId);
-            saveTaskState(ReindexTaskState.builder()
-                    .taskId(taskId)
-                    .status(ReindexTaskStatus.FAILED)
-                    .indexedCount(0L)
-                    .windowReplayedCount(0L)
-                    .startedAt(startedAt)
-                    .finishedAt(TimeUtils.utcNow())
-                    .errorMessage(truncateError(ex.getMessage()))
-                    .build());
-            throw ex;
-        }
+        log.info("管理端已触发番剧 ES 异步全量重建: operatorId={}, taskId={}",
+                AuthContext.currentAccountId(), taskId);
+        return new ReindexTriggerVO(taskId, ReindexTaskStatus.RUNNING, startedAt);
     }
 
     @Override
@@ -130,7 +136,24 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
                 taskState);
     }
 
-    void runReindexTask(String taskId, OffsetDateTime startedAt, String requestId) {
+    void runReindexTask(String taskId, OffsetDateTime startedAt, String requestId, CompletableFuture<Boolean> lockFuture) {
+        RLock reindexLock = redissonClient.getLock(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY);
+        boolean locked;
+        try {
+            locked = reindexLock.tryLock(0, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            lockFuture.completeExceptionally(ex);
+            return;
+        } catch (RuntimeException ex) {
+            lockFuture.completeExceptionally(ex);
+            return;
+        }
+        if (!locked) {
+            lockFuture.complete(false);
+            return;
+        }
+
         String previousRequestId = MDC.get(TraceHeaders.MDC_KEY);
         if (requestId != null) {
             MDC.put(TraceHeaders.MDC_KEY, requestId);
@@ -141,6 +164,16 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
         AtomicLong replayedCount = new AtomicLong(0L);
         boolean aliasSwitched = false;
         try {
+            reindexWindowBuffer.clear();
+            saveTaskState(ReindexTaskState.builder()
+                    .taskId(taskId)
+                    .status(ReindexTaskStatus.RUNNING)
+                    .indexedCount(0L)
+                    .windowReplayedCount(0L)
+                    .startedAt(startedAt)
+                    .build());
+            lockFuture.complete(true);
+
             newIndex = animeIndexManager.createPhysicalIndex();
             saveTaskState(ReindexTaskState.builder()
                     .taskId(taskId)
@@ -213,6 +246,9 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
             log.info("番剧 ES 零停机全量重建完成: taskId={}, targetIndex={}, indexedCount={}, windowReplayed={}",
                     taskId, newIndex, indexedCount, replayedCount.get());
         } catch (RuntimeException ex) {
+            if (!lockFuture.isDone()) {
+                lockFuture.completeExceptionally(ex);
+            }
             log.error("番剧 ES 零停机全量重建失败: taskId={}, targetIndex={}", taskId, newIndex, ex);
             if (newIndex != null && !aliasSwitched) {
                 animeIndexManager.deleteUnaliasedIndexQuietly(newIndex);
@@ -228,7 +264,12 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
                     .errorMessage(truncateError(ex.getMessage()))
                     .build());
         } finally {
-            redisHelper.deleteIfEquals(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY, taskId);
+            if (!lockFuture.isDone()) {
+                lockFuture.complete(false);
+            }
+            if (reindexLock.isHeldByCurrentThread()) {
+                reindexLock.unlock();
+            }
             if (previousRequestId != null) {
                 MDC.put(TraceHeaders.MDC_KEY, previousRequestId);
             } else {

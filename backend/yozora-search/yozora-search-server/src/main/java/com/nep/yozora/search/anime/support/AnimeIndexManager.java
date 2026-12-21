@@ -3,22 +3,18 @@ package com.nep.yozora.search.anime.support;
 import java.io.IOException;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.utils.TimeUtils;
-import com.nep.yozora.common.redis.helper.RedisHelper;
 import com.nep.yozora.search.api.constants.SearchApiCode;
-import com.nep.yozora.search.common.constants.SearchRedisConstants;
 import com.nep.yozora.search.common.support.ElasticsearchErrorSupport;
 import com.nep.yozora.search.config.properties.SearchIndexProperties;
 
@@ -39,11 +35,9 @@ public class AnimeIndexManager {
 
     private static final String MAPPING_RESOURCE_PATH = "elasticsearch/anime-index-mapping.json";
     private static final DateTimeFormatter INDEX_SUFFIX_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS");
-    private static final Duration ALIAS_INIT_LOCK_TTL = Duration.ofSeconds(30);
 
     private final ElasticsearchClient elasticsearchClient;
     private final SearchIndexProperties indexProperties;
-    private final RedisHelper redisHelper;
     private final AnimeIndexWriteCoordinator writeCoordinator;
 
     private volatile String cachedMappingJson;
@@ -206,27 +200,9 @@ public class AnimeIndexManager {
                     "番剧搜索索引别名绑定了多个物理索引，请执行全量重建修复: " + existingIndices);
         }
 
-        // 通过 Redis 互斥锁保证跨并发/跨实例不会重复创建物理索引并绑定到同一别名
-        String lockToken = UUID.randomUUID().toString();
-        boolean acquired = redisHelper.setIfAbsent(
-                SearchRedisConstants.ANIME_ALIAS_INIT_LOCK_KEY, lockToken, ALIAS_INIT_LOCK_TTL);
-        if (!acquired) {
-            throw new BusinessException(SearchApiCode.SEARCH_ENGINE_UNAVAILABLE, "番剧搜索索引正在初始化中，请稍后重试");
-        }
-
+        // 外层已持有分布式写入协调锁，直接校验同名冲突并创建初始物理索引绑定别名
         String createdIndex = null;
         try {
-            List<String> rechecked = ElasticsearchErrorSupport.execute(
-                    () -> listAliasedIndices(alias), "二次检查番剧搜索索引别名失败");
-            if (!rechecked.isEmpty()) {
-                if (rechecked.size() > 1) {
-                    throw new BusinessException(
-                            SearchApiCode.SEARCH_ENGINE_UNAVAILABLE,
-                            "番剧搜索索引别名绑定了多个物理索引，请执行全量重建修复: " + rechecked);
-                }
-                return;
-            }
-
             boolean rawIndexExists = ElasticsearchErrorSupport.execute(
                     () -> elasticsearchClient.indices().exists(req -> req.index(alias)).value(),
                     "检查同名物理索引失败");
@@ -264,8 +240,6 @@ public class AnimeIndexManager {
                 deleteUnaliasedIndexQuietly(createdIndex);
             }
             throw ex;
-        } finally {
-            redisHelper.deleteIfEquals(SearchRedisConstants.ANIME_ALIAS_INIT_LOCK_KEY, lockToken);
         }
     }
 

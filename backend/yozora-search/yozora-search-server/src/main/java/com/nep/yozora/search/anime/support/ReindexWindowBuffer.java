@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
+import org.redisson.api.RedissonClient;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
@@ -32,6 +33,7 @@ public class ReindexWindowBuffer {
             """, List.class);
 
     private final RedisHelper redisHelper;
+    private final RedissonClient redissonClient;
     private final SearchIndexProperties indexProperties;
 
     /**
@@ -43,8 +45,7 @@ public class ReindexWindowBuffer {
         if (animeIds == null || animeIds.isEmpty()) {
             return;
         }
-        Boolean reindexing = redisHelper.template().hasKey(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY);
-        if (!Boolean.TRUE.equals(reindexing)) {
+        if (!redissonClient.getLock(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY).isLocked()) {
             return;
         }
         String[] values = animeIds.stream()
