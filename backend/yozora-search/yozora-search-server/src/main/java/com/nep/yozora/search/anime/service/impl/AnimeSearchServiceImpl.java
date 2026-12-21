@@ -18,6 +18,7 @@ import com.nep.yozora.search.anime.model.vo.AnimeSuggestionVO;
 import com.nep.yozora.search.anime.service.AnimeSearchService;
 import com.nep.yozora.search.anime.support.AnimeSearchDslBuilder;
 import com.nep.yozora.search.api.constants.SearchApiCode;
+import com.nep.yozora.search.common.support.ElasticsearchErrorSupport;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.ElasticsearchException;
@@ -40,12 +41,12 @@ public class AnimeSearchServiceImpl implements AnimeSearchService {
 
     @Override
     public PageResult<AnimeSearchItemVO> searchAnimes(AnimeSearchQuery query) {
-        long page = query.getPage();
-        long size = query.getSize();
-        long from = (page - 1L) * size;
-        if (from + size > MAX_RESULT_WINDOW) {
+        long page = query.resolvedPage();
+        long size = query.resolvedSize();
+        if (page > MAX_RESULT_WINDOW || (page - 1L) * size + size > MAX_RESULT_WINDOW) {
             throw new BusinessException(ApiCode.BAD_REQUEST, "搜索结果最多翻阅前 10000 条，请缩小筛选条件");
         }
+        long from = (page - 1L) * size;
 
         SearchRequest request = dslBuilder.buildSearchRequest(query, (int) from, (int) size);
         try {
@@ -57,7 +58,7 @@ public class AnimeSearchServiceImpl implements AnimeSearchService {
                     .toList();
             return new PageResult<>(items, total, page, size);
         } catch (ElasticsearchException ex) {
-            if (isIndexNotFound(ex)) {
+            if (ElasticsearchErrorSupport.isIndexNotFound(ex)) {
                 log.warn("番剧搜索索引尚未初始化，返回空分页结果");
                 return new PageResult<>(List.of(), 0L, page, size);
             }
@@ -78,7 +79,7 @@ public class AnimeSearchServiceImpl implements AnimeSearchService {
                     .map(doc -> AnimeSuggestionVO.of(doc, fileUrlResolver.resolvePublicUrl(doc.coverObjectKey())))
                     .toList();
         } catch (ElasticsearchException ex) {
-            if (isIndexNotFound(ex)) {
+            if (ElasticsearchErrorSupport.isIndexNotFound(ex)) {
                 log.warn("番剧搜索索引尚未初始化，返回空联想列表");
                 return List.of();
             }
@@ -93,11 +94,5 @@ public class AnimeSearchServiceImpl implements AnimeSearchService {
         String coverUrl = fileUrlResolver.resolvePublicUrl(doc.coverObjectKey());
         AnimeSearchHighlightVO highlights = AnimeSearchHighlightVO.fromEsHighlight(hit.highlight());
         return AnimeSearchItemVO.of(doc, coverUrl, highlights);
-    }
-
-    private boolean isIndexNotFound(ElasticsearchException ex) {
-        return ex.status() == 404
-                && ex.error() != null
-                && "index_not_found_exception".equals(ex.error().type());
     }
 }

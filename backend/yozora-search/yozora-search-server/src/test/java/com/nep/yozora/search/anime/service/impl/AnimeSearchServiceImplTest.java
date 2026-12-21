@@ -60,6 +60,27 @@ class AnimeSearchServiceImplTest {
     }
 
     @Test
+    void searchAnimesResolvesNullPageAndSizeToDefaults() throws Exception {
+        SearchResponse<AnimeEsDocument> emptyResponse = SearchResponse.of(r -> r
+                .took(1L)
+                .timedOut(false)
+                .shards(s -> s.total(1).successful(1).skipped(0).failed(0))
+                .hits(h -> h.total(t -> t.value(0L).relation(TotalHitsRelation.Eq)).hits(List.of())));
+        when(elasticsearchClient.search(any(SearchRequest.class), eq(AnimeEsDocument.class)))
+                .thenReturn(emptyResponse);
+
+        AnimeSearchQuery query = new AnimeSearchQuery();
+        query.setPage(null);
+        query.setSize(null);
+
+        PageResult<AnimeSearchItemVO> result = searchService.searchAnimes(query);
+
+        assertThat(result.page()).isEqualTo(1L);
+        assertThat(result.size()).isEqualTo(20L);
+        assertThat(result.items()).isEmpty();
+    }
+
+    @Test
     void searchAnimesRejectsDeepPaginationBeyondMaxWindow() {
         AnimeSearchQuery query = new AnimeSearchQuery();
         query.setPage(101L);
