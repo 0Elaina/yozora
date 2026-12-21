@@ -29,6 +29,7 @@ import com.nep.yozora.anime.category.model.vo.CategoryOptionVO;
 import com.nep.yozora.anime.category.model.vo.CategoryVO;
 import com.nep.yozora.anime.category.service.CategoryService;
 import com.nep.yozora.anime.common.config.properties.AnimeCacheProperties;
+import com.nep.yozora.anime.common.mq.AnimeEventPublisher;
 import com.nep.yozora.common.core.context.AuthContext;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.PageResult;
@@ -52,6 +53,7 @@ public class CategoryServiceImpl implements CategoryService {
     private final RedisHelper redisHelper;
     private final AnimeCacheProperties animeCacheProperties;
     private final AnimeMapper animeMapper;
+    private final AnimeEventPublisher animeEventPublisher;
 
     /**
      * 查询公开可用的番剧分类选项列表，优先读取缓存
@@ -194,6 +196,7 @@ public class CategoryServiceImpl implements CategoryService {
                     .toList();
             if (!affectedAnimeIds.isEmpty()) {
                 redisHelper.delete(CatalogRedisConstants.publicKeys(affectedAnimeIds));
+                animeEventPublisher.publishAnimeChangedQuietly(affectedAnimeIds);
             }
         }
         log.info("管理端编辑分类成功: operatorId={}, categoryId={}, code={}, name={}",

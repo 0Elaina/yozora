@@ -22,6 +22,7 @@ import com.nep.yozora.anime.catalog.constants.CatalogRedisConstants;
 import com.nep.yozora.anime.catalog.mapper.AnimeTagMapper;
 import com.nep.yozora.anime.catalog.model.entity.AnimeTag;
 import com.nep.yozora.anime.common.config.properties.AnimeCacheProperties;
+import com.nep.yozora.anime.common.mq.AnimeEventPublisher;
 import com.nep.yozora.anime.tag.constants.TagRedisConstants;
 import com.nep.yozora.anime.tag.mapper.TagMapper;
 import com.nep.yozora.anime.tag.model.dto.BatchCreateTagsRequest;
@@ -62,6 +63,7 @@ public class TagServiceImpl implements TagService {
     private final RedisHelper redisHelper;
     private final AnimeCacheProperties animeCacheProperties;
     private final TransactionTemplate transactionTemplate;
+    private final AnimeEventPublisher animeEventPublisher;
 
     /**
      * 查询公开可用的番剧标签选项列表，支持按推荐状态过滤并优先读取缓存
@@ -434,5 +436,6 @@ public class TagServiceImpl implements TagService {
             return;
         }
         redisHelper.delete(CatalogRedisConstants.publicKeys(animeIds));
+        animeEventPublisher.publishAnimeChangedQuietly(animeIds);
     }
 }

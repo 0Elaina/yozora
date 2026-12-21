@@ -17,6 +17,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
 import com.nep.yozora.anime.catalog.mapper.AnimeMapper;
 import com.nep.yozora.anime.catalog.model.entity.Anime;
+import com.nep.yozora.anime.common.mq.AnimeEventPublisher;
 import com.nep.yozora.anime.episode.mapper.EpisodeMapper;
 import com.nep.yozora.anime.episode.mapper.model.EpisodeNumberKey;
 import com.nep.yozora.anime.episode.model.dto.BatchCreateEpisodesRequest;
@@ -47,6 +48,7 @@ public class EpisodeManageServiceImpl implements EpisodeManageService {
     private final AnimeMapper animeMapper;
     private final EpisodeCacheHelper episodeCacheHelper;
     private final TransactionTemplate transactionTemplate;
+    private final AnimeEventPublisher animeEventPublisher;
 
     /**
      * 为指定番剧创建草稿剧集
@@ -208,6 +210,9 @@ public class EpisodeManageServiceImpl implements EpisodeManageService {
             boolean mainCountChanged = (episode.getEpisodeType() == EpisodeType.MAIN) != (request
                     .episodeType() == EpisodeType.MAIN);
             episodeCacheHelper.evictByAnime(episode.getAnimeId(), List.of(episodeId), mainCountChanged);
+            if (mainCountChanged) {
+                animeEventPublisher.publishAnimeChangedQuietly(List.of(episode.getAnimeId()));
+            }
         }
         log.info("管理端编辑分集成功: operatorId={}, animeId={}, episodeId={}, episodeType={}, episodeNumber={}",
                 AuthContext.currentAccountId(), episode.getAnimeId(), episodeId, request.episodeType(), episodeNumber);

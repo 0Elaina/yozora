@@ -27,6 +27,7 @@ import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
 import com.nep.yozora.anime.catalog.service.AnimeManageService;
 import com.nep.yozora.anime.category.mapper.CategoryMapper;
 import com.nep.yozora.anime.category.model.entity.Category;
+import com.nep.yozora.anime.common.mq.AnimeEventPublisher;
 import com.nep.yozora.anime.episode.service.EpisodeLifecycleService;
 import com.nep.yozora.anime.tag.mapper.TagMapper;
 import com.nep.yozora.anime.tag.model.entity.Tag;
@@ -55,6 +56,7 @@ public class AnimeManageServiceImpl implements AnimeManageService {
     private final RedisHelper redisHelper;
     private final TransactionTemplate transactionTemplate;
     private final EpisodeLifecycleService episodeLifecycleService;
+    private final AnimeEventPublisher animeEventPublisher;
 
     /**
      * 新增番剧
@@ -263,9 +265,10 @@ public class AnimeManageServiceImpl implements AnimeManageService {
             }
         });
 
-        // 已发布番剧同步刷新公开缓存（放送日历与详情）
+        // 已发布番剧同步刷新公开缓存（放送日历与详情）并广播变更事件
         if (existing.getPublishStatus() == PublishStatus.PUBLISHED) {
             redisHelper.delete(CatalogRedisConstants.publicKeys(animeId));
+            animeEventPublisher.publishAnimeChangedQuietly(List.of(animeId));
         }
 
         // 收集被替换或清空的旧图片并静默清理未被其他番剧引用的文件
