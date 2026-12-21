@@ -173,3 +173,40 @@
 | :--- | :--- |
 | `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
 | `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## POST /internal/v1/stats/animes/batch-query
+
+内部跨服务接口（不经网关暴露），按番剧 ID 列表批量查询 `anime_stats` 互动统计快照（尚未产生统计行的番剧自动省略）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `animeIds` | `long[]` | `body` | ✅ | 番剧主键 ID 列表，非空，单次最多 `200` 条，元素须为正数 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": [
+    {
+      "animeId": 1928374655123457001,
+      "favoriteCount": 128,
+      "danmakuCount": 356,
+      "ratingCount": 42,
+      "ratingSum": 391,
+      "commentCount": 18
+    }
+  ]
+}
+```
+
+**业务码**
+
+| 状态码 | 业务码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
