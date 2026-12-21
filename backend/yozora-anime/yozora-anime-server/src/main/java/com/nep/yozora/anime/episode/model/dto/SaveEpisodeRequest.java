@@ -19,16 +19,16 @@ public record SaveEpisodeRequest(
         EpisodeType episodeType,
 
         @NotBlank(message = "分集编号不能为空")
-        @Size(max = 16, message = "分集编号长度不能超过 16 个字符")
+        @Size(max = EpisodeConstants.MAX_EPISODE_NUMBER_LENGTH, message = "分集编号长度不能超过 16 个字符")
         String episodeNumber,
 
-        @Size(max = 120, message = "分集标题长度不能超过 120 个字符")
+        @Size(max = EpisodeConstants.MAX_TITLE_LENGTH, message = "分集标题长度不能超过 120 个字符")
         String title,
 
-        @Size(max = 120, message = "分集原名长度不能超过 120 个字符")
+        @Size(max = EpisodeConstants.MAX_ORIGINAL_TITLE_LENGTH, message = "分集原名长度不能超过 120 个字符")
         String originalTitle,
 
-        @Size(max = 1000, message = "分集简介长度不能超过 1000 个字符")
+        @Size(max = EpisodeConstants.MAX_SUMMARY_LENGTH, message = "分集简介长度不能超过 1000 个字符")
         String summary,
 
         LocalDate airDate,

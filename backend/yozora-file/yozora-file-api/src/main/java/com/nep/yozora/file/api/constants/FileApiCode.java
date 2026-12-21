@@ -56,4 +56,10 @@ public final class FileApiCode {
 
     public static final ApiCode FILE_JOB_INVALID_STATUS = new ApiCode(
             HttpStatus.CONFLICT, "FILE_JOB_INVALID_STATUS", "当前任务状态不允许此操作");
+
+    public static final ApiCode FILE_REMOTE_URL_INVALID = new ApiCode(
+            HttpStatus.BAD_REQUEST, "FILE_REMOTE_URL_INVALID", "远程文件地址不合法或不在允许域名白名单内");
+
+    public static final ApiCode FILE_REMOTE_FETCH_FAILED = new ApiCode(
+            HttpStatus.BAD_GATEWAY, "FILE_REMOTE_FETCH_FAILED", "拉取远程文件失败");
 }

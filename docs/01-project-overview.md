@@ -97,13 +97,13 @@ flowchart TB
 - 4 个持有关系型数据的业务服务各自拥有独立的 PostgreSQL 逻辑库，严禁跨库 JOIN 与跨服务外键；跨服务关联仅保留目标业务主键 ID。
 - 主键采用雪花 ID（MyBatis-Plus `DefaultIdentifierGenerator`，不设默认节点号，`datacenter-id` 统一配置、各服务显式声明各自 `worker-id`）；**对外 VO 统一显式将 ID 转为 `String`**，不做全局 `Long → String` 序列化。
 - 不建公共实体父类；公共时间字段统一使用 UTC `OffsetDateTime`（对应 PG `TIMESTAMPTZ`），由 `strictInsertFill` / `strictUpdateFill` 自动填充 `createdAt` 与 `updatedAt`。
-- 不引入 Seata 等重型分布式事务框架，跨服务联动统一采用**本地事务 + RabbitMQ 异步事件 + 消费幂等**保证最终一致。
+- 跨服务联动统一采用**本地事务 + RabbitMQ 异步事件 + 消费幂等**保证最终一致。
 
 ### 中间件归属与访问约定
 
 - **RustFS**：访问凭证与上传/资产管理收口在 `yozora-file`，其他服务仅保存文件引用标识或访问路径。
 - **Elasticsearch**：索引读写收口在 `yozora-search`，其他服务不直接操作 ES。
-- **Redis**：按 `yozora:<domain>:*` 前缀隔离，统一通过 `RedisHelper`（`StringRedisTemplate` + Jackson 3 显式类型 JSON 读写、无 `@class` 耦合、支持 Lua 原子递增）访问并强制显式设置 TTL。
+- **Redis**：按 `yozora:<domain>:*` 前缀隔离并强制显式设置 TTL；缓存与常规键值通过 `RedisHelper`（`StringRedisTemplate` + Jackson 3 显式类型 JSON 读写、无 `@class` 耦合、支持 Lua 原子递增）访问，跨实例分布式限流与协调通过 Redisson 4 统一提供。
 - **RabbitMQ**：作为异步任务与跨服务领域事件总线，统一使用 Spring AMQP 4 `JacksonJsonMessageConverter`（Jackson 3）直接收发领域事件载荷，通过 AMQP 原生 `MessageProperties` 承载 `messageId`、`type`、`timestamp` 与 `X-Request-Id`；开启发送确认/退回告警、消费端指数退避重试与 `default-requeue-rejected: false`，死信采用共享交换机 `yozora.dlx` + 按消费服务按需声明 `<service>.dlq`，并在收发两端自动透传 `X-Request-Id` 至日志 MDC。
 
 ### 认证、前后台隔离与统一响应
@@ -117,6 +117,6 @@ flowchart TB
 
 ### 核心业务顶层选型
 
-- **番剧资料维护**：以本地数据库为唯一权威数据源，不侵入后端微服务内置第三方爬虫或外部同步能力（如需批量录入资料可通过外部脚本调用管理端接口完成）。
+- **番剧资料维护**：以本地数据库为唯一展示与精修权威源，同时在 `yozora-anime` 内置可插拔外部公开 API 适配器（首期接入 Bangumi API v0，不做网页爬虫；出站 HTTP 统一基于 Apache HttpClient 5，出站限流使用 Redisson `RRateLimiter` 支持多实例协同），支持管理端按需检索、预览当季放送表、幂等单部导入（封面经 `yozora-file` 受控白名单 URL 转存入 RustFS 公开桶）及未完结关联番剧的增量与定时追更。
 - **视频上传与播放**：采用管理端 S3 分片预签名直传 RustFS 私有原片桶 -> RabbitMQ 异步驱动 FFmpeg 转码多清晰度 HLS -> 产物输出至公开只读播放桶，用户端通过 `hls.js` 直连拉流。
 - **弹幕、收藏与互动统计边界**：弹幕采用纯 HTTP 点播时间轴模式（不引入 WebSocket 实时推送）；收藏以轻量收藏管理为主，不维护多态追番状态机；番剧互动统计（`anime_stats`）由 `yozora-interaction` 独占维护，不回写 `yozora-anime` 元数据表，详情页由 `yozora-interaction` 统一提供统计与当前用户互动状态概览。

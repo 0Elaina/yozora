@@ -4,12 +4,14 @@ import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
+import com.nep.yozora.anime.common.event.EpisodesDeletedEvent;
 import com.nep.yozora.anime.common.mq.AnimeEventPublisher;
 import com.nep.yozora.anime.episode.mapper.EpisodeMapper;
 import com.nep.yozora.anime.episode.model.dto.BatchDeleteEpisodesRequest;
@@ -37,6 +39,7 @@ public class EpisodeLifecycleServiceImpl implements EpisodeLifecycleService {
     private final EpisodeVideoManageService episodeVideoManageService;
     private final TransactionTemplate transactionTemplate;
     private final AnimeEventPublisher animeEventPublisher;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     /**
      * 更新单个剧集的发布状态
@@ -263,6 +266,7 @@ public class EpisodeLifecycleServiceImpl implements EpisodeLifecycleService {
                     .set(Episode::getActiveVideoId, null)
                     .set(Episode::getUpdatedAt, now));
             episodeVideoManageService.retireVideosByEpisodeIds(targetIds, now);
+            applicationEventPublisher.publishEvent(new EpisodesDeletedEvent(targetIds));
             return updated;
         });
 

@@ -27,6 +27,7 @@ import com.nep.yozora.file.config.properties.FileProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
@@ -210,6 +211,31 @@ public class ObjectStorageService {
         } catch (SdkException ex) {
             log.error("读取存储对象内容失败: bucket={}, objectKey={}", bucket, objectKey, ex);
             throw new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "读取存储对象内容失败");
+        }
+    }
+
+    /**
+     * 直接上传内存字节数组至指定存储桶并返回清理双引号后的 ETag
+     *
+     * @param bucket      存储桶名称
+     * @param objectKey   对象键
+     * @param contentType MIME 类型
+     * @param content     文件字节内容
+     * @return 规范化后的 ETag
+     */
+    public String putObject(String bucket, String objectKey, String contentType, byte[] content) {
+        try {
+            PutObjectRequest request = PutObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(objectKey)
+                    .contentType(contentType)
+                    .contentLength((long) content.length)
+                    .build();
+            String rawEtag = s3Client.putObject(request, RequestBody.fromBytes(content)).eTag();
+            return rawEtag != null ? rawEtag.replace("\"", "") : null;
+        } catch (SdkException ex) {
+            log.error("上传对象至存储桶失败: bucket={}, objectKey={}", bucket, objectKey, ex);
+            throw new BusinessException(FileApiCode.FILE_STORAGE_UNAVAILABLE, "写入存储对象失败");
         }
     }
 

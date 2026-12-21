@@ -15,7 +15,9 @@ import com.nep.yozora.file.api.model.dto.FileBatchClaimRequest;
 import com.nep.yozora.file.api.model.dto.FileBatchDeleteRequest;
 import com.nep.yozora.file.api.model.dto.FileBatchQueryRequest;
 import com.nep.yozora.file.api.model.dto.FileObjectDTO;
+import com.nep.yozora.file.api.model.dto.FileRemoteImportRequest;
 import com.nep.yozora.file.asset.service.FileAssetService;
+import com.nep.yozora.file.asset.service.FileRemoteImportService;
 
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.validation.Valid;
@@ -32,6 +34,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class InternalFileController {
     private final FileAssetService fileAssetService;
+    private final FileRemoteImportService fileRemoteImportService;
 
     /**
      * 内部查询单个文件详情
@@ -91,5 +94,16 @@ public class InternalFileController {
     public ApiResponse<Void> batchDeleteFiles(@Valid @RequestBody FileBatchDeleteRequest request) {
         fileAssetService.batchSoftDeleteFiles(request.fileIds());
         return ApiResponse.success();
+    }
+
+    /**
+     * 内部从白名单远程 URL 拉取图片并转存为待认领文件资产
+     *
+     * @param request 远程 URL 转存请求
+     * @return 转存后的文件数据传输对象
+     */
+    @PostMapping("/import-url")
+    public ApiResponse<FileObjectDTO> importFromUrl(@Valid @RequestBody FileRemoteImportRequest request) {
+        return ApiResponse.success(fileRemoteImportService.importFromUrl(request));
     }
 }

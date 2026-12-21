@@ -19,6 +19,7 @@ import com.nep.yozora.file.api.model.dto.FileBatchClaimRequest;
 import com.nep.yozora.file.api.model.dto.FileBatchDeleteRequest;
 import com.nep.yozora.file.api.model.dto.FileClaimItem;
 import com.nep.yozora.file.api.model.dto.FileObjectDTO;
+import com.nep.yozora.file.api.model.dto.FileRemoteImportRequest;
 import com.nep.yozora.file.api.model.enums.FileCategory;
 import com.nep.yozora.file.api.model.enums.FileVisibility;
 
@@ -139,6 +140,42 @@ public class FileAssetHelper {
             throw new BusinessException(invalidCode);
         }
         return file;
+    }
+
+    /**
+     * 从白名单允许的远程 URL 转存公开图片至文件服务（返回待认领文件元数据）
+     *
+     * @param url          远程图片地址
+     * @param uploaderId   上传者 ID（系统任务可传 0）
+     * @param uploaderType 上传者账号类型
+     * @param originalName 可选原始文件名
+     * @return 已入库可用的文件对象信息
+     */
+    public FileObjectDTO importPublicImageFromUrl(
+            String url,
+            Long uploaderId,
+            AccountType uploaderType,
+            String originalName) {
+        if (!StringUtils.hasText(url)) {
+            throw new BusinessException(FileApiCode.FILE_REMOTE_URL_INVALID);
+        }
+        try {
+            ApiResponse<FileObjectDTO> response = fileInternalClient.importFromUrl(
+                    new FileRemoteImportRequest(
+                            url.strip(),
+                            FileCategory.IMAGE,
+                            FileVisibility.PUBLIC,
+                            uploaderId != null ? uploaderId : 0L,
+                            uploaderType != null ? uploaderType : AccountType.ADMIN,
+                            originalName));
+            FileObjectDTO file = response != null ? response.data() : null;
+            if (file == null || !file.isAvailable() || !StringUtils.hasText(file.objectKey())) {
+                throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "远程图片转存返回结果异常");
+            }
+            return file;
+        } catch (FeignException ex) {
+            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "文件服务暂不可用，请稍后重试", ex);
+        }
     }
 
     /**

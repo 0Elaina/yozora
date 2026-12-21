@@ -14,6 +14,7 @@ import com.nep.yozora.file.api.model.dto.FileBatchClaimRequest;
 import com.nep.yozora.file.api.model.dto.FileBatchDeleteRequest;
 import com.nep.yozora.file.api.model.dto.FileBatchQueryRequest;
 import com.nep.yozora.file.api.model.dto.FileObjectDTO;
+import com.nep.yozora.file.api.model.dto.FileRemoteImportRequest;
 
 import jakarta.validation.Valid;
 
@@ -67,4 +68,13 @@ public interface FileInternalClient {
      */
     @PostMapping("/batch-delete")
     ApiResponse<Void> batchDeleteFiles(@Valid @RequestBody FileBatchDeleteRequest request);
+
+    /**
+     * 从白名单允许的远程 URL 拉取文件并转存至对象存储
+     *
+     * @param request 远程 URL 转存请求
+     * @return 转存后的文件对象信息（待上游通过 batch-claim 认领）
+     */
+    @PostMapping("/import-url")
+    ApiResponse<FileObjectDTO> importFromUrl(@Valid @RequestBody FileRemoteImportRequest request);
 }

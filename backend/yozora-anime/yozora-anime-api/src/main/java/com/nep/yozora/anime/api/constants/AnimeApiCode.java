@@ -71,4 +71,19 @@ public final class AnimeApiCode {
 
     public static final ApiCode EPISODE_VIDEO_DELETE_FORBIDDEN = new ApiCode(
             HttpStatus.CONFLICT, "EPISODE_VIDEO_DELETE_FORBIDDEN", "当前生效或转码中的视频不可直接删除");
+
+    public static final ApiCode EXTERNAL_SOURCE_UNAVAILABLE = new ApiCode(
+            HttpStatus.SERVICE_UNAVAILABLE, "EXTERNAL_SOURCE_UNAVAILABLE", "外部番剧数据源暂不可用，请稍后重试");
+
+    public static final ApiCode EXTERNAL_ANIME_NOT_FOUND = new ApiCode(
+            HttpStatus.NOT_FOUND, "EXTERNAL_ANIME_NOT_FOUND", "外部数据源中未找到对应番剧");
+
+    public static final ApiCode EXTERNAL_ANIME_ALREADY_IMPORTED = new ApiCode(
+            HttpStatus.CONFLICT, "EXTERNAL_ANIME_ALREADY_IMPORTED", "该外部番剧已导入或已绑定其他番剧");
+
+    public static final ApiCode EXTERNAL_MAPPING_NOT_FOUND = new ApiCode(
+            HttpStatus.NOT_FOUND, "EXTERNAL_MAPPING_NOT_FOUND", "番剧尚未绑定该外部数据源");
+
+    public static final ApiCode SYNC_CATEGORY_UNRESOLVED = new ApiCode(
+            HttpStatus.BAD_REQUEST, "SYNC_CATEGORY_UNRESOLVED", "未能自动匹配到可用的番剧分类，请手动指定分类");
 }
