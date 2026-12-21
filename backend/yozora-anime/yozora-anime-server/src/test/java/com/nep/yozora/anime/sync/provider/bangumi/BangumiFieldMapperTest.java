@@ -108,6 +108,15 @@ class BangumiFieldMapperTest {
         assertThat(BangumiFieldMapper.deriveBroadcastStatus(oldRelease, 2500, partialPage, BroadcastStatus.AIRING))
                 .isEqualTo(BroadcastStatus.AIRING);
 
+        // 未定档番剧（无首播日且空分集完整列表）首次导入判 UPCOMING，增量同步保留既有状态，不误判 AIRING
+        ExternalEpisodePage emptyComplete = new ExternalEpisodePage(List.of(), 0, true);
+        assertThat(BangumiFieldMapper.deriveBroadcastStatus(null, null, emptyComplete, null))
+                .isEqualTo(BroadcastStatus.UPCOMING);
+        assertThat(BangumiFieldMapper.deriveBroadcastStatus(null, null, emptyComplete, BroadcastStatus.UPCOMING))
+                .isEqualTo(BroadcastStatus.UPCOMING);
+        assertThat(BangumiFieldMapper.deriveBroadcastStatus(null, null, emptyComplete, BroadcastStatus.FINISHED))
+                .isEqualTo(BroadcastStatus.FINISHED);
+
         // 拿到完整分页快照且全部正片已播时判定 FINISHED
         ExternalEpisodeDetail ep1 = ExternalEpisodeDetail.builder()
                 .externalEpisodeId("3").episodeType(EpisodeType.MAIN).episodeNumber("1")

@@ -11,7 +11,6 @@ import com.nep.yozora.anime.api.model.enums.AnimeSeason;
 import com.nep.yozora.anime.api.model.enums.BroadcastStatus;
 import com.nep.yozora.anime.catalog.model.entity.Anime;
 import com.nep.yozora.anime.sync.model.enums.SyncMode;
-import com.nep.yozora.anime.sync.provider.bangumi.BangumiFieldMapper;
 import com.nep.yozora.anime.sync.provider.model.ExternalAnimeDetail;
 
 /**
@@ -97,21 +96,23 @@ public final class AnimeFieldMerger {
             ExternalAnimeDetail incoming,
             boolean overwrite) {
         if (overwrite) {
+            if (incoming.releaseDate() != null) {
+                return incoming.releaseSeason() != null
+                        ? incoming.releaseSeason()
+                        : AnimeSeason.fromDate(incoming.releaseDate());
+            }
             if (incoming.releaseSeason() != null) {
                 return incoming.releaseSeason();
             }
-            if (incoming.releaseDate() != null) {
-                return BangumiFieldMapper.deriveSeason(incoming.releaseDate());
-            }
-            return existingSeason;
+            return existingSeason != null ? existingSeason : AnimeSeason.fromDate(mergedReleaseDate);
         }
         if (existingSeason != null) {
             return existingSeason;
         }
-        if (incoming.releaseSeason() != null) {
-            return incoming.releaseSeason();
+        if (mergedReleaseDate != null) {
+            return AnimeSeason.fromDate(mergedReleaseDate);
         }
-        return BangumiFieldMapper.deriveSeason(mergedReleaseDate);
+        return incoming.releaseSeason();
     }
 
     private static String mergeNullableText(String current, String incoming, boolean overwrite) {

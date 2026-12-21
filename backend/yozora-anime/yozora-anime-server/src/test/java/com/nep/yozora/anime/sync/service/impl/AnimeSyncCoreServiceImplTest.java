@@ -223,4 +223,41 @@ class AnimeSyncCoreServiceImplTest {
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(ApiCode.CONFLICT);
     }
+
+    @Test
+    void syncReportsWarningWhenEpisodePaginationHitsSafetyCap() {
+        Anime anime = new Anime();
+        anime.setId(10L);
+        anime.setTitle("超长篇");
+        anime.setCoverFileId(100L);
+        anime.setBroadcastStatus(BroadcastStatus.AIRING);
+        anime.setPublishStatus(PublishStatus.DRAFT);
+
+        AnimeExternalMapping mapping = new AnimeExternalMapping();
+        mapping.setId(20L);
+        mapping.setAnimeId(10L);
+        mapping.setSource(ExternalSource.BANGUMI);
+        mapping.setExternalId("400602");
+
+        ExternalAnimeDetail detail = ExternalAnimeDetail.builder()
+                .externalId("400602")
+                .externalUrl("https://bgm.tv/subject/400602")
+                .title("超长篇")
+                .build();
+
+        when(animeMapper.selectOne(any())).thenReturn(anime, anime);
+        when(mappingMapper.selectOne(any())).thenReturn(mapping);
+        when(mappingMapper.selectByIdForUpdate(20L)).thenReturn(mapping);
+        when(provider.getSubjectDetail("400602")).thenReturn(detail);
+        when(provider.getEpisodes("400602", 2000)).thenReturn(new ExternalEpisodePage(List.of(), 2500, false));
+        when(provider.resolveBroadcastStatus(eq(detail), any(), eq(BroadcastStatus.AIRING)))
+                .thenReturn(BroadcastStatus.AIRING);
+        when(episodeApplier.applyEpisodes(eq(10L), eq(ExternalSource.BANGUMI), any(), eq(SyncMode.FILL_MISSING)))
+                .thenReturn(SyncEpisodeApplier.EpisodeSyncOutcome.empty());
+
+        AnimeSyncResultVO result = syncCoreService.syncAnime(
+                10L, new SyncAnimeRequest(ExternalSource.BANGUMI, SyncMode.FILL_MISSING, true, false), 1L);
+
+        assertThat(result.warning()).contains("超过单番同步上限(2000)");
+    }
 }

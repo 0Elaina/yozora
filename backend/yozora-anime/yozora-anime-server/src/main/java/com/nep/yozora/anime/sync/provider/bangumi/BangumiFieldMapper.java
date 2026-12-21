@@ -97,7 +97,7 @@ public final class BangumiFieldMapper {
             releaseDate = parseDate(firstInfoboxText(payload.infobox(), "放送开始", "上映年度", "发售日"));
         }
         Integer releaseYear = releaseDate != null ? releaseDate.getYear() : null;
-        AnimeSeason releaseSeason = deriveSeason(releaseDate);
+        AnimeSeason releaseSeason = AnimeSeason.fromDate(releaseDate);
         DayOfWeek weekday = parseWeekday(firstInfoboxText(payload.infobox(), "放送星期"));
         // Bangumi 的 total_episodes 包含 SP/OP/ED/PV，正片总集数仅采信 eps 或 infobox 话数
         Integer totalEpisodes = resolveMainEpisodesCount(
@@ -184,16 +184,22 @@ public final class BangumiFieldMapper {
                     && !hasUpcomingMain) {
                 return BroadcastStatus.FINISHED;
             }
-            if (hasUpcomingMain) {
+            boolean hasAiredEvidence = airedMainCount > 0 || (releaseDate != null && !releaseDate.isAfter(today));
+            if (hasAiredEvidence) {
+                if (hasUpcomingMain) {
+                    return BroadcastStatus.AIRING;
+                }
+                if (existingStatus == BroadcastStatus.FINISHED) {
+                    return BroadcastStatus.FINISHED;
+                }
                 return BroadcastStatus.AIRING;
             }
-            if (existingStatus == BroadcastStatus.FINISHED) {
-                return BroadcastStatus.FINISHED;
+            if (hasUpcomingMain) {
+                return BroadcastStatus.UPCOMING;
             }
-            return BroadcastStatus.AIRING;
         }
 
-        // 分集未同步或仅为部分窗口快照时，不猜测完结；增量同步保留既有状态，首次导入按是否已开播区分 UPCOMING/AIRING
+        // 缺少明确开播证据或分集不完整时，增量保留既有状态，首次导入按是否已到首播日区分 UPCOMING/AIRING
         if (existingStatus != null) {
             if (existingStatus == BroadcastStatus.UPCOMING && releaseDate != null && !releaseDate.isAfter(today)) {
                 return BroadcastStatus.AIRING;
@@ -201,18 +207,6 @@ public final class BangumiFieldMapper {
             return existingStatus;
         }
         return releaseDate != null ? BroadcastStatus.AIRING : BroadcastStatus.UPCOMING;
-    }
-
-    public static AnimeSeason deriveSeason(LocalDate releaseDate) {
-        if (releaseDate == null) {
-            return null;
-        }
-        return switch (releaseDate.getMonthValue()) {
-            case 1, 2, 3 -> AnimeSeason.WINTER;
-            case 4, 5, 6 -> AnimeSeason.SPRING;
-            case 7, 8, 9 -> AnimeSeason.SUMMER;
-            default -> AnimeSeason.AUTUMN;
-        };
     }
 
     public static LocalDate parseDate(String raw) {

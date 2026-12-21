@@ -93,4 +93,29 @@ class AnimeFieldMergerTest {
         assertThat(fields.coverFileId()).isEqualTo(200L);
         assertThat(fields.coverObjectKey()).isEqualTo("images/new.jpg");
     }
+
+    @Test
+    void fillMissingDerivesMissingSeasonFromRetainedReleaseDate() {
+        Anime existing = new Anime();
+        existing.setTitle("番剧");
+        existing.setReleaseDate(LocalDate.of(2024, 4, 5));
+        existing.setReleaseYear(null);
+        existing.setReleaseSeason(null);
+
+        ExternalAnimeDetail incoming = ExternalAnimeDetail.builder()
+                .externalId("400602")
+                .title("番剧")
+                .releaseDate(LocalDate.of(2023, 10, 1))
+                .releaseYear(2023)
+                .releaseSeason(AnimeSeason.AUTUMN)
+                .build();
+
+        AnimeFieldMerger.MergedAnimeFields merged = AnimeFieldMerger.merge(
+                existing, incoming, BroadcastStatus.AIRING, SyncCoverImporter.CoverImportResult.none(),
+                SyncMode.FILL_MISSING);
+
+        assertThat(merged.fields().releaseDate()).isEqualTo(LocalDate.of(2024, 4, 5));
+        assertThat(merged.fields().releaseYear()).isEqualTo(2024);
+        assertThat(merged.fields().releaseSeason()).isEqualTo(AnimeSeason.SPRING);
+    }
 }

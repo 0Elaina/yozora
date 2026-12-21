@@ -101,6 +101,7 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
         SyncCoverImporter.CoverImportResult coverResult = coverImporter.importCoverSafely(
                 detail.coverUrl(), operatorId);
 
+        String incompleteEpisodesWarning = buildIncompleteEpisodesWarning(episodePage);
         OffsetDateTime now = TimeUtils.utcNow();
         Anime anime = buildDraftAnime(detail, categoryId, broadcastStatus, coverResult);
 
@@ -124,7 +125,10 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
                 mapping.setExternalId(detail.externalId());
                 mapping.setExternalUrl(detail.externalUrl());
                 mapping.setAutoSyncEnabled(request.resolvedAutoSyncEnabled());
-                mapping.setLastSyncStatus(ExternalSyncStatus.SUCCEEDED);
+                mapping.setLastSyncStatus(incompleteEpisodesWarning == null
+                        ? ExternalSyncStatus.SUCCEEDED
+                        : ExternalSyncStatus.FAILED);
+                mapping.setLastSyncError(incompleteEpisodesWarning);
                 mapping.setLastSyncedAt(now);
                 animeExternalMappingMapper.insert(mapping);
 
@@ -144,8 +148,9 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
         SyncEpisodeApplier.EpisodeSyncOutcome safeOutcome = episodeOutcome != null
                 ? episodeOutcome
                 : SyncEpisodeApplier.EpisodeSyncOutcome.empty();
-        log.info("外部番剧导入成功: source={}, externalId={}, animeId={}, episodesAdded={}, coverImported={}",
-                source, detail.externalId(), anime.getId(), safeOutcome.added(), coverResult.imported());
+        log.info("外部番剧导入完成: source={}, externalId={}, animeId={}, episodesAdded={}, coverImported={}, incompleteEpisodes={}",
+                source, detail.externalId(), anime.getId(), safeOutcome.added(), coverResult.imported(),
+                incompleteEpisodesWarning != null);
         return AnimeSyncResultVO.builder()
                 .animeId(String.valueOf(anime.getId()))
                 .source(source)
@@ -155,7 +160,7 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
                 .episodesAdded(safeOutcome.added())
                 .episodesUpdated(safeOutcome.updated())
                 .coverImported(coverResult.imported())
-                .warning(coverResult.warning())
+                .warning(joinWarnings(coverResult.warning(), incompleteEpisodesWarning))
                 .build();
     }
 
@@ -222,6 +227,8 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
                 ? coverImporter.importCoverSafely(detail.coverUrl(), operatorId)
                 : SyncCoverImporter.CoverImportResult.none();
 
+        String incompleteEpisodesWarning = buildIncompleteEpisodesWarning(episodePage);
+
         // 在写入事务内行锁重读最新番剧与映射，防并发人工编辑、解绑换绑或删番被旧快照覆盖
         SyncApplyResult applyResult;
         try {
@@ -286,8 +293,10 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
                 animeExternalMappingMapper.update(null, new LambdaUpdateWrapper<AnimeExternalMapping>()
                         .eq(AnimeExternalMapping::getId, lockedMapping.getId())
                         .set(AnimeExternalMapping::getExternalUrl, detail.externalUrl())
-                        .set(AnimeExternalMapping::getLastSyncStatus, ExternalSyncStatus.SUCCEEDED)
-                        .set(AnimeExternalMapping::getLastSyncError, null)
+                        .set(AnimeExternalMapping::getLastSyncStatus, incompleteEpisodesWarning == null
+                                ? ExternalSyncStatus.SUCCEEDED
+                                : ExternalSyncStatus.FAILED)
+                        .set(AnimeExternalMapping::getLastSyncError, incompleteEpisodesWarning)
                         .set(AnimeExternalMapping::getLastSyncedAt, now)
                         .set(AnimeExternalMapping::getUpdatedAt, now));
 
@@ -337,8 +346,9 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
             }
         }
 
-        log.info("番剧外部增量同步完成: animeId={}, source={}, mode={}, metadataChanged={}, epAdded={}, epUpdated={}",
-                animeId, source, syncMode, applyResult.metadataChanged(), safeOutcome.added(), safeOutcome.updated());
+        log.info("番剧外部增量同步完成: animeId={}, source={}, mode={}, metadataChanged={}, epAdded={}, epUpdated={}, incompleteEpisodes={}",
+                animeId, source, syncMode, applyResult.metadataChanged(), safeOutcome.added(), safeOutcome.updated(),
+                incompleteEpisodesWarning != null);
         return AnimeSyncResultVO.builder()
                 .animeId(String.valueOf(animeId))
                 .source(source)
@@ -348,8 +358,25 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
                 .episodesAdded(safeOutcome.added())
                 .episodesUpdated(safeOutcome.updated())
                 .coverImported(applyResult.coverApplied())
-                .warning(fetchedCover.warning())
+                .warning(joinWarnings(fetchedCover.warning(), incompleteEpisodesWarning))
                 .build();
+    }
+
+    private String buildIncompleteEpisodesWarning(ExternalEpisodePage episodePage) {
+        if (episodePage == null || episodePage.complete()) {
+            return null;
+        }
+        return "外部源分集数量超过单番同步上限(" + syncProperties.maxEpisodesPerAnime() + ")，仅同步部分分集，请调高配置后重试";
+    }
+
+    private String joinWarnings(String first, String second) {
+        if (!StringUtils.hasText(first)) {
+            return second;
+        }
+        if (!StringUtils.hasText(second)) {
+            return first;
+        }
+        return first + "；" + second;
     }
 
     private Anime buildDraftAnime(
