@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.anime.common.config.properties.AnimeVideoProperties;
+import com.nep.yozora.anime.episode.constants.EpisodeRedisConstants;
 import com.nep.yozora.anime.episode.mapper.EpisodeVideoMapper;
 import com.nep.yozora.anime.episode.model.entity.EpisodeVideo;
 import com.nep.yozora.anime.episode.model.enums.EpisodeVideoStatus;
@@ -21,6 +22,7 @@ import com.nep.yozora.anime.episode.service.EpisodeVideoSyncService;
 import com.nep.yozora.common.core.response.ApiResponse;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.utils.PageUtils;
+import com.nep.yozora.common.redis.helper.DistributedLockHelper;
 import com.nep.yozora.file.api.client.FileJobInternalClient;
 import com.nep.yozora.file.api.model.dto.FileJobBatchQueryRequest;
 import com.nep.yozora.file.api.model.dto.FileJobDTO;
@@ -39,6 +41,7 @@ public class EpisodeVideoSyncTask {
     private final EpisodeVideoMapper episodeVideoMapper;
     private final EpisodeVideoSyncService episodeVideoSyncService;
     private final FileJobInternalClient fileJobInternalClient;
+    private final DistributedLockHelper distributedLockHelper;
     private final AnimeVideoProperties animeVideoProperties;
 
     /**
@@ -46,6 +49,10 @@ public class EpisodeVideoSyncTask {
      */
     @Scheduled(cron = "${yozora.anime.video.sync.cron}")
     public void syncStaleProcessingVideos() {
+        distributedLockHelper.tryRun(EpisodeRedisConstants.VIDEO_SYNC_LOCK_KEY, this::executeSync);
+    }
+
+    private void executeSync() {
         // 统一使用本轮调度启动的 UTC 时间作为截止线计算与回写时间戳基准
         OffsetDateTime now = TimeUtils.utcNow();
         AnimeVideoProperties.Sync sync = animeVideoProperties.sync();

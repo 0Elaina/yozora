@@ -14,11 +14,13 @@ import org.springframework.stereotype.Component;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.anime.common.config.properties.AnimeVideoProperties;
+import com.nep.yozora.anime.episode.constants.EpisodeRedisConstants;
 import com.nep.yozora.anime.episode.mapper.EpisodeVideoMapper;
 import com.nep.yozora.anime.episode.model.entity.EpisodeVideo;
 import com.nep.yozora.anime.episode.model.enums.EpisodeVideoStatus;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.utils.PageUtils;
+import com.nep.yozora.common.redis.helper.DistributedLockHelper;
 import com.nep.yozora.file.api.client.FileInternalClient;
 import com.nep.yozora.file.api.client.FileJobInternalClient;
 import com.nep.yozora.file.api.model.dto.FileBatchDeleteRequest;
@@ -38,6 +40,7 @@ public class EpisodeVideoCleanupTask {
     private final EpisodeVideoMapper episodeVideoMapper;
     private final FileJobInternalClient fileJobInternalClient;
     private final FileInternalClient fileInternalClient;
+    private final DistributedLockHelper distributedLockHelper;
     private final AnimeVideoProperties animeVideoProperties;
 
     /**
@@ -45,6 +48,10 @@ public class EpisodeVideoCleanupTask {
      */
     @Scheduled(cron = "${yozora.anime.video.cleanup.cron}")
     public void cleanup() {
+        distributedLockHelper.tryRun(EpisodeRedisConstants.VIDEO_CLEANUP_LOCK_KEY, this::executeCleanup);
+    }
+
+    private void executeCleanup() {
         // 统一使用本轮调度启动的 UTC 时间作为截止线计算与状态回写的时间戳基准
         OffsetDateTime now = TimeUtils.utcNow();
         AnimeVideoProperties.Cleanup cleanup = animeVideoProperties.cleanup();
