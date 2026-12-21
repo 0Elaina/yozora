@@ -23,8 +23,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.web.file.FileUrlResolver;
+import com.nep.yozora.search.common.model.doc.AnimeCardEsDoc;
 import com.nep.yozora.search.common.model.doc.AnimeEsCategory;
-import com.nep.yozora.search.common.model.doc.AnimeEsDocument;
 import com.nep.yozora.search.config.properties.SearchIndexProperties;
 import com.nep.yozora.search.config.properties.SearchRankingProperties;
 import com.nep.yozora.search.config.properties.SearchScoringProperties;
@@ -73,7 +73,7 @@ class AnimeRankingServiceImplTest {
     @Test
     void getAnimeRankingReturnsSlicedCachedSnapshotWithoutCallingEs() throws Exception {
         OffsetDateTime cachedAt = OffsetDateTime.of(2026, 12, 21, 6, 0, 0, 0, ZoneOffset.UTC);
-        AnimeEsDocument first = AnimeEsDocument.builder()
+        AnimeCardEsDoc first = AnimeCardEsDoc.builder()
                 .id(101L)
                 .title("番剧一")
                 .coverObjectKey("images/1.webp")
@@ -82,13 +82,13 @@ class AnimeRankingServiceImplTest {
                 .averageScore(9.5)
                 .hotScore(888.5)
                 .build();
-        AnimeEsDocument second = AnimeEsDocument.builder()
+        AnimeCardEsDoc second = AnimeCardEsDoc.builder()
                 .id(102L)
                 .title("番剧二")
                 .coverObjectKey("images/2.webp")
                 .build();
-        when(cacheManager.currentVersion()).thenReturn(2L);
-        when(cacheManager.getSnapshot(2L, AnimeRankingType.HOT, null))
+        when(cacheManager.currentVersion()).thenReturn("gen2");
+        when(cacheManager.getSnapshot("gen2", AnimeRankingType.HOT, null))
                 .thenReturn(Optional.of(new AnimeRankingCacheSnapshot(cachedAt, List.of(first, second))));
         when(fileUrlResolver.resolvePublicUrl("images/1.webp")).thenReturn("http://cdn/1.webp");
 
@@ -103,27 +103,27 @@ class AnimeRankingServiceImplTest {
         assertThat(result.items().getFirst().rank()).isEqualTo(1);
         assertThat(result.items().getFirst().coverUrl()).isEqualTo("http://cdn/1.webp");
         assertThat(result.items().getFirst().averageScore().toPlainString()).isEqualTo("9.5");
-        verify(elasticsearchClient, never()).search(any(SearchRequest.class), eq(AnimeEsDocument.class));
+        verify(elasticsearchClient, never()).search(any(SearchRequest.class), eq(AnimeCardEsDoc.class));
     }
 
     @Test
     void getAnimeRankingQueriesEsAndPopulatesCacheOnMiss() throws Exception {
-        AnimeEsDocument doc = AnimeEsDocument.builder()
+        AnimeCardEsDoc doc = AnimeCardEsDoc.builder()
                 .id(201L)
                 .title("高分神作")
                 .coverObjectKey("images/201.webp")
                 .ratingCount(12)
                 .averageScore(9.8)
                 .build();
-        Hit<AnimeEsDocument> hit = Hit.of(h -> h.index("yozora_animes").id("201").source(doc));
-        SearchResponse<AnimeEsDocument> response = SearchResponse.of(r -> r
+        Hit<AnimeCardEsDoc> hit = Hit.of(h -> h.index("yozora_animes").id("201").source(doc));
+        SearchResponse<AnimeCardEsDoc> response = SearchResponse.of(r -> r
                 .took(3L)
                 .timedOut(false)
                 .shards(s -> s.total(1).successful(1).skipped(0).failed(0))
                 .hits(h -> h.hits(List.of(hit))));
-        when(cacheManager.currentVersion()).thenReturn(1L);
-        when(cacheManager.getSnapshot(1L, AnimeRankingType.SCORE, 5L)).thenReturn(Optional.empty());
-        when(elasticsearchClient.search(any(SearchRequest.class), eq(AnimeEsDocument.class))).thenReturn(response);
+        when(cacheManager.currentVersion()).thenReturn("gen1");
+        when(cacheManager.getSnapshot("gen1", AnimeRankingType.SCORE, 5L)).thenReturn(Optional.empty());
+        when(elasticsearchClient.search(any(SearchRequest.class), eq(AnimeCardEsDoc.class))).thenReturn(response);
         when(fileUrlResolver.resolvePublicUrl("images/201.webp")).thenReturn("http://cdn/201.webp");
 
         AnimeRankingQuery query = new AnimeRankingQuery();
@@ -136,7 +136,7 @@ class AnimeRankingServiceImplTest {
         assertThat(result.categoryId()).isEqualTo("5");
         assertThat(result.items()).hasSize(1);
         assertThat(result.items().getFirst().rank()).isEqualTo(1);
-        verify(cacheManager).putSnapshot(eq(1L), eq(AnimeRankingType.SCORE), eq(5L), any());
+        verify(cacheManager).putSnapshot(eq("gen1"), eq(AnimeRankingType.SCORE), eq(5L), any());
     }
 
     @Test
@@ -144,9 +144,9 @@ class AnimeRankingServiceImplTest {
         ErrorResponse error = ErrorResponse.of(e -> e
                 .status(404)
                 .error(ErrorCause.of(c -> c.type("index_not_found_exception").reason("no such index"))));
-        when(cacheManager.currentVersion()).thenReturn(0L);
-        when(cacheManager.getSnapshot(0L, AnimeRankingType.AIRING, null)).thenReturn(Optional.empty());
-        when(elasticsearchClient.search(any(SearchRequest.class), eq(AnimeEsDocument.class)))
+        when(cacheManager.currentVersion()).thenReturn("init");
+        when(cacheManager.getSnapshot("init", AnimeRankingType.AIRING, null)).thenReturn(Optional.empty());
+        when(elasticsearchClient.search(any(SearchRequest.class), eq(AnimeCardEsDoc.class)))
                 .thenThrow(new ElasticsearchException("search", error));
 
         AnimeRankingQuery query = new AnimeRankingQuery();
@@ -155,11 +155,11 @@ class AnimeRankingServiceImplTest {
         AnimeRankingVO result = rankingService.getAnimeRanking(query);
 
         assertThat(result.items()).isEmpty();
-        verify(cacheManager, never()).putSnapshot(any(Long.class), any(), any(), any());
+        verify(cacheManager, never()).putSnapshot(any(), any(), any(), any());
     }
 
     @Test
-    void getAnimeRankingRejectsLimitBeyondConfiguredMaxAndEvictIncrementsVersion() {
+    void getAnimeRankingRejectsLimitBeyondConfiguredMaxAndEvictReturnsNewToken() {
         AnimeRankingQuery query = new AnimeRankingQuery();
         query.setLimit(80);
 
@@ -168,9 +168,9 @@ class AnimeRankingServiceImplTest {
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(ApiCode.BAD_REQUEST);
 
-        when(cacheManager.evictAll()).thenReturn(5L);
+        when(cacheManager.evictAll()).thenReturn("gen5");
         RankingCacheEvictVO evictVO = rankingService.evictRankingCache();
-        assertThat(evictVO.cacheVersion()).isEqualTo(5L);
+        assertThat(evictVO.cacheVersion()).isEqualTo("gen5");
         assertThat(evictVO.evictedAt()).isNotNull();
     }
 }

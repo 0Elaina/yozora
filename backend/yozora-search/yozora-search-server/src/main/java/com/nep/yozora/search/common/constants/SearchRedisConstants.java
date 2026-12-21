@@ -18,7 +18,7 @@ public final class SearchRedisConstants {
 
     public static final String ANIME_RANKING_VERSION_KEY = "yozora:search:ranking:anime:version";
 
-    public static String animeRankingKey(long version, String type, Long categoryId) {
+    public static String animeRankingKey(String version, String type, Long categoryId) {
         String categorySegment = categoryId != null ? String.valueOf(categoryId) : "all";
         return "yozora:search:ranking:anime:v" + version + ":" + type + ":" + categorySegment;
     }

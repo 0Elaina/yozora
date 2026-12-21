@@ -2,6 +2,7 @@ package com.nep.yozora.search.ranking.support;
 
 import java.time.Duration;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -17,40 +18,50 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 番剧排行榜 Redis 版本化快照缓存管理器
- * 借助轻量递增版本键实现 O(1) 原子全量失效，读取/回填遇 Redis 异常自动静默降级直连 ES
+ * 采用全局唯一的随机代次标识，避免版本键过期后回绕复用到旧版本快照；
+ * 读取与回填遇 Redis 异常自动降级直连 ES
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class AnimeRankingCacheManager {
 
-    private static final long CACHE_DISABLED_VERSION = -1L;
-
     private final RedisHelper redisHelper;
     private final SearchRankingProperties rankingProperties;
 
     /**
-     * 获取当前榜单缓存版本号；Redis 异常时返回 -1 表示本次请求跳过缓存降级直查 ES
+     * 获取当前榜单缓存代次标识；版本键不存在时以随机 UUID 原子初始化并写入 TTL，
+     * Redis 异常时返回 null 表示本次请求跳过缓存降级直查 ES
      */
-    public long currentVersion() {
+    public String currentVersion() {
         try {
-            String raw = redisHelper.template().opsForValue().get(SearchRedisConstants.ANIME_RANKING_VERSION_KEY);
-            if (!StringUtils.hasText(raw)) {
-                return 0L;
+            var ops = redisHelper.template().opsForValue();
+            String raw = ops.get(SearchRedisConstants.ANIME_RANKING_VERSION_KEY);
+            if (StringUtils.hasText(raw)) {
+                return raw.strip();
             }
-            return Long.parseLong(raw.strip());
+            String candidate = newVersionToken();
+            Boolean created = ops.setIfAbsent(
+                    SearchRedisConstants.ANIME_RANKING_VERSION_KEY,
+                    candidate,
+                    rankingProperties.versionTtl());
+            if (Boolean.TRUE.equals(created)) {
+                return candidate;
+            }
+            String existing = ops.get(SearchRedisConstants.ANIME_RANKING_VERSION_KEY);
+            return StringUtils.hasText(existing) ? existing.strip() : null;
         } catch (RuntimeException ex) {
-            log.warn("读取番剧排行榜缓存版本失败，本次请求降级直查 ES: {}", ex.getMessage());
-            return CACHE_DISABLED_VERSION;
+            log.warn("读取番剧排行榜缓存代次失败，本次请求降级直查 ES: {}", ex.getMessage());
+            return null;
         }
     }
 
     /**
-     * 读取指定版本、维度与分类的榜单缓存快照
+     * 读取指定代次、维度与分类的榜单缓存快照
      */
     public Optional<AnimeRankingCacheSnapshot> getSnapshot(
-            long version, AnimeRankingType type, Long categoryId) {
-        if (version < 0L) {
+            String version, AnimeRankingType type, Long categoryId) {
+        if (!StringUtils.hasText(version)) {
             return Optional.empty();
         }
         String key = SearchRedisConstants.animeRankingKey(version, type.name(), categoryId);
@@ -66,8 +77,8 @@ public class AnimeRankingCacheManager {
      * 回填榜单快照至 Redis（空榜采用更短 TTL，降低冷启动延迟）
      */
     public void putSnapshot(
-            long version, AnimeRankingType type, Long categoryId, AnimeRankingCacheSnapshot snapshot) {
-        if (version < 0L || snapshot == null) {
+            String version, AnimeRankingType type, Long categoryId, AnimeRankingCacheSnapshot snapshot) {
+        if (!StringUtils.hasText(version) || snapshot == null) {
             return;
         }
         String key = SearchRedisConstants.animeRankingKey(version, type.name(), categoryId);
@@ -82,16 +93,21 @@ public class AnimeRankingCacheManager {
     }
 
     /**
-     * 原子递增榜单缓存版本号，实现全站所有维度与分类榜单缓存 O(1) 逻辑失效
+     * 原子写入全新全局唯一代次标识并刷新版本键 TTL，实现全站所有维度与分类榜单缓存 O(1) 逻辑失效
      *
-     * @return 递增后的新版本号
+     * @return 新缓存代次标识
      */
-    public long evictAll() {
-        long newVersion = redisHelper.increment(
+    public String evictAll() {
+        String newVersion = newVersionToken();
+        redisHelper.template().opsForValue().set(
                 SearchRedisConstants.ANIME_RANKING_VERSION_KEY,
-                1L,
+                newVersion,
                 rankingProperties.versionTtl());
-        log.info("已递增番剧排行榜缓存版本实现全量失效: newVersion={}", newVersion);
+        log.info("已切换番剧排行榜缓存代次实现全量失效: newVersion={}", newVersion);
         return newVersion;
+    }
+
+    private String newVersionToken() {
+        return UUID.randomUUID().toString().replace("-", "");
     }
 }

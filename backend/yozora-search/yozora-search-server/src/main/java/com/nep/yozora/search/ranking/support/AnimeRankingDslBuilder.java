@@ -6,6 +6,7 @@ import java.util.List;
 import org.springframework.stereotype.Component;
 
 import com.nep.yozora.anime.api.model.enums.BroadcastStatus;
+import com.nep.yozora.search.common.model.doc.AnimeCardEsDoc;
 import com.nep.yozora.search.config.properties.SearchIndexProperties;
 import com.nep.yozora.search.config.properties.SearchRankingProperties;
 import com.nep.yozora.search.config.properties.SearchScoringProperties;
@@ -25,12 +26,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AnimeRankingDslBuilder {
 
-    private static final List<String> RANKING_SOURCE_FIELDS = List.of(
-            "id", "title", "originalTitle", "coverObjectKey",
-            "category", "tags", "region", "releaseYear", "releaseSeason",
-            "broadcastWeekday", "totalEpisodes", "publishedEpisodeCount", "broadcastStatus",
-            "favoriteCount", "danmakuCount", "ratingCount", "averageScore", "commentCount", "hotScore");
-
     private final SearchIndexProperties indexProperties;
     private final SearchScoringProperties scoringProperties;
     private final SearchRankingProperties rankingProperties;
@@ -47,7 +42,7 @@ public class AnimeRankingDslBuilder {
                 .index(indexProperties.animeAlias())
                 .size(rankingProperties.resolvedMaxLimit())
                 .trackTotalHits(t -> t.enabled(false))
-                .source(src -> src.filter(f -> f.includes(RANKING_SOURCE_FIELDS)))
+                .source(src -> src.filter(f -> f.includes(AnimeCardEsDoc.SOURCE_FIELDS)))
                 .query(buildFilterQuery(type, categoryId))
                 .sort(buildSortOptions(type)));
     }

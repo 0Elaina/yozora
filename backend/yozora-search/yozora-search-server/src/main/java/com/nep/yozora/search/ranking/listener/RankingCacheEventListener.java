@@ -22,7 +22,7 @@ public class RankingCacheEventListener {
     @EventListener
     public void onAnimeIndexRebuilt(AnimeIndexRebuiltEvent event) {
         try {
-            long newVersion = cacheManager.evictAll();
+            String newVersion = cacheManager.evictAll();
             log.info("番剧索引全量重建完成后已自动刷新排行榜缓存: taskId={}, newVersion={}",
                     event.taskId(), newVersion);
         } catch (RuntimeException ex) {

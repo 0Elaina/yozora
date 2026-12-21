@@ -75,7 +75,7 @@ C 端查询多维度番剧排行榜（以 ES `yozora_animes` 为唯一权威数�
 
 ## DELETE /api/v1/admin/rankings/animes/cache
 
-管理员手动刷新全站番剧排行榜缓存（原子递增 Redis 榜单版本键实现全维度与全分类榜单 O(1) 逻辑失效）。
+管理员手动刷新全站番剧排行榜缓存（原子切换全局唯一 Redis 缓存代次标识，实现全维度与全分类榜单 O(1) 逻辑失效并避免版本过期回绕复用旧快照）。
 
 **请求参数**
 
@@ -88,7 +88,7 @@ C 端查询多维度番剧排行榜（以 ES `yozora_animes` 为唯一权威数�
   "code": "SUCCESS",
   "message": "响应成功",
   "data": {
-    "cacheVersion": 3,
+    "cacheVersion": "9a7c2d6e5f1b4c3d8e9a0b1c2d3e4f50",
     "evictedAt": "2026-12-21T06:05:00Z"
   }
 }

@@ -16,11 +16,14 @@ public record SearchRankingProperties(
         @DefaultValue("100") int maxLimit,
         @DefaultValue("20") int defaultLimit) {
 
+    public static final int MIN_LIMIT = 1;
+    public static final int MAX_LIMIT = 100;
+
     public int resolvedMaxLimit() {
-        return Math.clamp(maxLimit, 1, 200);
+        return Math.clamp(maxLimit, MIN_LIMIT, MAX_LIMIT);
     }
 
     public int resolvedDefaultLimit() {
-        return Math.clamp(defaultLimit, 1, resolvedMaxLimit());
+        return Math.clamp(defaultLimit, MIN_LIMIT, resolvedMaxLimit());
     }
 }

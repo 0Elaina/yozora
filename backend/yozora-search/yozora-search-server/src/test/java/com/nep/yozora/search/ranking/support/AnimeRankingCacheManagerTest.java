@@ -21,7 +21,7 @@ import org.springframework.data.redis.core.ValueOperations;
 
 import com.nep.yozora.common.redis.helper.RedisHelper;
 import com.nep.yozora.search.common.constants.SearchRedisConstants;
-import com.nep.yozora.search.common.model.doc.AnimeEsDocument;
+import com.nep.yozora.search.common.model.doc.AnimeCardEsDoc;
 import com.nep.yozora.search.config.properties.SearchRankingProperties;
 import com.nep.yozora.search.ranking.model.dto.AnimeRankingCacheSnapshot;
 import com.nep.yozora.search.ranking.model.enums.AnimeRankingType;
@@ -48,38 +48,53 @@ class AnimeRankingCacheManagerTest {
     }
 
     @Test
-    void currentVersionReturnsZeroWhenMissingAndDegradesOnRedisError() {
+    void currentVersionInitializesUniqueTokenWhenMissingAndDegradesOnRedisError() {
         when(redisHelper.template()).thenReturn(stringRedisTemplate);
         when(stringRedisTemplate.opsForValue()).thenReturn(valueOps);
         when(valueOps.get(SearchRedisConstants.ANIME_RANKING_VERSION_KEY)).thenReturn(null);
+        when(valueOps.setIfAbsent(eq(SearchRedisConstants.ANIME_RANKING_VERSION_KEY), any(), eq(Duration.ofDays(30))))
+                .thenReturn(true);
 
-        assertThat(cacheManager.currentVersion()).isZero();
+        String firstInit = cacheManager.currentVersion();
+        String secondInit = cacheManager.currentVersion();
+        assertThat(firstInit).isNotBlank().isNotEqualTo(secondInit);
+
+        // 并发初始化落败时回读胜出方写入的代次标识
+        when(valueOps.setIfAbsent(eq(SearchRedisConstants.ANIME_RANKING_VERSION_KEY), any(), eq(Duration.ofDays(30))))
+                .thenReturn(false);
+        when(valueOps.get(SearchRedisConstants.ANIME_RANKING_VERSION_KEY)).thenReturn(null, "winnerToken");
+        assertThat(cacheManager.currentVersion()).isEqualTo("winnerToken");
 
         when(valueOps.get(SearchRedisConstants.ANIME_RANKING_VERSION_KEY))
                 .thenThrow(new RuntimeException("redis down"));
-        assertThat(cacheManager.currentVersion()).isEqualTo(-1L);
-        assertThat(cacheManager.getSnapshot(-1L, AnimeRankingType.HOT, null)).isEmpty();
+        assertThat(cacheManager.currentVersion()).isNull();
+        assertThat(cacheManager.getSnapshot(null, AnimeRankingType.HOT, null)).isEmpty();
         verify(redisHelper, never()).getJson(any(), eq(AnimeRankingCacheSnapshot.class));
     }
 
     @Test
     void putSnapshotUsesShorterTtlForEmptyRankingAndNormalTtlForNonEmpty() {
         AnimeRankingCacheSnapshot empty = new AnimeRankingCacheSnapshot(OffsetDateTime.now(), List.of());
-        cacheManager.putSnapshot(2L, AnimeRankingType.SCORE, 1L, empty);
-        verify(redisHelper).setJson("yozora:search:ranking:anime:v2:SCORE:1", empty, Duration.ofMinutes(1));
+        cacheManager.putSnapshot("genA", AnimeRankingType.SCORE, 1L, empty);
+        verify(redisHelper).setJson("yozora:search:ranking:anime:vgenA:SCORE:1", empty, Duration.ofMinutes(1));
 
         AnimeRankingCacheSnapshot nonEmpty = new AnimeRankingCacheSnapshot(
                 OffsetDateTime.now(),
-                List.of(AnimeEsDocument.builder().id(10L).title("测试番").build()));
-        cacheManager.putSnapshot(2L, AnimeRankingType.HOT, null, nonEmpty);
-        verify(redisHelper).setJson("yozora:search:ranking:anime:v2:HOT:all", nonEmpty, Duration.ofMinutes(5));
+                List.of(AnimeCardEsDoc.builder().id(10L).title("测试番").build()));
+        cacheManager.putSnapshot("genA", AnimeRankingType.HOT, null, nonEmpty);
+        verify(redisHelper).setJson("yozora:search:ranking:anime:vgenA:HOT:all", nonEmpty, Duration.ofMinutes(5));
     }
 
     @Test
-    void evictAllIncrementsVersionKeyWithTtl() {
-        when(redisHelper.increment(SearchRedisConstants.ANIME_RANKING_VERSION_KEY, 1L, Duration.ofDays(30)))
-                .thenReturn(3L);
+    void evictAllGeneratesUniqueNonRepeatingTokenWithRefreshedTtl() {
+        when(redisHelper.template()).thenReturn(stringRedisTemplate);
+        when(stringRedisTemplate.opsForValue()).thenReturn(valueOps);
 
-        assertThat(cacheManager.evictAll()).isEqualTo(3L);
+        String first = cacheManager.evictAll();
+        String second = cacheManager.evictAll();
+
+        assertThat(first).isNotBlank().isNotEqualTo(second);
+        verify(valueOps).set(SearchRedisConstants.ANIME_RANKING_VERSION_KEY, first, Duration.ofDays(30));
+        verify(valueOps).set(SearchRedisConstants.ANIME_RANKING_VERSION_KEY, second, Duration.ofDays(30));
     }
 }

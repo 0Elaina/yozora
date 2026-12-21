@@ -14,7 +14,7 @@ import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.web.file.FileUrlResolver;
 import com.nep.yozora.search.api.constants.SearchApiCode;
-import com.nep.yozora.search.common.model.doc.AnimeEsDocument;
+import com.nep.yozora.search.common.model.doc.AnimeCardEsDoc;
 import com.nep.yozora.search.common.support.ElasticsearchErrorSupport;
 import com.nep.yozora.search.config.properties.SearchRankingProperties;
 import com.nep.yozora.search.ranking.model.dto.AnimeRankingCacheSnapshot;
@@ -56,18 +56,18 @@ public class AnimeRankingServiceImpl implements AnimeRankingService {
             throw new BusinessException(ApiCode.BAD_REQUEST, "榜单条数不能超过 " + maxLimit);
         }
 
-        // 先读取当前版本号与缓存快照，命中则直接切片并动态解析封面 URL
-        long version = cacheManager.currentVersion();
+        // 先读取当前代次与缓存快照，命中则直接切片并动态解析封面 URL
+        String version = cacheManager.currentVersion();
         Optional<AnimeRankingCacheSnapshot> cached = cacheManager.getSnapshot(version, type, categoryId);
         if (cached.isPresent()) {
             return toRankingVO(type, categoryId, cached.get(), limit);
         }
 
-        // 缓存未命中时回源查询 ES Top N 快照并按需回填缓存
+        // 缓存未命中时回源查询 ES Top N 投影快照并按需回填缓存
         SearchRequest request = dslBuilder.buildRankingRequest(type, categoryId);
-        List<AnimeEsDocument> docs;
+        List<AnimeCardEsDoc> docs;
         try {
-            SearchResponse<AnimeEsDocument> response = elasticsearchClient.search(request, AnimeEsDocument.class);
+            SearchResponse<AnimeCardEsDoc> response = elasticsearchClient.search(request, AnimeCardEsDoc.class);
             docs = response.hits().hits().stream()
                     .map(Hit::source)
                     .filter(doc -> doc != null)
@@ -93,7 +93,7 @@ public class AnimeRankingServiceImpl implements AnimeRankingService {
 
     @Override
     public RankingCacheEvictVO evictRankingCache() {
-        long newVersion = cacheManager.evictAll();
+        String newVersion = cacheManager.evictAll();
         OffsetDateTime evictedAt = TimeUtils.utcNow();
         log.info("管理端手动刷新番剧排行榜缓存完成: operatorId={}, cacheVersion={}",
                 AuthContext.currentAccountId(), newVersion);
@@ -105,11 +105,11 @@ public class AnimeRankingServiceImpl implements AnimeRankingService {
             Long categoryId,
             AnimeRankingCacheSnapshot snapshot,
             int limit) {
-        List<AnimeEsDocument> source = snapshot.items() != null ? snapshot.items() : List.of();
+        List<AnimeCardEsDoc> source = snapshot.items() != null ? snapshot.items() : List.of();
         int count = Math.min(limit, source.size());
         List<AnimeRankingItemVO> items = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            AnimeEsDocument doc = source.get(i);
+            AnimeCardEsDoc doc = source.get(i);
             String coverUrl = fileUrlResolver.resolvePublicUrl(doc.coverObjectKey());
             items.add(AnimeRankingItemVO.of(i + 1, doc, coverUrl));
         }

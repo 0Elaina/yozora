@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 
-import com.nep.yozora.search.common.model.doc.AnimeEsDocument;
+import com.nep.yozora.search.common.model.doc.AnimeCardEsDoc;
 import com.nep.yozora.search.common.model.vo.AnimeCardCategoryVO;
 import com.nep.yozora.search.common.model.vo.AnimeCardTagVO;
 
@@ -36,12 +36,13 @@ public record AnimeRankingItemVO(
         int commentCount,
         double hotScore) {
 
-    public static AnimeRankingItemVO of(int rank, AnimeEsDocument doc, String coverUrl) {
+    public static AnimeRankingItemVO of(int rank, AnimeCardEsDoc doc, String coverUrl) {
         List<AnimeCardTagVO> tagVos = doc.tags() == null
                 ? List.of()
                 : doc.tags().stream().map(AnimeCardTagVO::of).toList();
-        BigDecimal averageScore = doc.ratingCount() > 0
-                ? BigDecimal.valueOf(doc.averageScore()).setScale(1, RoundingMode.HALF_UP)
+        int ratingCount = doc.resolvedRatingCount();
+        BigDecimal averageScore = ratingCount > 0
+                ? BigDecimal.valueOf(doc.resolvedAverageScore()).setScale(1, RoundingMode.HALF_UP)
                 : null;
         return AnimeRankingItemVO.builder()
                 .rank(rank)
@@ -58,12 +59,12 @@ public record AnimeRankingItemVO(
                 .totalEpisodes(doc.totalEpisodes())
                 .publishedEpisodeCount(doc.publishedEpisodeCount() != null ? doc.publishedEpisodeCount() : 0)
                 .broadcastStatus(doc.broadcastStatus())
-                .favoriteCount(doc.favoriteCount())
-                .danmakuCount(doc.danmakuCount())
-                .ratingCount(doc.ratingCount())
+                .favoriteCount(doc.resolvedFavoriteCount())
+                .danmakuCount(doc.resolvedDanmakuCount())
+                .ratingCount(ratingCount)
                 .averageScore(averageScore)
-                .commentCount(doc.commentCount())
-                .hotScore(doc.hotScore())
+                .commentCount(doc.resolvedCommentCount())
+                .hotScore(doc.resolvedHotScore())
                 .build();
     }
 }
