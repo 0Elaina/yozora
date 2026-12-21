@@ -4,15 +4,13 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -20,9 +18,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
-import com.nep.yozora.anime.api.model.enums.BroadcastStatus;
-import com.nep.yozora.anime.catalog.mapper.AnimeMapper;
-import com.nep.yozora.anime.catalog.model.entity.Anime;
 import com.nep.yozora.anime.common.config.properties.AnimeSyncProperties;
 import com.nep.yozora.anime.sync.constants.SyncRedisConstants;
 import com.nep.yozora.anime.sync.mapper.AnimeExternalMappingMapper;
@@ -44,6 +39,8 @@ import com.nep.yozora.anime.sync.model.enums.SyncTriggerSource;
 import com.nep.yozora.anime.sync.model.vo.AnimeSyncJobDetailVO;
 import com.nep.yozora.anime.sync.model.vo.AnimeSyncJobVO;
 import com.nep.yozora.anime.sync.model.vo.AnimeSyncResultVO;
+import com.nep.yozora.anime.sync.provider.AnimeSourceProvider;
+import com.nep.yozora.anime.sync.provider.AnimeSourceProviderRegistry;
 import com.nep.yozora.anime.sync.service.AnimeSyncCoreService;
 import com.nep.yozora.anime.sync.service.AnimeSyncJobService;
 import com.nep.yozora.common.core.context.AuthContext;
@@ -65,9 +62,9 @@ import lombok.extern.slf4j.Slf4j;
 public class AnimeSyncJobServiceImpl implements AnimeSyncJobService {
 
     private final AnimeSyncCoreService syncCoreService;
+    private final AnimeSourceProviderRegistry providerRegistry;
     private final AnimeSyncJobMapper syncJobMapper;
     private final AnimeExternalMappingMapper externalMappingMapper;
-    private final AnimeMapper animeMapper;
     private final RedisHelper redisHelper;
     private final AnimeSyncProperties syncProperties;
 
@@ -82,11 +79,34 @@ public class AnimeSyncJobServiceImpl implements AnimeSyncJobService {
         syncExecutor.shutdownNow();
     }
 
+    /**
+     * 服务启动时收口上次异常退出遗留在 PENDING/RUNNING 状态的同步任务，防止前端永久卡在执行中
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    public void recoverInterruptedJobsOnStartup() {
+        try {
+            OffsetDateTime now = TimeUtils.utcNow();
+            int recovered = syncJobMapper.update(null, new LambdaUpdateWrapper<AnimeSyncJob>()
+                    .in(AnimeSyncJob::getStatus, List.of(SyncJobStatus.PENDING, SyncJobStatus.RUNNING))
+                    .set(AnimeSyncJob::getStatus, SyncJobStatus.FAILED)
+                    .set(AnimeSyncJob::getErrorMessage, "服务重启导致同步任务中断")
+                    .set(AnimeSyncJob::getFinishedAt, now)
+                    .set(AnimeSyncJob::getUpdatedAt, now));
+            if (recovered > 0) {
+                log.warn("服务启动已自动收口异常中断的番剧同步任务: recoveredCount={}", recovered);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("启动收口异常中断同步任务失败: {}", ex.getMessage());
+        }
+    }
+
     @Override
     public AnimeSyncJobVO submitBatchImport(BatchImportAnimeRequest request) {
+        ExternalSource source = request.resolvedSource();
+        AnimeSourceProvider provider = providerRegistry.getRequired(source);
         List<String> externalIds = request.externalIds().stream()
                 .filter(StringUtils::hasText)
-                .map(String::strip)
+                .map(provider::normalizeExternalId)
                 .distinct()
                 .toList();
         if (externalIds.isEmpty()) {
@@ -97,7 +117,6 @@ public class AnimeSyncJobServiceImpl implements AnimeSyncJobService {
                     "单次批量导入不能超过 " + syncProperties.maxBatchSize() + " 部番剧");
         }
 
-        ExternalSource source = request.resolvedSource();
         Long operatorId = AuthContext.currentAccountId();
         String lockToken = acquireJobLockOrThrow();
 
@@ -105,7 +124,8 @@ public class AnimeSyncJobServiceImpl implements AnimeSyncJobService {
                 SyncJobType.BATCH_IMPORT, source, SyncTriggerSource.MANUAL,
                 SyncMode.FILL_MISSING, externalIds.size(), operatorId, lockToken);
 
-        submitAsync(job.getId(), lockToken, () -> executeBatchImport(job.getId(), request, externalIds, operatorId));
+        submitAsync(job.getId(), lockToken, true,
+                () -> executeBatchImport(job.getId(), request, externalIds, operatorId));
         return AnimeSyncJobVO.of(job);
     }
 
@@ -132,7 +152,7 @@ public class AnimeSyncJobServiceImpl implements AnimeSyncJobService {
                 SyncJobType.BATCH_SYNC, source, SyncTriggerSource.MANUAL,
                 syncMode, animeIds.size(), operatorId, lockToken);
 
-        submitAsync(job.getId(), lockToken, () -> executeBatchSync(
+        submitAsync(job.getId(), lockToken, true, () -> executeBatchSync(
                 job.getId(), source, animeIds, syncMode,
                 request.resolvedSyncEpisodes(), request.resolvedReplaceCover(), operatorId));
         return AnimeSyncJobVO.of(job);
@@ -146,23 +166,31 @@ public class AnimeSyncJobServiceImpl implements AnimeSyncJobService {
             return;
         }
 
+        // 单 SQL 联表直接筛选未删且处于未开播/连载中的追更目标，避免已完结番剧占满窗口引发饥饿
+        List<AnimeExternalMapping> targets;
         try {
-            List<AnimeExternalMapping> targets = selectScheduledTargets();
-            if (targets.isEmpty()) {
-                log.debug("当前无需要定时追更的未完结外部关联番剧");
-                return;
-            }
-
-            List<Long> animeIds = targets.stream().map(AnimeExternalMapping::getAnimeId).toList();
-            AnimeSyncJob job = buildPendingJobEntity(
-                    SyncJobType.SCHEDULED_SYNC, ExternalSource.BANGUMI, SyncTriggerSource.SCHEDULED,
-                    SyncMode.FILL_MISSING, animeIds.size(), null);
-            syncJobMapper.insert(job);
-
-            executeBatchSync(job.getId(), ExternalSource.BANGUMI, animeIds, SyncMode.FILL_MISSING, true, false, 0L);
-        } finally {
+            targets = externalMappingMapper.selectScheduledSyncTargets(
+                    ExternalSource.BANGUMI, syncProperties.scheduled().batchSize());
+        } catch (RuntimeException ex) {
             releaseLockQuietly(lockToken);
+            throw ex;
         }
+
+        if (targets.isEmpty()) {
+            releaseLockQuietly(lockToken);
+            log.debug("当前无需要定时追更的未完结外部关联番剧");
+            return;
+        }
+
+        List<Long> animeIds = targets.stream().map(AnimeExternalMapping::getAnimeId).toList();
+        AnimeSyncJob job = createPendingJob(
+                SyncJobType.SCHEDULED_SYNC, ExternalSource.BANGUMI, SyncTriggerSource.SCHEDULED,
+                SyncMode.FILL_MISSING, animeIds.size(), null, lockToken);
+
+        // 复用统一异步工作线程池执行，立即释放 Spring 调度线程不阻塞同池其他定时任务
+        submitAsync(job.getId(), lockToken, false,
+                () -> executeBatchSync(job.getId(), ExternalSource.BANGUMI, animeIds,
+                        SyncMode.FILL_MISSING, true, false, 0L));
     }
 
     @Override
@@ -205,23 +233,6 @@ public class AnimeSyncJobServiceImpl implements AnimeSyncJobService {
             int totalCount,
             Long operatorId,
             String lockToken) {
-        AnimeSyncJob job = buildPendingJobEntity(jobType, source, triggerSource, syncMode, totalCount, operatorId);
-        try {
-            syncJobMapper.insert(job);
-            return job;
-        } catch (RuntimeException ex) {
-            releaseLockQuietly(lockToken);
-            throw ex;
-        }
-    }
-
-    private AnimeSyncJob buildPendingJobEntity(
-            SyncJobType jobType,
-            ExternalSource source,
-            SyncTriggerSource triggerSource,
-            SyncMode syncMode,
-            int totalCount,
-            Long operatorId) {
         AnimeSyncJob job = new AnimeSyncJob();
         job.setJobType(jobType);
         job.setSource(source);
@@ -235,10 +246,16 @@ public class AnimeSyncJobServiceImpl implements AnimeSyncJobService {
         job.setSkippedCount(0);
         job.setResults(List.of());
         job.setOperatorId(operatorId);
-        return job;
+        try {
+            syncJobMapper.insert(job);
+            return job;
+        } catch (RuntimeException ex) {
+            releaseLockQuietly(lockToken);
+            throw ex;
+        }
     }
 
-    private void submitAsync(Long jobId, String lockToken, Runnable action) {
+    private void submitAsync(Long jobId, String lockToken, boolean throwOnReject, Runnable action) {
         try {
             syncExecutor.execute(() -> {
                 try {
@@ -253,7 +270,10 @@ public class AnimeSyncJobServiceImpl implements AnimeSyncJobService {
         } catch (RuntimeException ex) {
             markJobFailedQuietly(jobId, "提交异步同步任务失败: " + ex.getMessage());
             releaseLockQuietly(lockToken);
-            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "提交异步同步任务失败，请稍后重试", ex);
+            if (throwOnReject) {
+                throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "提交异步同步任务失败，请稍后重试", ex);
+            }
+            log.error("提交定时同步任务至工作线程池失败: jobId={}, reason={}", jobId, ex.getMessage());
         }
     }
 
@@ -269,10 +289,15 @@ public class AnimeSyncJobServiceImpl implements AnimeSyncJobService {
         int skipped = 0;
 
         for (int i = 0; i < externalIds.size(); i++) {
-            String externalId = externalIds.get(i);
-            if (i > 0) {
-                throttleQuietly();
+            if (i > 0 && !throttleOrDetectInterrupt()) {
+                markJobFailedQuietly(jobId, "同步任务执行过程中被中断");
+                return;
             }
+            if (Thread.currentThread().isInterrupted()) {
+                markJobFailedQuietly(jobId, "同步任务执行过程中被中断");
+                return;
+            }
+            String externalId = externalIds.get(i);
             try {
                 AnimeSyncResultVO itemResult = syncCoreService.importAnime(
                         new ImportAnimeRequest(
@@ -340,10 +365,15 @@ public class AnimeSyncJobServiceImpl implements AnimeSyncJobService {
         int skipped = 0;
 
         for (int i = 0; i < animeIds.size(); i++) {
-            Long animeId = animeIds.get(i);
-            if (i > 0) {
-                throttleQuietly();
+            if (i > 0 && !throttleOrDetectInterrupt()) {
+                markJobFailedQuietly(jobId, "同步任务执行过程中被中断");
+                return;
             }
+            if (Thread.currentThread().isInterrupted()) {
+                markJobFailedQuietly(jobId, "同步任务执行过程中被中断");
+                return;
+            }
+            Long animeId = animeIds.get(i);
             try {
                 AnimeSyncResultVO itemResult = syncCoreService.syncAnime(
                         animeId,
@@ -391,43 +421,6 @@ public class AnimeSyncJobServiceImpl implements AnimeSyncJobService {
         }
 
         finishJob(jobId, results.size(), succeeded, failed, skipped, results);
-    }
-
-    private List<AnimeExternalMapping> selectScheduledTargets() {
-        int batchSize = syncProperties.scheduled().batchSize();
-        int scanLimit = Math.min(batchSize * 4, 200);
-        List<AnimeExternalMapping> candidates = externalMappingMapper.selectList(
-                new LambdaQueryWrapper<AnimeExternalMapping>()
-                        .eq(AnimeExternalMapping::getSource, ExternalSource.BANGUMI)
-                        .eq(AnimeExternalMapping::getAutoSyncEnabled, true)
-                        .last("ORDER BY last_synced_at ASC NULLS FIRST, id ASC LIMIT " + scanLimit));
-        if (candidates.isEmpty()) {
-            return List.of();
-        }
-
-        List<Long> candidateAnimeIds = candidates.stream().map(AnimeExternalMapping::getAnimeId).distinct().toList();
-        Set<Long> eligibleAnimeIds = animeMapper.selectList(new LambdaQueryWrapper<Anime>()
-                .select(Anime::getId)
-                .in(Anime::getId, candidateAnimeIds)
-                .isNull(Anime::getDeletedAt)
-                .in(Anime::getBroadcastStatus, List.of(BroadcastStatus.UPCOMING, BroadcastStatus.AIRING)))
-                .stream()
-                .map(Anime::getId)
-                .collect(Collectors.toSet());
-        if (eligibleAnimeIds.isEmpty()) {
-            return List.of();
-        }
-
-        Map<Long, AnimeExternalMapping> distinctByAnime = candidates.stream()
-                .filter(mapping -> eligibleAnimeIds.contains(mapping.getAnimeId()))
-                .collect(Collectors.toMap(
-                        AnimeExternalMapping::getAnimeId,
-                        Function.identity(),
-                        (first, second) -> first));
-        return candidates.stream()
-                .filter(mapping -> distinctByAnime.get(mapping.getAnimeId()) == mapping)
-                .limit(batchSize)
-                .toList();
     }
 
     private void markJobRunning(Long jobId) {
@@ -503,15 +496,17 @@ public class AnimeSyncJobServiceImpl implements AnimeSyncJobService {
         }
     }
 
-    private void throttleQuietly() {
+    private boolean throttleOrDetectInterrupt() {
         Duration interval = syncProperties.requestInterval();
         if (interval == null || !interval.isPositive()) {
-            return;
+            return !Thread.currentThread().isInterrupted();
         }
         try {
             Thread.sleep(interval.toMillis());
+            return true;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
+            return false;
         }
     }
 
