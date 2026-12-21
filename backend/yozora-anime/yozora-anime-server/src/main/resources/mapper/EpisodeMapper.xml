@@ -70,4 +70,49 @@
           AND deleted_at IS NULL
         FOR UPDATE
     </select>
+    <!-- 按番剧 ID 加行锁并按主键有序查询未删除分集列表 -->
+    <select id="selectActiveByAnimeIdForUpdate" resultType="com.nep.yozora.anime.episode.model.entity.Episode">
+        SELECT id,
+               anime_id,
+               episode_type,
+               episode_number,
+               title,
+               original_title,
+               summary,
+               air_date,
+               active_video_id,
+               sort_order,
+               publish_status,
+               deleted_at,
+               created_at,
+               updated_at
+        FROM episodes
+        WHERE anime_id = #{animeId}
+          AND deleted_at IS NULL
+        ORDER BY id ASC
+        FOR UPDATE
+    </select>
+    <!-- 批量更新分集同步元数据字段（严格限定同步负责的字段，支持 null 写回） -->
+    <update id="batchUpdateSyncedMetadata">
+        UPDATE episodes AS e
+        SET title = v.title,
+            original_title = v.original_title,
+            summary = v.summary,
+            air_date = v.air_date,
+            updated_at = #{updatedAt}
+        FROM (VALUES
+        <foreach collection="items" item="item" separator=",">
+            (
+                CAST(#{item.episodeId} AS BIGINT),
+                CAST(#{item.title} AS VARCHAR),
+                CAST(#{item.originalTitle} AS VARCHAR),
+                CAST(#{item.summary} AS TEXT),
+                CAST(#{item.airDate} AS DATE)
+            )
+        </foreach>
+        ) AS v(id, title, original_title, summary, air_date)
+        WHERE e.id = v.id
+          AND e.anime_id = #{animeId}
+          AND e.deleted_at IS NULL
+    </update>
 </mapper>

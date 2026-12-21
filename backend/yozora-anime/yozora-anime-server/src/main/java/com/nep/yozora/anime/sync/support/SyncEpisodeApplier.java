@@ -4,11 +4,10 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -20,6 +19,7 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.nep.yozora.anime.api.model.enums.EpisodeType;
 import com.nep.yozora.anime.episode.mapper.EpisodeMapper;
 import com.nep.yozora.anime.episode.mapper.model.EpisodeNumberKey;
+import com.nep.yozora.anime.episode.mapper.model.EpisodeSyncMetadataItem;
 import com.nep.yozora.anime.episode.model.entity.Episode;
 import com.nep.yozora.anime.episode.model.enums.EpisodePublishStatus;
 import com.nep.yozora.anime.sync.mapper.EpisodeExternalMappingMapper;
@@ -55,9 +55,8 @@ public class SyncEpisodeApplier {
             return EpisodeSyncOutcome.empty();
         }
 
-        List<Episode> existingEpisodes = episodeMapper.selectList(new LambdaQueryWrapper<Episode>()
-                .eq(Episode::getAnimeId, animeId)
-                .isNull(Episode::getDeletedAt));
+        // 在事务内按主键有序锁定该番剧下全部有效分集，防并发上下架或视频切换被覆盖
+        List<Episode> existingEpisodes = episodeMapper.selectActiveByAnimeIdForUpdate(animeId);
         List<EpisodeExternalMapping> existingMappings = episodeExternalMappingMapper.selectList(
                 new LambdaQueryWrapper<EpisodeExternalMapping>()
                         .eq(EpisodeExternalMapping::getAnimeId, animeId)
@@ -98,8 +97,7 @@ public class SyncEpisodeApplier {
 
         List<Episode> episodesToInsert = new ArrayList<>();
         List<EpisodeExternalMapping> mappingsToInsert = new ArrayList<>();
-        List<Episode> episodesToUpdate = new ArrayList<>();
-        Set<Long> queuedUpdateIds = new HashSet<>();
+        Map<Long, EpisodeSyncMetadataItem> updatesByEpisodeId = new LinkedHashMap<>();
         List<Long> updatedPublishedEpisodeIds = new ArrayList<>();
         OffsetDateTime now = TimeUtils.utcNow();
 
@@ -142,15 +140,18 @@ public class SyncEpisodeApplier {
                     episodeByExternalId, mappedExternalIdByEpisodeId, occupiedExternalIds, existing,
                     mappingsToInsert);
 
-            if (applyChangesInMemory(existing, ext, syncMode, now) && queuedUpdateIds.add(existing.getId())) {
-                episodesToUpdate.add(existing);
-                if (existing.getPublishStatus() == EpisodePublishStatus.PUBLISHED) {
+            EpisodeSyncMetadataItem updatedItem = computeMetadataUpdate(existing, ext, syncMode);
+            if (updatedItem != null) {
+                boolean firstQueued = updatesByEpisodeId.put(existing.getId(), updatedItem) == null;
+                if (firstQueued && existing.getPublishStatus() == EpisodePublishStatus.PUBLISHED) {
                     updatedPublishedEpisodeIds.add(existing.getId());
                 }
             }
         }
 
-        // 在事务内分批持久化新增分集、映射及变更记录，避免循环单条写入
+        List<EpisodeSyncMetadataItem> metadataUpdates = new ArrayList<>(updatesByEpisodeId.values());
+
+        // 在事务内分批持久化新增分集、映射及限定字段的元数据更新，绝不碰 publishStatus/activeVideoId/sortOrder
         for (int start = 0; start < episodesToInsert.size(); start += PERSIST_BATCH_SIZE) {
             int end = Math.min(start + PERSIST_BATCH_SIZE, episodesToInsert.size());
             episodeMapper.insert(episodesToInsert.subList(start, end));
@@ -159,14 +160,14 @@ public class SyncEpisodeApplier {
             int end = Math.min(start + PERSIST_BATCH_SIZE, mappingsToInsert.size());
             episodeExternalMappingMapper.insert(mappingsToInsert.subList(start, end));
         }
-        for (int start = 0; start < episodesToUpdate.size(); start += PERSIST_BATCH_SIZE) {
-            int end = Math.min(start + PERSIST_BATCH_SIZE, episodesToUpdate.size());
-            episodeMapper.updateById(episodesToUpdate.subList(start, end));
+        for (int start = 0; start < metadataUpdates.size(); start += PERSIST_BATCH_SIZE) {
+            int end = Math.min(start + PERSIST_BATCH_SIZE, metadataUpdates.size());
+            episodeMapper.batchUpdateSyncedMetadata(animeId, metadataUpdates.subList(start, end), now);
         }
 
         return new EpisodeSyncOutcome(
                 episodesToInsert.size(),
-                episodesToUpdate.size(),
+                metadataUpdates.size(),
                 List.copyOf(updatedPublishedEpisodeIds));
     }
 
@@ -214,30 +215,30 @@ public class SyncEpisodeApplier {
         mappedExternalIdByEpisodeId.put(episodeId, externalEpisodeId);
     }
 
-    private boolean applyChangesInMemory(
+    private EpisodeSyncMetadataItem computeMetadataUpdate(
             Episode existing,
             ExternalEpisodeDetail ext,
-            SyncMode syncMode,
-            OffsetDateTime now) {
-        String newTitle = mergeText(existing.getTitle(), ext.title(), syncMode, true);
-        String newOriginalTitle = mergeText(existing.getOriginalTitle(), ext.originalTitle(), syncMode, false);
-        String newSummary = mergeText(existing.getSummary(), ext.summary(), syncMode, false);
-        LocalDate newAirDate = mergeDate(existing.getAirDate(), ext.airDate(), syncMode);
-
-        boolean changed = !Objects.equals(existing.getTitle(), newTitle)
-                || !Objects.equals(existing.getOriginalTitle(), newOriginalTitle)
-                || !Objects.equals(existing.getSummary(), newSummary)
-                || !Objects.equals(existing.getAirDate(), newAirDate);
-        if (!changed) {
-            return false;
+            SyncMode syncMode) {
+        EpisodeSyncMetadataItem before = new EpisodeSyncMetadataItem(
+                existing.getId(),
+                existing.getTitle(),
+                existing.getOriginalTitle(),
+                existing.getSummary(),
+                existing.getAirDate());
+        EpisodeSyncMetadataItem after = new EpisodeSyncMetadataItem(
+                existing.getId(),
+                mergeText(existing.getTitle(), ext.title(), syncMode, true),
+                mergeText(existing.getOriginalTitle(), ext.originalTitle(), syncMode, false),
+                mergeText(existing.getSummary(), ext.summary(), syncMode, false),
+                mergeDate(existing.getAirDate(), ext.airDate(), syncMode));
+        if (before.equals(after)) {
+            return null;
         }
-
-        existing.setTitle(newTitle);
-        existing.setOriginalTitle(newOriginalTitle);
-        existing.setSummary(newSummary);
-        existing.setAirDate(newAirDate);
-        existing.setUpdatedAt(now);
-        return true;
+        existing.setTitle(after.title());
+        existing.setOriginalTitle(after.originalTitle());
+        existing.setSummary(after.summary());
+        existing.setAirDate(after.airDate());
+        return after;
     }
 
     private String mergeText(String current, String incoming, SyncMode syncMode, boolean requireNonBlankIncoming) {

@@ -10,6 +10,7 @@ import org.apache.ibatis.annotations.Param;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.nep.yozora.anime.episode.mapper.model.AnimeEpisodeCount;
 import com.nep.yozora.anime.episode.mapper.model.EpisodeNumberKey;
+import com.nep.yozora.anime.episode.mapper.model.EpisodeSyncMetadataItem;
 import com.nep.yozora.anime.episode.model.dto.EpisodeSortOrderItem;
 import com.nep.yozora.anime.episode.model.entity.Episode;
 import com.nep.yozora.anime.episode.model.enums.EpisodePublishStatus;
@@ -70,4 +71,17 @@ public interface EpisodeMapper extends BaseMapper<Episode> {
      * @return 未删除分集实体，不存在或已删除时返回 null
      */
     Episode selectActiveByIdForUpdate(@Param("id") Long id);
+
+    /**
+     * 按番剧 ID 加行锁并按主键有序查询未删除分集列表
+     */
+    List<Episode> selectActiveByAnimeIdForUpdate(@Param("animeId") Long animeId);
+
+    /**
+     * 批量更新分集同步元数据字段（严格限定 title/original_title/summary/air_date，支持写回空值）
+     */
+    int batchUpdateSyncedMetadata(
+            @Param("animeId") Long animeId,
+            @Param("items") List<EpisodeSyncMetadataItem> items,
+            @Param("updatedAt") OffsetDateTime updatedAt);
 }

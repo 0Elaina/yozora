@@ -23,6 +23,9 @@ class AnimeFieldMergerTest {
         existing.setTitle("管理员精修标题");
         existing.setSummary(null);
         existing.setStudio("MADHOUSE");
+        existing.setReleaseDate(LocalDate.of(2023, 9, 29));
+        existing.setReleaseYear(2024);
+        existing.setReleaseSeason(AnimeSeason.WINTER);
         existing.setCoverFileId(100L);
         existing.setCoverObjectKey("images/old.jpg");
         existing.setBroadcastStatus(BroadcastStatus.AIRING);
@@ -47,13 +50,16 @@ class AnimeFieldMergerTest {
                 SyncMode.FILL_MISSING);
 
         assertThat(merged.changed()).isTrue();
-        assertThat(merged.title()).isEqualTo("管理员精修标题");
-        assertThat(merged.studio()).isEqualTo("MADHOUSE");
-        assertThat(merged.summary()).isEqualTo("外部补齐简介");
-        assertThat(merged.coverFileId()).isEqualTo(100L);
-        assertThat(merged.broadcastStatus()).isEqualTo(BroadcastStatus.FINISHED);
-        assertThat(merged.totalEpisodes()).isEqualTo(28);
-        assertThat(merged.broadcastWeekday()).isEqualTo(DayOfWeek.FRIDAY);
+        AnimeFieldMerger.AnimeSyncSnapshot fields = merged.fields();
+        assertThat(fields.title()).isEqualTo("管理员精修标题");
+        assertThat(fields.studio()).isEqualTo("MADHOUSE");
+        assertThat(fields.summary()).isEqualTo("外部补齐简介");
+        assertThat(fields.releaseYear()).isEqualTo(2024);
+        assertThat(fields.releaseSeason()).isEqualTo(AnimeSeason.WINTER);
+        assertThat(fields.coverFileId()).isEqualTo(100L);
+        assertThat(fields.broadcastStatus()).isEqualTo(BroadcastStatus.FINISHED);
+        assertThat(fields.totalEpisodes()).isEqualTo(28);
+        assertThat(fields.broadcastWeekday()).isEqualTo(DayOfWeek.FRIDAY);
     }
 
     @Test
@@ -61,6 +67,7 @@ class AnimeFieldMergerTest {
         Anime existing = new Anime();
         existing.setTitle("旧标题");
         existing.setSummary("旧简介");
+        existing.setReleaseYear(2020);
         existing.setCoverFileId(100L);
         existing.setCoverObjectKey("images/old.jpg");
 
@@ -68,6 +75,9 @@ class AnimeFieldMergerTest {
                 .externalId("400602")
                 .title("新标题")
                 .summary("新简介")
+                .releaseDate(LocalDate.of(2023, 9, 29))
+                .releaseYear(2023)
+                .releaseSeason(AnimeSeason.SUMMER)
                 .build();
         SyncCoverImporter.CoverImportResult newCover = new SyncCoverImporter.CoverImportResult(
                 200L, "images/new.jpg", true, null);
@@ -75,9 +85,12 @@ class AnimeFieldMergerTest {
         AnimeFieldMerger.MergedAnimeFields merged = AnimeFieldMerger.merge(
                 existing, incoming, BroadcastStatus.AIRING, newCover, SyncMode.OVERWRITE_METADATA);
 
-        assertThat(merged.title()).isEqualTo("新标题");
-        assertThat(merged.summary()).isEqualTo("新简介");
-        assertThat(merged.coverFileId()).isEqualTo(200L);
-        assertThat(merged.coverObjectKey()).isEqualTo("images/new.jpg");
+        AnimeFieldMerger.AnimeSyncSnapshot fields = merged.fields();
+        assertThat(fields.title()).isEqualTo("新标题");
+        assertThat(fields.summary()).isEqualTo("新简介");
+        assertThat(fields.releaseYear()).isEqualTo(2023);
+        assertThat(fields.releaseSeason()).isEqualTo(AnimeSeason.SUMMER);
+        assertThat(fields.coverFileId()).isEqualTo(200L);
+        assertThat(fields.coverObjectKey()).isEqualTo("images/new.jpg");
     }
 }

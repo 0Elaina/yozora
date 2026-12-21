@@ -3,7 +3,6 @@ package com.nep.yozora.anime.sync.support;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Objects;
 
 import org.springframework.util.StringUtils;
 
@@ -12,6 +11,7 @@ import com.nep.yozora.anime.api.model.enums.AnimeSeason;
 import com.nep.yozora.anime.api.model.enums.BroadcastStatus;
 import com.nep.yozora.anime.catalog.model.entity.Anime;
 import com.nep.yozora.anime.sync.model.enums.SyncMode;
+import com.nep.yozora.anime.sync.provider.bangumi.BangumiFieldMapper;
 import com.nep.yozora.anime.sync.provider.model.ExternalAnimeDetail;
 
 /**
@@ -31,61 +31,87 @@ public final class AnimeFieldMerger {
             SyncMode mode) {
         boolean overwrite = mode == SyncMode.OVERWRITE_METADATA;
 
-        String title = overwrite && StringUtils.hasText(incoming.title())
-                ? incoming.title()
-                : (StringUtils.hasText(existing.getTitle()) ? existing.getTitle() : incoming.title());
-        String originalTitle = mergeNullableText(existing.getOriginalTitle(), incoming.originalTitle(), overwrite);
-        List<String> existingAliases = existing.getAliases() != null ? existing.getAliases() : List.of();
+        AnimeSyncSnapshot before = AnimeSyncSnapshot.from(existing);
         List<String> incomingAliases = incoming.aliases() != null ? incoming.aliases() : List.of();
-        List<String> aliases = overwrite && !incomingAliases.isEmpty()
-                ? incomingAliases
-                : (!existingAliases.isEmpty() ? existingAliases : incomingAliases);
-        String summary = mergeNullableText(existing.getSummary(), incoming.summary(), overwrite);
-        String studio = mergeNullableText(existing.getStudio(), incoming.studio(), overwrite);
-        AnimeRegion region = overwrite && incoming.region() != null
-                ? incoming.region()
-                : (existing.getRegion() != null ? existing.getRegion() : incoming.region());
+
         LocalDate releaseDate = overwrite && incoming.releaseDate() != null
                 ? incoming.releaseDate()
-                : (existing.getReleaseDate() != null ? existing.getReleaseDate() : incoming.releaseDate());
-        Integer releaseYear = releaseDate != null
-                ? Integer.valueOf(releaseDate.getYear())
-                : (existing.getReleaseYear() != null ? existing.getReleaseYear() : incoming.releaseYear());
-        AnimeSeason releaseSeason = overwrite && incoming.releaseSeason() != null
-                ? incoming.releaseSeason()
-                : (existing.getReleaseSeason() != null ? existing.getReleaseSeason() : incoming.releaseSeason());
+                : (before.releaseDate() != null ? before.releaseDate() : incoming.releaseDate());
+        Integer releaseYear = resolveReleaseYear(before.releaseYear(), releaseDate, incoming, overwrite);
+        AnimeSeason releaseSeason = resolveReleaseSeason(before.releaseSeason(), releaseDate, incoming, overwrite);
 
-        // 动态进展字段在 FILL_MISSING 与 OVERWRITE_METADATA 模式下均按外部最新值刷新
-        DayOfWeek broadcastWeekday = incoming.broadcastWeekday() != null
-                ? incoming.broadcastWeekday()
-                : existing.getBroadcastWeekday();
-        Integer totalEpisodes = incoming.totalEpisodes() != null
-                ? incoming.totalEpisodes()
-                : existing.getTotalEpisodes();
-        BroadcastStatus broadcastStatus = derivedStatus != null ? derivedStatus : existing.getBroadcastStatus();
+        AnimeSyncSnapshot after = new AnimeSyncSnapshot(
+                overwrite && StringUtils.hasText(incoming.title())
+                        ? incoming.title()
+                        : (StringUtils.hasText(before.title()) ? before.title() : incoming.title()),
+                mergeNullableText(before.originalTitle(), incoming.originalTitle(), overwrite),
+                overwrite && !incomingAliases.isEmpty()
+                        ? incomingAliases
+                        : (!before.aliases().isEmpty() ? before.aliases() : incomingAliases),
+                mergeNullableText(before.summary(), incoming.summary(), overwrite),
+                coverResult.imported() ? coverResult.fileId() : before.coverFileId(),
+                coverResult.imported() ? coverResult.objectKey() : before.coverObjectKey(),
+                mergeNullableText(before.studio(), incoming.studio(), overwrite),
+                overwrite && incoming.region() != null
+                        ? incoming.region()
+                        : (before.region() != null ? before.region() : incoming.region()),
+                releaseDate,
+                releaseYear,
+                releaseSeason,
+                // 动态进展字段在两种模式下均按外部最新值刷新
+                incoming.broadcastWeekday() != null ? incoming.broadcastWeekday() : before.broadcastWeekday(),
+                incoming.totalEpisodes() != null ? incoming.totalEpisodes() : before.totalEpisodes(),
+                derivedStatus != null ? derivedStatus : before.broadcastStatus());
 
-        Long coverFileId = coverResult.imported() ? coverResult.fileId() : existing.getCoverFileId();
-        String coverObjectKey = coverResult.imported() ? coverResult.objectKey() : existing.getCoverObjectKey();
+        return new MergedAnimeFields(after, !before.equals(after));
+    }
 
-        boolean changed = !Objects.equals(existing.getTitle(), title)
-                || !Objects.equals(existing.getOriginalTitle(), originalTitle)
-                || !Objects.equals(existingAliases, aliases)
-                || !Objects.equals(existing.getSummary(), summary)
-                || !Objects.equals(existing.getCoverFileId(), coverFileId)
-                || !Objects.equals(existing.getCoverObjectKey(), coverObjectKey)
-                || !Objects.equals(existing.getStudio(), studio)
-                || existing.getRegion() != region
-                || !Objects.equals(existing.getReleaseDate(), releaseDate)
-                || !Objects.equals(existing.getReleaseYear(), releaseYear)
-                || existing.getReleaseSeason() != releaseSeason
-                || existing.getBroadcastWeekday() != broadcastWeekday
-                || !Objects.equals(existing.getTotalEpisodes(), totalEpisodes)
-                || existing.getBroadcastStatus() != broadcastStatus;
+    private static Integer resolveReleaseYear(
+            Integer existingYear,
+            LocalDate mergedReleaseDate,
+            ExternalAnimeDetail incoming,
+            boolean overwrite) {
+        if (overwrite) {
+            if (incoming.releaseDate() != null) {
+                return Integer.valueOf(incoming.releaseDate().getYear());
+            }
+            if (incoming.releaseYear() != null) {
+                return incoming.releaseYear();
+            }
+            return existingYear != null
+                    ? existingYear
+                    : (mergedReleaseDate != null ? Integer.valueOf(mergedReleaseDate.getYear()) : null);
+        }
+        if (existingYear != null) {
+            return existingYear;
+        }
+        if (mergedReleaseDate != null) {
+            return Integer.valueOf(mergedReleaseDate.getYear());
+        }
+        return incoming.releaseYear();
+    }
 
-        return new MergedAnimeFields(
-                title, originalTitle, aliases, summary, coverFileId, coverObjectKey,
-                studio, region, releaseDate, releaseYear, releaseSeason,
-                broadcastWeekday, totalEpisodes, broadcastStatus, changed);
+    private static AnimeSeason resolveReleaseSeason(
+            AnimeSeason existingSeason,
+            LocalDate mergedReleaseDate,
+            ExternalAnimeDetail incoming,
+            boolean overwrite) {
+        if (overwrite) {
+            if (incoming.releaseSeason() != null) {
+                return incoming.releaseSeason();
+            }
+            if (incoming.releaseDate() != null) {
+                return BangumiFieldMapper.deriveSeason(incoming.releaseDate());
+            }
+            return existingSeason;
+        }
+        if (existingSeason != null) {
+            return existingSeason;
+        }
+        if (incoming.releaseSeason() != null) {
+            return incoming.releaseSeason();
+        }
+        return BangumiFieldMapper.deriveSeason(mergedReleaseDate);
     }
 
     private static String mergeNullableText(String current, String incoming, boolean overwrite) {
@@ -95,7 +121,7 @@ public final class AnimeFieldMerger {
         return StringUtils.hasText(current) ? current : incoming;
     }
 
-    public record MergedAnimeFields(
+    public record AnimeSyncSnapshot(
             String title,
             String originalTitle,
             List<String> aliases,
@@ -109,7 +135,27 @@ public final class AnimeFieldMerger {
             AnimeSeason releaseSeason,
             DayOfWeek broadcastWeekday,
             Integer totalEpisodes,
-            BroadcastStatus broadcastStatus,
-            boolean changed) {
+            BroadcastStatus broadcastStatus) {
+
+        public static AnimeSyncSnapshot from(Anime anime) {
+            return new AnimeSyncSnapshot(
+                    anime.getTitle(),
+                    anime.getOriginalTitle(),
+                    anime.getAliases() != null ? anime.getAliases() : List.of(),
+                    anime.getSummary(),
+                    anime.getCoverFileId(),
+                    anime.getCoverObjectKey(),
+                    anime.getStudio(),
+                    anime.getRegion(),
+                    anime.getReleaseDate(),
+                    anime.getReleaseYear(),
+                    anime.getReleaseSeason(),
+                    anime.getBroadcastWeekday(),
+                    anime.getTotalEpisodes(),
+                    anime.getBroadcastStatus());
+        }
+    }
+
+    public record MergedAnimeFields(AnimeSyncSnapshot fields, boolean changed) {
     }
 }
