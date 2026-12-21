@@ -118,6 +118,7 @@ class AnimeReindexServiceImplTest {
         order.verify(animeIndexManager).switchAlias("yozora_animes_new");
         order.verify(animeIndexManager).cleanupOldIndices(List.of("yozora_animes_old"));
 
+        verify(eventPublisher).publishEvent(any(com.nep.yozora.search.common.event.AnimeIndexRebuiltEvent.class));
         verify(redisHelper).deleteIfEquals(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY, triggerVO.taskId());
 
         ArgumentCaptor<Object> stateCaptor = ArgumentCaptor.forClass(Object.class);
