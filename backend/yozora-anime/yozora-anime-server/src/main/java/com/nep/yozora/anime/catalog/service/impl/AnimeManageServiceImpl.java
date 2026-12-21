@@ -2,7 +2,6 @@ package com.nep.yozora.anime.catalog.service.impl;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +25,7 @@ import com.nep.yozora.anime.catalog.model.entity.Anime;
 import com.nep.yozora.anime.catalog.model.entity.AnimeTag;
 import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
 import com.nep.yozora.anime.catalog.service.AnimeManageService;
+import com.nep.yozora.anime.catalog.support.AnimeFileCleanupHelper;
 import com.nep.yozora.anime.category.mapper.CategoryMapper;
 import com.nep.yozora.anime.category.model.entity.Category;
 import com.nep.yozora.anime.common.event.AnimesDeletedEvent;
@@ -55,6 +55,7 @@ public class AnimeManageServiceImpl implements AnimeManageService {
     private final CategoryMapper categoryMapper;
     private final TagMapper tagMapper;
     private final FileAssetHelper fileAssetHelper;
+    private final AnimeFileCleanupHelper animeFileCleanupHelper;
     private final RedisHelper redisHelper;
     private final TransactionTemplate transactionTemplate;
     private final EpisodeLifecycleService episodeLifecycleService;
@@ -289,7 +290,7 @@ public class AnimeManageServiceImpl implements AnimeManageService {
                 && !Objects.equals(existing.getBannerFileId(), newCoverFileId)) {
             obsoleteFileIds.add(existing.getBannerFileId());
         }
-        deleteUnreferencedFilesQuietly(obsoleteFileIds);
+        animeFileCleanupHelper.deleteUnreferencedFilesQuietly(obsoleteFileIds);
         log.info("管理端编辑番剧成功: operatorId={}, animeId={}, title={}", AuthContext.currentAccountId(), animeId, title);
     }
 
@@ -363,7 +364,7 @@ public class AnimeManageServiceImpl implements AnimeManageService {
                 obsoleteFileIds.add(anime.getBannerFileId());
             }
         }
-        deleteUnreferencedFilesQuietly(obsoleteFileIds);
+        animeFileCleanupHelper.deleteUnreferencedFilesQuietly(obsoleteFileIds);
         log.info("管理端逻辑删除番剧完成: operatorId={}, requestedCount={}, deletedCount={}",
                 AuthContext.currentAccountId(), distinctIds.size(), targetIds.size());
     }
@@ -402,37 +403,5 @@ public class AnimeManageServiceImpl implements AnimeManageService {
             throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
         }
         return distinctIds;
-    }
-
-    /**
-     * 静默清理未被有效番剧引用的文件
-     *
-     * @param fileIds 待检查的文件 ID 集合
-     */
-    private void deleteUnreferencedFilesQuietly(Collection<Long> fileIds) {
-        if (fileIds == null || fileIds.isEmpty()) {
-            return;
-        }
-        Set<Long> pending = new HashSet<>(fileIds);
-
-        // 查询仍被有效番剧引用的文件记录
-        List<Anime> animes = animeMapper.selectList(new LambdaQueryWrapper<Anime>()
-                .select(Anime::getCoverFileId, Anime::getBannerFileId)
-                .isNull(Anime::getDeletedAt)
-                .and(
-                        w -> w.in(Anime::getCoverFileId, pending)
-                                .or()
-                                .in(Anime::getBannerFileId, pending)));
-
-        // 从待删集合中剔除仍被引用的文件 ID
-        animes.forEach(anime -> {
-            pending.remove(anime.getCoverFileId());
-            pending.remove(anime.getBannerFileId());
-        });
-
-        // 静默批量删除剩余无引用的文件
-        if (!pending.isEmpty()) {
-            fileAssetHelper.deleteAllQuietly(pending);
-        }
     }
 }

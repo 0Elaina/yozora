@@ -19,6 +19,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.nep.yozora.anime.api.model.enums.EpisodeType;
 import com.nep.yozora.anime.episode.mapper.EpisodeMapper;
+import com.nep.yozora.anime.episode.mapper.model.EpisodeNumberKey;
 import com.nep.yozora.anime.episode.model.entity.Episode;
 import com.nep.yozora.anime.episode.model.enums.EpisodePublishStatus;
 import com.nep.yozora.anime.sync.mapper.EpisodeExternalMappingMapper;
@@ -63,10 +64,10 @@ public class SyncEpisodeApplier {
                         .eq(EpisodeExternalMapping::getSource, source));
 
         Map<Long, Episode> episodeById = new HashMap<>(existingEpisodes.size());
-        Map<String, Episode> episodeByTypeNumber = new HashMap<>(existingEpisodes.size());
+        Map<EpisodeNumberKey, Episode> episodeByTypeNumber = new HashMap<>(existingEpisodes.size());
         for (Episode ep : existingEpisodes) {
             episodeById.put(ep.getId(), ep);
-            episodeByTypeNumber.put(typeNumberKey(ep.getEpisodeType(), ep.getEpisodeNumber()), ep);
+            episodeByTypeNumber.put(toNumberKey(ep.getEpisodeType(), ep.getEpisodeNumber()), ep);
         }
 
         Map<String, Episode> episodeByExternalId = new HashMap<>(existingMappings.size());
@@ -106,7 +107,7 @@ public class SyncEpisodeApplier {
             if (ext == null || ext.episodeType() == null || !StringUtils.hasText(ext.episodeNumber())) {
                 continue;
             }
-            String key = typeNumberKey(ext.episodeType(), ext.episodeNumber());
+            EpisodeNumberKey key = toNumberKey(ext.episodeType(), ext.episodeNumber());
             Episode existing = StringUtils.hasText(ext.externalEpisodeId())
                     ? episodeByExternalId.get(ext.externalEpisodeId())
                     : null;
@@ -256,8 +257,8 @@ public class SyncEpisodeApplier {
         return current != null ? current : incoming;
     }
 
-    private String typeNumberKey(EpisodeType type, String number) {
-        return type.name() + "#" + number.strip().toLowerCase(Locale.ROOT);
+    private EpisodeNumberKey toNumberKey(EpisodeType type, String number) {
+        return new EpisodeNumberKey(type, number.strip().toLowerCase(Locale.ROOT));
     }
 
     public record EpisodeSyncOutcome(int added, int updated, List<Long> updatedPublishedEpisodeIds) {

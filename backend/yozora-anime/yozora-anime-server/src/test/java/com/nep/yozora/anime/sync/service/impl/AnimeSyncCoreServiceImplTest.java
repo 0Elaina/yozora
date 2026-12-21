@@ -31,6 +31,7 @@ import com.nep.yozora.anime.catalog.mapper.AnimeMapper;
 import com.nep.yozora.anime.catalog.mapper.AnimeTagMapper;
 import com.nep.yozora.anime.catalog.model.entity.Anime;
 import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
+import com.nep.yozora.anime.catalog.support.AnimeFileCleanupHelper;
 import com.nep.yozora.anime.common.config.properties.AnimeSyncProperties;
 import com.nep.yozora.anime.common.mq.AnimeEventPublisher;
 import com.nep.yozora.anime.episode.support.EpisodeCacheHelper;
@@ -75,6 +76,8 @@ class AnimeSyncCoreServiceImplTest {
     @Mock
     private FileAssetHelper fileAssetHelper;
     @Mock
+    private AnimeFileCleanupHelper animeFileCleanupHelper;
+    @Mock
     private RedisHelper redisHelper;
     @Mock
     private EpisodeCacheHelper episodeCacheHelper;
@@ -98,7 +101,7 @@ class AnimeSyncCoreServiceImplTest {
         syncCoreService = new AnimeSyncCoreServiceImpl(
                 providerRegistry, mappingMapper, animeMapper, animeTagMapper,
                 taxonomyResolver, coverImporter, episodeApplier, transactionTemplate,
-                fileAssetHelper, redisHelper, episodeCacheHelper, animeEventPublisher, props);
+                fileAssetHelper, animeFileCleanupHelper, redisHelper, episodeCacheHelper, animeEventPublisher, props);
         lenient().when(transactionTemplate.execute(any())).thenAnswer(inv -> {
             TransactionCallback<?> cb = inv.getArgument(0);
             return cb.doInTransaction(null);

@@ -21,6 +21,7 @@ import com.nep.yozora.anime.catalog.mapper.AnimeTagMapper;
 import com.nep.yozora.anime.catalog.model.entity.Anime;
 import com.nep.yozora.anime.catalog.model.entity.AnimeTag;
 import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
+import com.nep.yozora.anime.catalog.support.AnimeFileCleanupHelper;
 import com.nep.yozora.anime.common.config.properties.AnimeSyncProperties;
 import com.nep.yozora.anime.common.mq.AnimeEventPublisher;
 import com.nep.yozora.anime.episode.support.EpisodeCacheHelper;
@@ -64,6 +65,7 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
     private final SyncEpisodeApplier episodeApplier;
     private final TransactionTemplate transactionTemplate;
     private final FileAssetHelper fileAssetHelper;
+    private final AnimeFileCleanupHelper animeFileCleanupHelper;
     private final RedisHelper redisHelper;
     private final EpisodeCacheHelper episodeCacheHelper;
     private final AnimeEventPublisher animeEventPublisher;
@@ -297,9 +299,9 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
         if (fetchedCover.imported() && !coverAppliedRef.get()) {
             cleanupClaimedCoverQuietly(fetchedCover);
         }
-        // 替换旧封面且不再被其他有效番剧引用时，静默回收旧文件释放存储空间
+        // 替换旧封面且不再被其他有效番剧引用时，复用共享清理协作者静默回收旧文件释放存储空间
         if (obsoleteCoverIdRef.get() != null) {
-            deleteCoverIfUnreferencedQuietly(obsoleteCoverIdRef.get());
+            animeFileCleanupHelper.deleteUnreferencedFilesQuietly(List.of(obsoleteCoverIdRef.get()));
         }
 
         SyncEpisodeApplier.EpisodeSyncOutcome safeOutcome = episodeOutcome != null
@@ -380,15 +382,6 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
     private void cleanupClaimedCoverQuietly(SyncCoverImporter.CoverImportResult coverResult) {
         if (coverResult != null && coverResult.imported() && coverResult.fileId() != null) {
             fileAssetHelper.deleteQuietly(coverResult.fileId());
-        }
-    }
-
-    private void deleteCoverIfUnreferencedQuietly(Long fileId) {
-        boolean stillReferenced = animeMapper.exists(new LambdaQueryWrapper<Anime>()
-                .isNull(Anime::getDeletedAt)
-                .and(w -> w.eq(Anime::getCoverFileId, fileId).or().eq(Anime::getBannerFileId, fileId)));
-        if (!stillReferenced) {
-            fileAssetHelper.deleteQuietly(fileId);
         }
     }
 }

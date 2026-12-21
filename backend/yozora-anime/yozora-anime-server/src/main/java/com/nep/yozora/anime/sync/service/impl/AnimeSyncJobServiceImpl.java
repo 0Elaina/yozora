@@ -6,9 +6,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.Executor;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -18,6 +18,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
+import com.nep.yozora.anime.common.config.AnimeAsyncConfig;
 import com.nep.yozora.anime.common.config.properties.AnimeSyncProperties;
 import com.nep.yozora.anime.sync.constants.SyncRedisConstants;
 import com.nep.yozora.anime.sync.mapper.AnimeExternalMappingMapper;
@@ -52,13 +53,10 @@ import com.nep.yozora.common.mybatis.handler.PgJsonbTypeHandler;
 import com.nep.yozora.common.mybatis.utils.PageUtils;
 import com.nep.yozora.common.redis.helper.RedisHelper;
 
-import jakarta.annotation.PreDestroy;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AnimeSyncJobServiceImpl implements AnimeSyncJobService {
 
     private final AnimeSyncCoreService syncCoreService;
@@ -67,16 +65,23 @@ public class AnimeSyncJobServiceImpl implements AnimeSyncJobService {
     private final AnimeExternalMappingMapper externalMappingMapper;
     private final RedisHelper redisHelper;
     private final AnimeSyncProperties syncProperties;
+    private final Executor syncExecutor;
 
-    private final ExecutorService syncExecutor = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "anime-sync-worker");
-        thread.setDaemon(true);
-        return thread;
-    });
-
-    @PreDestroy
-    void shutdownExecutor() {
-        syncExecutor.shutdownNow();
+    public AnimeSyncJobServiceImpl(
+            AnimeSyncCoreService syncCoreService,
+            AnimeSourceProviderRegistry providerRegistry,
+            AnimeSyncJobMapper syncJobMapper,
+            AnimeExternalMappingMapper externalMappingMapper,
+            RedisHelper redisHelper,
+            AnimeSyncProperties syncProperties,
+            @Qualifier(AnimeAsyncConfig.SYNC_EXECUTOR) Executor syncExecutor) {
+        this.syncCoreService = syncCoreService;
+        this.providerRegistry = providerRegistry;
+        this.syncJobMapper = syncJobMapper;
+        this.externalMappingMapper = externalMappingMapper;
+        this.redisHelper = redisHelper;
+        this.syncProperties = syncProperties;
+        this.syncExecutor = syncExecutor;
     }
 
     /**

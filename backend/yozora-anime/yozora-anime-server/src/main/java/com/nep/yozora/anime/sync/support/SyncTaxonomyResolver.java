@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -21,19 +20,19 @@ import com.nep.yozora.anime.category.model.entity.Category;
 import com.nep.yozora.anime.category.model.enums.CategoryStatus;
 import com.nep.yozora.anime.common.config.properties.AnimeSyncProperties;
 import com.nep.yozora.anime.sync.provider.model.ExternalTagItem;
-import com.nep.yozora.anime.tag.constants.TagRedisConstants;
 import com.nep.yozora.anime.tag.mapper.TagMapper;
+import com.nep.yozora.anime.tag.model.dto.BatchCreateTagsRequest;
 import com.nep.yozora.anime.tag.model.entity.Tag;
 import com.nep.yozora.anime.tag.model.enums.TagStatus;
+import com.nep.yozora.anime.tag.service.TagService;
 import com.nep.yozora.common.core.exception.BusinessException;
-import com.nep.yozora.common.redis.helper.RedisHelper;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
  * 外部番剧分类与标签解析协作者
- * 分类支持显式指定或按 platform 映射启用分类；标签默认仅匹配已有启用字典，可选过滤噪声后受控创建
+ * 分类支持显式指定或按 platform 映射启用分类；标签默认仅匹配已有启用字典，开启自动创建时直接复用 TagService.batchCreateTags
  */
 @Slf4j
 @Component
@@ -49,8 +48,8 @@ public class SyncTaxonomyResolver {
 
     private final CategoryMapper categoryMapper;
     private final TagMapper tagMapper;
+    private final TagService tagService;
     private final AnimeSyncProperties syncProperties;
-    private final RedisHelper redisHelper;
 
     /**
      * 解析目标主分类 ID（优先采用显式指定，缺省按 platform 映射启用分类）
@@ -103,7 +102,7 @@ public class SyncTaxonomyResolver {
     }
 
     /**
-     * 解析并按需受控创建本地标签，返回待绑定标签 ID 列表（调用方应在开启番剧主事务前执行，避免新建标签冲突污染主事务）
+     * 解析并按需受控批量创建本地标签，返回待绑定标签 ID 列表（应在番剧主事务外执行）
      */
     public List<Long> resolveTagIdsForImport(
             List<ExternalTagItem> externalTags,
@@ -118,7 +117,6 @@ public class SyncTaxonomyResolver {
         Set<Long> resolvedIds = new LinkedHashSet<>();
         List<ExternalTagItem> sorted = sortByVotesDesc(externalTags);
 
-        // 先匹配所有本地已存在的启用标签
         for (ExternalTagItem ext : sorted) {
             String lower = ext.name().strip().toLowerCase(Locale.ROOT);
             Tag local = allTagsByLower.get(lower);
@@ -134,30 +132,44 @@ public class SyncTaxonomyResolver {
             return List.copyOf(resolvedIds);
         }
 
-        int createdCount = 0;
         int maxToCreate = Math.min(syncProperties.maxAutoCreateTags(), MAX_ANIME_TAGS - resolvedIds.size());
+        List<String> namesToCreate = new ArrayList<>();
+        Set<String> candidateLowers = new LinkedHashSet<>();
         for (ExternalTagItem ext : sorted) {
-            if (createdCount >= maxToCreate || resolvedIds.size() >= MAX_ANIME_TAGS) {
+            if (namesToCreate.size() >= maxToCreate) {
                 break;
             }
             String name = ext.name().strip();
             String lower = name.toLowerCase(Locale.ROOT);
-            if (allTagsByLower.containsKey(lower) || isNoiseTag(name, studio, platform)) {
+            if (allTagsByLower.containsKey(lower)
+                    || !candidateLowers.add(lower)
+                    || isNoiseTag(name, studio, platform)) {
                 continue;
             }
-            Tag created = createTagSafely(name);
-            if (created != null) {
-                allTagsByLower.put(lower, created);
-                if (created.getStatus() == TagStatus.ENABLED) {
-                    resolvedIds.add(created.getId());
+            namesToCreate.add(name);
+        }
+
+        if (!namesToCreate.isEmpty()) {
+            try {
+                tagService.batchCreateTags(new BatchCreateTagsRequest(namesToCreate));
+            } catch (BusinessException ex) {
+                if (!AnimeApiCode.TAG_NAME_ALREADY_EXISTS.code().equals(ex.getApiCode().code())) {
+                    throw ex;
                 }
-                createdCount++;
+                log.debug("并发批量创建标签命中唯一约束，继续回查已有启用标签");
+            }
+            Map<String, Tag> refreshedEnabled = loadAllTagsByLowerName(true);
+            for (String lower : candidateLowers) {
+                Tag created = refreshedEnabled.get(lower);
+                if (created != null) {
+                    resolvedIds.add(created.getId());
+                    if (resolvedIds.size() >= MAX_ANIME_TAGS) {
+                        break;
+                    }
+                }
             }
         }
 
-        if (createdCount > 0) {
-            redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
-        }
         return List.copyOf(resolvedIds);
     }
 
@@ -203,21 +215,5 @@ public class SyncTaxonomyResolver {
                 .filter(tag -> tag != null && StringUtils.hasText(tag.name()))
                 .sorted(Comparator.comparingInt(ExternalTagItem::count).reversed())
                 .toList();
-    }
-
-    private Tag createTagSafely(String name) {
-        Tag tag = new Tag();
-        tag.setName(name);
-        tag.setFeatured(false);
-        tag.setSortOrder(0);
-        tag.setStatus(TagStatus.ENABLED);
-        try {
-            tagMapper.insert(tag);
-            return tag;
-        } catch (DuplicateKeyException ex) {
-            log.debug("并发自动创建标签命中唯一索引，跳过: name={}", name);
-            return tagMapper.selectOne(new LambdaQueryWrapper<Tag>()
-                    .apply("LOWER(name) = {0}", name.toLowerCase(Locale.ROOT)));
-        }
     }
 }
