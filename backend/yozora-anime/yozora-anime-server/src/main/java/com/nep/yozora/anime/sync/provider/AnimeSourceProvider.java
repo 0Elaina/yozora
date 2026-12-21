@@ -27,7 +27,7 @@ public interface AnimeSourceProvider {
 
     ExternalAnimeDetail getSubjectDetail(String externalId);
 
-    ExternalEpisodePage getEpisodes(String externalId, int startOffset, int maxEpisodes);
+    ExternalEpisodePage getEpisodes(String externalId, int maxEpisodes);
 
     /**
      * 结合条目详情、分集窗口完整性与本地既有状态推导连载状态；信息不足时保留既有状态避免误判完结

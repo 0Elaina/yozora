@@ -43,7 +43,7 @@ class BangumiAnimeSourceProviderTest {
                 new AnimeSyncProperties.Bangumi(
                         "http://127.0.0.1:1", "YozoraTest/1.0", "",
                         Duration.ofSeconds(1), Duration.ofSeconds(2), "", null),
-                null, 200, 8, Duration.ofMillis(500), "tv", Map.of());
+                null, 2000, 200, 8, Duration.ofMillis(500), "tv", Map.of());
         provider = new BangumiAnimeSourceProvider(props, redissonClient);
     }
 

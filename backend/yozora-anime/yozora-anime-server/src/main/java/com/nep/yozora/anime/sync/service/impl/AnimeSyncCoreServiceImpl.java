@@ -3,7 +3,10 @@ package com.nep.yozora.anime.sync.service.impl;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -23,6 +26,7 @@ import com.nep.yozora.anime.catalog.support.AnimeFileCleanupHelper;
 import com.nep.yozora.anime.common.config.properties.AnimeSyncProperties;
 import com.nep.yozora.anime.common.mq.AnimeEventPublisher;
 import com.nep.yozora.anime.episode.support.EpisodeCacheHelper;
+import com.nep.yozora.anime.sync.constants.SyncRedisConstants;
 import com.nep.yozora.anime.sync.mapper.AnimeExternalMappingMapper;
 import com.nep.yozora.anime.sync.model.dto.ImportAnimeRequest;
 import com.nep.yozora.anime.sync.model.dto.SyncAnimeRequest;
@@ -42,6 +46,7 @@ import com.nep.yozora.anime.sync.support.SyncCoverImporter;
 import com.nep.yozora.anime.sync.support.SyncEpisodeApplier;
 import com.nep.yozora.anime.sync.support.SyncTaxonomyResolver;
 import com.nep.yozora.common.core.exception.BusinessException;
+import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.handler.PgJsonbTypeHandler;
 import com.nep.yozora.common.redis.helper.RedisHelper;
@@ -66,6 +71,7 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
     private final FileAssetHelper fileAssetHelper;
     private final AnimeFileCleanupHelper animeFileCleanupHelper;
     private final RedisHelper redisHelper;
+    private final RedissonClient redissonClient;
     private final EpisodeCacheHelper episodeCacheHelper;
     private final AnimeEventPublisher animeEventPublisher;
     private final AnimeSyncProperties syncProperties;
@@ -85,7 +91,7 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
         // 在事务外完成外部 API 拉取、分类标签解析与封面转存，避免长事务占用数据库连接
         ExternalAnimeDetail detail = provider.getSubjectDetail(externalId);
         ExternalEpisodePage episodePage = request.resolvedSyncEpisodes()
-                ? provider.getEpisodes(detail.externalId(), 0, syncProperties.maxEpisodesPerAnime())
+                ? provider.getEpisodes(detail.externalId(), syncProperties.maxEpisodesPerAnime())
                 : null;
         BroadcastStatus broadcastStatus = provider.resolveBroadcastStatus(detail, episodePage, null);
 
@@ -118,7 +124,6 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
                 mapping.setExternalId(detail.externalId());
                 mapping.setExternalUrl(detail.externalUrl());
                 mapping.setAutoSyncEnabled(request.resolvedAutoSyncEnabled());
-                mapping.setEpisodeSyncOffset(episodePage != null ? episodePage.nextCursorOffset() : 0);
                 mapping.setLastSyncStatus(ExternalSyncStatus.SUCCEEDED);
                 mapping.setLastSyncedAt(now);
                 animeExternalMappingMapper.insert(mapping);
@@ -156,6 +161,28 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
 
     @Override
     public AnimeSyncResultVO syncAnime(Long animeId, SyncAnimeRequest request, Long operatorId) {
+        // 按番剧粒度加分布式互斥锁，串行化手动同步与定时追更，避免远端旧快照后发覆盖新数据
+        RLock syncLock = redissonClient.getLock(SyncRedisConstants.animeSyncLockKey(animeId));
+        boolean locked;
+        try {
+            locked = syncLock.tryLock(0, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(ApiCode.CONFLICT, "番剧同步等待锁被中断，请稍后重试");
+        }
+        if (!locked) {
+            throw new BusinessException(ApiCode.CONFLICT, "该番剧正在同步中，请稍后重试");
+        }
+        try {
+            return executeSyncAnime(animeId, request, operatorId);
+        } finally {
+            if (syncLock.isHeldByCurrentThread()) {
+                syncLock.unlock();
+            }
+        }
+    }
+
+    private AnimeSyncResultVO executeSyncAnime(Long animeId, SyncAnimeRequest request, Long operatorId) {
         ExternalSource source = request.resolvedSource();
         SyncMode syncMode = request.resolvedSyncMode();
 
@@ -174,18 +201,15 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
         }
 
         String expectedExternalId = precheckMapping.getExternalId();
-        int startOffset = syncMode == SyncMode.OVERWRITE_METADATA
-                ? 0
-                : (precheckMapping.getEpisodeSyncOffset() != null ? precheckMapping.getEpisodeSyncOffset() : 0);
 
-        // 事务外执行远端元数据、分集窗口与封面拉取，避免占用数据库连接
+        // 事务外执行远端元数据、完整分页分集与封面拉取，避免占用数据库连接
         AnimeSourceProvider provider = providerRegistry.getRequired(source);
         ExternalAnimeDetail detail;
         ExternalEpisodePage episodePage;
         try {
             detail = provider.getSubjectDetail(expectedExternalId);
             episodePage = request.resolvedSyncEpisodes()
-                    ? provider.getEpisodes(detail.externalId(), startOffset, syncProperties.maxEpisodesPerAnime())
+                    ? provider.getEpisodes(detail.externalId(), syncProperties.maxEpisodesPerAnime())
                     : null;
         } catch (RuntimeException ex) {
             recordMappingFailure(precheckMapping.getId(), expectedExternalId, ex.getMessage());
@@ -231,26 +255,27 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
                         detail, episodePage, lockedAnime.getBroadcastStatus());
                 AnimeFieldMerger.MergedAnimeFields merged = AnimeFieldMerger.merge(
                         lockedAnime, detail, derivedStatus, effectiveCover, syncMode);
+                AnimeFieldMerger.AnimeSyncSnapshot fields = merged.fields();
 
                 OffsetDateTime now = TimeUtils.utcNow();
                 if (merged.changed()) {
                     animeMapper.update(null, new LambdaUpdateWrapper<Anime>()
                             .eq(Anime::getId, animeId)
                             .isNull(Anime::getDeletedAt)
-                            .set(Anime::getTitle, merged.title())
-                            .set(Anime::getOriginalTitle, merged.originalTitle())
-                            .set(Anime::getAliases, merged.aliases(), PgJsonbTypeHandler.MAPPING)
-                            .set(Anime::getSummary, merged.summary())
-                            .set(Anime::getCoverFileId, merged.coverFileId())
-                            .set(Anime::getCoverObjectKey, merged.coverObjectKey())
-                            .set(Anime::getStudio, merged.studio())
-                            .set(Anime::getRegion, merged.region())
-                            .set(Anime::getReleaseDate, merged.releaseDate())
-                            .set(Anime::getReleaseYear, merged.releaseYear())
-                            .set(Anime::getReleaseSeason, merged.releaseSeason())
-                            .set(Anime::getBroadcastWeekday, merged.broadcastWeekday())
-                            .set(Anime::getTotalEpisodes, merged.totalEpisodes())
-                            .set(Anime::getBroadcastStatus, merged.broadcastStatus())
+                            .set(Anime::getTitle, fields.title())
+                            .set(Anime::getOriginalTitle, fields.originalTitle())
+                            .set(Anime::getAliases, fields.aliases(), PgJsonbTypeHandler.MAPPING)
+                            .set(Anime::getSummary, fields.summary())
+                            .set(Anime::getCoverFileId, fields.coverFileId())
+                            .set(Anime::getCoverObjectKey, fields.coverObjectKey())
+                            .set(Anime::getStudio, fields.studio())
+                            .set(Anime::getRegion, fields.region())
+                            .set(Anime::getReleaseDate, fields.releaseDate())
+                            .set(Anime::getReleaseYear, fields.releaseYear())
+                            .set(Anime::getReleaseSeason, fields.releaseSeason())
+                            .set(Anime::getBroadcastWeekday, fields.broadcastWeekday())
+                            .set(Anime::getTotalEpisodes, fields.totalEpisodes())
+                            .set(Anime::getBroadcastStatus, fields.broadcastStatus())
                             .set(Anime::getUpdatedAt, now));
                 }
 
@@ -258,13 +283,9 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
                         ? episodeApplier.applyEpisodes(animeId, source, episodePage.episodes(), syncMode)
                         : SyncEpisodeApplier.EpisodeSyncOutcome.empty();
 
-                int nextCursor = episodePage != null
-                        ? episodePage.nextCursorOffset()
-                        : (lockedMapping.getEpisodeSyncOffset() != null ? lockedMapping.getEpisodeSyncOffset() : 0);
                 animeExternalMappingMapper.update(null, new LambdaUpdateWrapper<AnimeExternalMapping>()
                         .eq(AnimeExternalMapping::getId, lockedMapping.getId())
                         .set(AnimeExternalMapping::getExternalUrl, detail.externalUrl())
-                        .set(AnimeExternalMapping::getEpisodeSyncOffset, nextCursor)
                         .set(AnimeExternalMapping::getLastSyncStatus, ExternalSyncStatus.SUCCEEDED)
                         .set(AnimeExternalMapping::getLastSyncError, null)
                         .set(AnimeExternalMapping::getLastSyncedAt, now)
@@ -272,12 +293,12 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
 
                 Long obsoleteCoverFileId = canApplyCover
                         && lockedAnime.getCoverFileId() != null
-                        && !Objects.equals(lockedAnime.getCoverFileId(), merged.coverFileId())
+                        && !Objects.equals(lockedAnime.getCoverFileId(), fields.coverFileId())
                         && !Objects.equals(lockedAnime.getCoverFileId(), lockedAnime.getBannerFileId())
                                 ? lockedAnime.getCoverFileId()
                                 : null;
                 return new SyncApplyResult(
-                        merged.title(),
+                        fields.title(),
                         merged.changed(),
                         lockedAnime.getPublishStatus() == PublishStatus.PUBLISHED,
                         canApplyCover,

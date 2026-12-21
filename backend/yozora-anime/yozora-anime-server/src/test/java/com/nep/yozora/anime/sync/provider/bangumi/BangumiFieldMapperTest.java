@@ -98,26 +98,21 @@ class BangumiFieldMapperTest {
     }
 
     @Test
-    void preservesAiringStatusWhenEpisodeSnapshotIsIncompleteAndAdvancesCursor() {
+    void preservesAiringStatusWhenEpisodeSnapshotIsIncompleteAndFinishesWhenComplete() {
         LocalDate oldRelease = LocalDate.now().minusYears(2);
 
-        // 分集未同步或窗口不完整时，保留既有 AIRING，绝不误判 FINISHED 终止追更
+        // 分集未同步或超过单番上限未拉完时，保留既有 AIRING，绝不误判 FINISHED 终止追更
         assertThat(BangumiFieldMapper.deriveBroadcastStatus(oldRelease, null, null, BroadcastStatus.AIRING))
                 .isEqualTo(BroadcastStatus.AIRING);
-        ExternalEpisodePage partialPage = new ExternalEpisodePage(List.of(), 0, 200, 1100, false);
-        assertThat(BangumiFieldMapper.deriveBroadcastStatus(oldRelease, 1100, partialPage, BroadcastStatus.AIRING))
+        ExternalEpisodePage partialPage = new ExternalEpisodePage(List.of(), 2500, false);
+        assertThat(BangumiFieldMapper.deriveBroadcastStatus(oldRelease, 2500, partialPage, BroadcastStatus.AIRING))
                 .isEqualTo(BroadcastStatus.AIRING);
-        assertThat(partialPage.nextCursorOffset()).isEqualTo(200);
 
-        // 拉到末尾时保留尾部回看窗口，既追更后续新集也能刷新近期标题
-        ExternalEpisodePage tailReached = new ExternalEpisodePage(List.of(), 1000, 1100, 1100, true);
-        assertThat(tailReached.nextCursorOffset()).isEqualTo(1050);
-
-        // 仅在拿到从 0 开始的完整快照且全部正片已播时判定 FINISHED
+        // 拿到完整分页快照且全部正片已播时判定 FINISHED
         ExternalEpisodeDetail ep1 = ExternalEpisodeDetail.builder()
                 .externalEpisodeId("3").episodeType(EpisodeType.MAIN).episodeNumber("1")
                 .title("ep1").airDate(LocalDate.now().minusDays(20)).sortOrder(10).build();
-        ExternalEpisodePage fullPage = new ExternalEpisodePage(List.of(ep1), 0, 1, 1, true);
+        ExternalEpisodePage fullPage = new ExternalEpisodePage(List.of(ep1), 1, true);
         assertThat(BangumiFieldMapper.deriveBroadcastStatus(oldRelease, 1, fullPage, BroadcastStatus.AIRING))
                 .isEqualTo(BroadcastStatus.FINISHED);
     }

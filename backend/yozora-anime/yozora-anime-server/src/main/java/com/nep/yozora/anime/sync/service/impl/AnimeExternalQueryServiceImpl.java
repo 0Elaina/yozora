@@ -88,7 +88,7 @@ public class AnimeExternalQueryServiceImpl implements AnimeExternalQueryService 
         String normalizedExternalId = provider.normalizeExternalId(externalId);
         ExternalAnimeDetail detail = provider.getSubjectDetail(normalizedExternalId);
         ExternalEpisodePage episodePage = provider.getEpisodes(
-                detail.externalId(), 0, syncProperties.maxEpisodesPerAnime());
+                detail.externalId(), syncProperties.previewMaxEpisodes());
         BroadcastStatus status = provider.resolveBroadcastStatus(detail, episodePage, null);
 
         Long localAnimeId = findImportedAnimeIds(resolved, List.of(detail.externalId())).get(detail.externalId());

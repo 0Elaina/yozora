@@ -58,7 +58,7 @@ class SyncTaxonomyResolverTest {
     @BeforeEach
     void setUp() {
         AnimeSyncProperties props = new AnimeSyncProperties(
-                null, null, 200, 2, Duration.ofMillis(100), "tv", Map.of());
+                null, null, 2000, 200, 2, Duration.ofMillis(100), "tv", Map.of());
         resolver = new SyncTaxonomyResolver(categoryMapper, tagMapper, tagService, props);
     }
 

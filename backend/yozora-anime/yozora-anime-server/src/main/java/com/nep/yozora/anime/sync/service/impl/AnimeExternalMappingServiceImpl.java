@@ -63,7 +63,7 @@ public class AnimeExternalMappingServiceImpl implements AnimeExternalMappingServ
 
         try {
             AnimeExternalMapping saved = transactionTemplate.execute(status -> {
-                requireActiveAnimeExists(animeId);
+                lockActiveAnime(animeId);
                 // 校验该规范化外部条目未被其他番剧绑定
                 AnimeExternalMapping occupied = animeExternalMappingMapper.selectOne(
                         new LambdaQueryWrapper<AnimeExternalMapping>()
@@ -84,7 +84,6 @@ public class AnimeExternalMappingServiceImpl implements AnimeExternalMappingServ
                     created.setExternalId(externalId);
                     created.setExternalUrl(externalUrl);
                     created.setAutoSyncEnabled(autoSyncEnabled);
-                    created.setEpisodeSyncOffset(0);
                     animeExternalMappingMapper.insert(created);
                     return created;
                 }
@@ -97,8 +96,7 @@ public class AnimeExternalMappingServiceImpl implements AnimeExternalMappingServ
                         .set(AnimeExternalMapping::getAutoSyncEnabled, autoSyncEnabled)
                         .set(AnimeExternalMapping::getUpdatedAt, TimeUtils.utcNow());
                 if (externalChanged) {
-                    update.set(AnimeExternalMapping::getEpisodeSyncOffset, 0)
-                            .set(AnimeExternalMapping::getLastSyncStatus, null)
+                    update.set(AnimeExternalMapping::getLastSyncStatus, null)
                             .set(AnimeExternalMapping::getLastSyncError, null)
                             .set(AnimeExternalMapping::getLastSyncedAt, null);
                 }
@@ -121,7 +119,7 @@ public class AnimeExternalMappingServiceImpl implements AnimeExternalMappingServ
     public void deleteMapping(Long animeId, ExternalSource source) {
         ExternalSource resolved = source != null ? source : ExternalSource.BANGUMI;
         transactionTemplate.executeWithoutResult(status -> {
-            requireActiveAnimeExists(animeId);
+            lockActiveAnime(animeId);
             int deleted = animeExternalMappingMapper.delete(new LambdaQueryWrapper<AnimeExternalMapping>()
                     .eq(AnimeExternalMapping::getAnimeId, animeId)
                     .eq(AnimeExternalMapping::getSource, resolved));
@@ -132,6 +130,17 @@ public class AnimeExternalMappingServiceImpl implements AnimeExternalMappingServ
                     .eq(EpisodeExternalMapping::getAnimeId, animeId)
                     .eq(EpisodeExternalMapping::getSource, resolved));
         });
+    }
+
+    private void lockActiveAnime(Long animeId) {
+        Anime locked = animeMapper.selectOne(new LambdaQueryWrapper<Anime>()
+                .select(Anime::getId)
+                .eq(Anime::getId, animeId)
+                .isNull(Anime::getDeletedAt)
+                .last("FOR UPDATE"));
+        if (locked == null) {
+            throw new BusinessException(AnimeApiCode.ANIME_NOT_FOUND);
+        }
     }
 
     private void requireActiveAnimeExists(Long animeId) {

@@ -169,7 +169,7 @@ public final class BangumiFieldMapper {
             return BroadcastStatus.UPCOMING;
         }
 
-        if (episodePage != null && episodePage.isFullSeriesSnapshot()) {
+        if (episodePage != null && episodePage.complete()) {
             List<ExternalEpisodeDetail> mainEpisodes = episodePage.episodes().stream()
                     .filter(ep -> ep.episodeType() == EpisodeType.MAIN)
                     .toList();

@@ -16,7 +16,8 @@ import org.springframework.util.StringUtils;
 public record AnimeSyncProperties(
         @DefaultValue Bangumi bangumi,
         @DefaultValue Scheduled scheduled,
-        @DefaultValue("200") int maxEpisodesPerAnime,
+        @DefaultValue("2000") int maxEpisodesPerAnime,
+        @DefaultValue("200") int previewMaxEpisodes,
         @DefaultValue("8") int maxAutoCreateTags,
         @DefaultValue("400ms") Duration requestInterval,
         @DefaultValue("tv") String defaultCategoryCode,
@@ -25,7 +26,8 @@ public record AnimeSyncProperties(
     public AnimeSyncProperties {
         bangumi = bangumi != null ? bangumi : new Bangumi(null, null, null, null, null, null, null);
         scheduled = scheduled != null ? scheduled : new Scheduled(true, "0 0 4 * * ?", 30, Duration.ofMinutes(30));
-        maxEpisodesPerAnime = Math.clamp(maxEpisodesPerAnime, 10, 500);
+        maxEpisodesPerAnime = Math.clamp(maxEpisodesPerAnime, 10, 5000);
+        previewMaxEpisodes = Math.clamp(previewMaxEpisodes, 10, 500);
         maxAutoCreateTags = Math.clamp(maxAutoCreateTags, 1, 20);
         requestInterval = requestInterval != null && requestInterval.isPositive()
                 ? requestInterval

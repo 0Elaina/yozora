@@ -225,18 +225,16 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
     }
 
     @Override
-    public ExternalEpisodePage getEpisodes(String externalId, int startOffset, int maxEpisodes) {
+    public ExternalEpisodePage getEpisodes(String externalId, int maxEpisodes) {
         long subjectId = parseSubjectId(externalId);
-        int safeStartOffset = Math.max(0, startOffset);
         int rawBudget = Math.max(1, maxEpisodes);
         List<ExternalEpisodeDetail> collected = new ArrayList<>();
-        int offset = safeStartOffset;
-        int rawFetched = 0;
+        int offset = 0;
         int rawTotal = 0;
         boolean reachedEnd = false;
 
-        while (rawFetched < rawBudget) {
-            int pageLimit = Math.min(EPISODE_PAGE_LIMIT, rawBudget - rawFetched);
+        while (offset < rawBudget) {
+            int pageLimit = Math.min(EPISODE_PAGE_LIMIT, rawBudget - offset);
             try {
                 int currentOffset = offset;
                 BangumiEpisodePayload.BangumiEpisodePageResponse page = executeRateLimited(() -> restClient.get()
@@ -259,7 +257,6 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
                 }
                 int pageSize = page.data().size();
                 offset += pageSize;
-                rawFetched += pageSize;
                 if (pageSize < pageLimit || (rawTotal > 0 && offset >= rawTotal)) {
                     reachedEnd = true;
                     break;
@@ -271,7 +268,7 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
                 throw new BusinessException(AnimeApiCode.EXTERNAL_SOURCE_UNAVAILABLE, "访问 Bangumi 分集列表失败", ex);
             }
         }
-        return new ExternalEpisodePage(List.copyOf(collected), safeStartOffset, offset, rawTotal, reachedEnd);
+        return new ExternalEpisodePage(List.copyOf(collected), rawTotal, reachedEnd);
     }
 
     @Override

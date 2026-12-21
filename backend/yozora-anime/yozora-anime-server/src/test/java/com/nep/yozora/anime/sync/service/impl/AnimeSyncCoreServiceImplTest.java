@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
@@ -12,6 +13,7 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
@@ -20,6 +22,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -49,6 +53,7 @@ import com.nep.yozora.anime.sync.support.SyncCoverImporter;
 import com.nep.yozora.anime.sync.support.SyncEpisodeApplier;
 import com.nep.yozora.anime.sync.support.SyncTaxonomyResolver;
 import com.nep.yozora.common.core.exception.BusinessException;
+import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.redis.helper.RedisHelper;
 import com.nep.yozora.file.api.helper.FileAssetHelper;
 
@@ -80,6 +85,10 @@ class AnimeSyncCoreServiceImplTest {
     @Mock
     private RedisHelper redisHelper;
     @Mock
+    private RedissonClient redissonClient;
+    @Mock
+    private RLock syncLock;
+    @Mock
     private EpisodeCacheHelper episodeCacheHelper;
     @Mock
     private AnimeEventPublisher animeEventPublisher;
@@ -95,13 +104,17 @@ class AnimeSyncCoreServiceImplTest {
 
     @BeforeEach
     @SuppressWarnings("unchecked")
-    void setUp() {
+    void setUp() throws Exception {
         AnimeSyncProperties props = new AnimeSyncProperties(
-                null, null, 200, 8, Duration.ofMillis(10), "tv", Map.of());
+                null, null, 2000, 200, 8, Duration.ofMillis(10), "tv", Map.of());
         syncCoreService = new AnimeSyncCoreServiceImpl(
                 providerRegistry, mappingMapper, animeMapper, animeTagMapper,
                 taxonomyResolver, coverImporter, episodeApplier, transactionTemplate,
-                fileAssetHelper, animeFileCleanupHelper, redisHelper, episodeCacheHelper, animeEventPublisher, props);
+                fileAssetHelper, animeFileCleanupHelper, redisHelper, redissonClient,
+                episodeCacheHelper, animeEventPublisher, props);
+        lenient().when(redissonClient.getLock(anyString())).thenReturn(syncLock);
+        lenient().when(syncLock.tryLock(0, TimeUnit.SECONDS)).thenReturn(true);
+        lenient().when(syncLock.isHeldByCurrentThread()).thenReturn(true);
         lenient().when(transactionTemplate.execute(any())).thenAnswer(inv -> {
             TransactionCallback<?> cb = inv.getArgument(0);
             return cb.doInTransaction(null);
@@ -132,7 +145,6 @@ class AnimeSyncCoreServiceImplTest {
         mapping.setAnimeId(10L);
         mapping.setSource(ExternalSource.BANGUMI);
         mapping.setExternalId("400602");
-        mapping.setEpisodeSyncOffset(0);
 
         ExternalAnimeDetail detail = ExternalAnimeDetail.builder()
                 .externalId("400602")
@@ -145,7 +157,7 @@ class AnimeSyncCoreServiceImplTest {
         when(mappingMapper.selectOne(any())).thenReturn(mapping);
         when(mappingMapper.selectByIdForUpdate(20L)).thenReturn(mapping);
         when(provider.getSubjectDetail("400602")).thenReturn(detail);
-        when(provider.getEpisodes("400602", 0, 200)).thenReturn(new ExternalEpisodePage(List.of(), 0, 0, 0, true));
+        when(provider.getEpisodes("400602", 2000)).thenReturn(new ExternalEpisodePage(List.of(), 0, true));
         when(provider.resolveBroadcastStatus(eq(detail), any(), eq(BroadcastStatus.AIRING)))
                 .thenReturn(BroadcastStatus.AIRING);
         when(coverImporter.importCoverSafely(detail.coverUrl(), 1L))
@@ -191,13 +203,24 @@ class AnimeSyncCoreServiceImplTest {
         when(mappingMapper.selectOne(any())).thenReturn(precheckMapping);
         when(mappingMapper.selectByIdForUpdate(20L)).thenReturn(reboundMapping);
         when(provider.getSubjectDetail("400602")).thenReturn(detail);
-        when(provider.getEpisodes(eq("400602"), anyInt(), anyInt()))
-                .thenReturn(new ExternalEpisodePage(List.of(), 0, 0, 0, true));
+        when(provider.getEpisodes(eq("400602"), anyInt()))
+                .thenReturn(new ExternalEpisodePage(List.of(), 0, true));
 
         assertThatThrownBy(() -> syncCoreService.syncAnime(
                 10L, new SyncAnimeRequest(ExternalSource.BANGUMI, SyncMode.FILL_MISSING, true, false), 1L))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(AnimeApiCode.EXTERNAL_MAPPING_NOT_FOUND);
+    }
+
+    @Test
+    void syncRejectsConcurrentExecutionOnSameAnime() throws Exception {
+        when(syncLock.tryLock(0, TimeUnit.SECONDS)).thenReturn(false);
+
+        assertThatThrownBy(() -> syncCoreService.syncAnime(
+                10L, new SyncAnimeRequest(ExternalSource.BANGUMI, SyncMode.FILL_MISSING, true, false), 1L))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(ApiCode.CONFLICT);
     }
 }
