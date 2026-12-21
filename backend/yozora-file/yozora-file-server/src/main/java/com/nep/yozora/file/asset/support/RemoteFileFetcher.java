@@ -1,8 +1,6 @@
 package com.nep.yozora.file.asset.support;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
@@ -13,9 +11,11 @@ import java.net.UnknownHostException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.regex.Pattern;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
@@ -29,11 +29,14 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 远程文件安全拉取器
- * 执行协议与域名白名单校验、内网 IP 防 SSRF 检查、受控重定向与有界字节流读取
+ * 执行协议与域名白名单校验、禁止字面量 IP、直连内网 IP 防 SSRF 检查、受控重定向与全响应体超时有界读取
  */
 @Slf4j
 @Component
 public class RemoteFileFetcher {
+
+    private static final Pattern IPV4_LITERAL_PATTERN = Pattern.compile("^\\d{1,3}(\\.\\d{1,3}){3}$");
+    private static final Pattern DECIMAL_OR_HEX_HOST_PATTERN = Pattern.compile("^(0x[0-9a-f]+|\\d+)$", Pattern.CASE_INSENSITIVE);
 
     private final FileRemoteImportProperties properties;
     private final HttpClient httpClient;
@@ -51,7 +54,7 @@ public class RemoteFileFetcher {
     }
 
     /**
-     * 安全拉取远程文件字节内容
+     * 安全拉取远程文件字节内容（HttpRequest.timeout 完整覆盖请求发送与响应体读取全过程）
      *
      * @param rawUrl 远程文件地址
      * @return 下载结果（字节内容与最终路径提取的文件名）
@@ -67,20 +70,26 @@ public class RemoteFileFetcher {
                     .GET()
                     .build();
 
-            HttpResponse<InputStream> response;
+            HttpResponse<byte[]> response;
             try {
-                response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+                response = httpClient.send(request, info -> selectBodySubscriber(info, maxBytes));
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "拉取远程文件被中断");
+            } catch (HttpTimeoutException ex) {
+                log.warn("拉取远程文件超时: url={}, timeout={}", currentUri, properties.readTimeout());
+                throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "拉取远程文件超时");
             } catch (IOException ex) {
+                BusinessException businessCause = findBusinessCause(ex);
+                if (businessCause != null) {
+                    throw businessCause;
+                }
                 log.warn("请求远程文件网络异常: url={}, reason={}", currentUri, ex.getMessage());
                 throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "拉取远程文件网络异常");
             }
 
             int status = response.statusCode();
             if (isRedirectStatus(status)) {
-                closeQuietly(response.body());
                 if (redirectCount >= properties.maxRedirects()) {
                     throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "远程文件重定向次数过多");
                 }
@@ -94,20 +103,13 @@ public class RemoteFileFetcher {
             }
 
             if (status < 200 || status >= 300) {
-                closeQuietly(response.body());
                 log.warn("拉取远程文件返回非成功状态: url={}, status={}", currentUri, status);
                 throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED,
                         "拉取远程文件失败，远端返回状态码 " + status);
             }
 
-            OptionalLong declaredLength = response.headers().firstValueAsLong(HttpHeaders.CONTENT_LENGTH);
-            if (declaredLength.isPresent() && declaredLength.getAsLong() > maxBytes) {
-                closeQuietly(response.body());
-                throw new BusinessException(FileApiCode.FILE_SIZE_EXCEEDED);
-            }
-
-            byte[] content = readBoundedBytes(response.body(), maxBytes);
-            if (content.length == 0) {
+            byte[] content = response.body();
+            if (content == null || content.length == 0) {
                 throw new BusinessException(FileApiCode.FILE_CONTENT_INVALID, "远程文件内容为空");
             }
             return new RemoteFetchResult(content, extractFilename(currentUri));
@@ -117,7 +119,7 @@ public class RemoteFileFetcher {
     }
 
     /**
-     * 解析并校验远程地址合法性（协议、无内嵌凭证、域名白名单及非内网 IP）
+     * 解析并校验远程地址合法性（协议、无内嵌凭证、禁止字面量 IP、域名白名单及直连公网 IP 校验）
      */
     URI parseAndValidateUri(String rawUrl) {
         if (!StringUtils.hasText(rawUrl)) {
@@ -138,6 +140,10 @@ public class RemoteFileFetcher {
             throw new BusinessException(FileApiCode.FILE_REMOTE_URL_INVALID);
         }
         String host = uri.getHost();
+        if (!StringUtils.hasText(host) || isIpLiteral(host)) {
+            log.warn("拒绝拉取包含字面量 IP 或空主机的远程文件: host={}", host);
+            throw new BusinessException(FileApiCode.FILE_REMOTE_URL_INVALID, "禁止直接使用 IP 地址拉取远程文件");
+        }
         if (!properties.isHostAllowed(host)) {
             log.warn("拒绝拉取非白名单域名远程文件: host={}", host);
             throw new BusinessException(FileApiCode.FILE_REMOTE_URL_INVALID);
@@ -148,22 +154,13 @@ public class RemoteFileFetcher {
         return uri;
     }
 
-    private void verifyPublicHost(String host) {
-        InetAddress[] addresses;
-        try {
-            addresses = InetAddress.getAllByName(host);
-        } catch (UnknownHostException ex) {
-            throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "无法解析远程文件主机地址");
+    static boolean isIpLiteral(String host) {
+        String trimmed = host.strip();
+        if (trimmed.startsWith("[") || trimmed.contains(":")) {
+            return true;
         }
-        if (addresses.length == 0) {
-            throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "无法解析远程文件主机地址");
-        }
-        for (InetAddress address : addresses) {
-            if (isNonPublicAddress(address)) {
-                log.warn("拦截指向非公网地址的远程拉取请求: host={}, ip={}", host, address.getHostAddress());
-                throw new BusinessException(FileApiCode.FILE_REMOTE_URL_INVALID, "禁止访问内网或本地保留地址");
-            }
-        }
+        return IPV4_LITERAL_PATTERN.matcher(trimmed).matches()
+                || DECIMAL_OR_HEX_HOST_PATTERN.matcher(trimmed).matches();
     }
 
     static boolean isNonPublicAddress(InetAddress address) {
@@ -188,25 +185,49 @@ public class RemoteFileFetcher {
         return false;
     }
 
-    private byte[] readBoundedBytes(InputStream inputStream, long maxBytes) {
-        try (InputStream in = inputStream; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            long total = 0;
-            int read;
-            while ((read = in.read(buffer)) != -1) {
-                total += read;
-                if (total > maxBytes) {
-                    throw new BusinessException(FileApiCode.FILE_SIZE_EXCEEDED);
-                }
-                out.write(buffer, 0, read);
-            }
-            return out.toByteArray();
-        } catch (BusinessException ex) {
-            throw ex;
-        } catch (IOException ex) {
-            log.warn("读取远程文件响应流失败: {}", ex.getMessage());
-            throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "读取远程文件内容失败");
+    private HttpResponse.BodySubscriber<byte[]> selectBodySubscriber(HttpResponse.ResponseInfo info, long maxBytes) {
+        int status = info.statusCode();
+        if (status < 200 || status >= 300) {
+            return HttpResponse.BodySubscribers.replacing(new byte[0]);
         }
+        OptionalLong declaredLength = info.headers().firstValueAsLong(HttpHeaders.CONTENT_LENGTH);
+        if (declaredLength.isPresent() && declaredLength.getAsLong() > maxBytes) {
+            return HttpResponse.BodySubscribers.mapping(
+                    HttpResponse.BodySubscribers.discarding(),
+                    ignored -> {
+                        throw new BusinessException(FileApiCode.FILE_SIZE_EXCEEDED);
+                    });
+        }
+        return new BoundedBytesBodySubscriber(maxBytes);
+    }
+
+    private void verifyPublicHost(String host) {
+        InetAddress[] addresses;
+        try {
+            addresses = InetAddress.getAllByName(host);
+        } catch (UnknownHostException ex) {
+            throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "无法解析远程文件主机地址");
+        }
+        if (addresses.length == 0) {
+            throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "无法解析远程文件主机地址");
+        }
+        for (InetAddress address : addresses) {
+            if (isNonPublicAddress(address)) {
+                log.warn("拦截指向非公网地址的远程拉取请求: host={}, ip={}", host, address.getHostAddress());
+                throw new BusinessException(FileApiCode.FILE_REMOTE_URL_INVALID, "禁止访问内网或本地保留地址");
+            }
+        }
+    }
+
+    private BusinessException findBusinessCause(Throwable ex) {
+        Throwable current = ex;
+        while (current != null) {
+            if (current instanceof BusinessException businessException) {
+                return businessException;
+            }
+            current = current.getCause();
+        }
+        return null;
     }
 
     private boolean isRedirectStatus(int status) {
@@ -221,17 +242,6 @@ public class RemoteFileFetcher {
         int slash = path.lastIndexOf('/');
         String candidate = slash >= 0 ? path.substring(slash + 1) : path;
         return StringUtils.hasText(candidate) ? candidate.strip() : null;
-    }
-
-    private void closeQuietly(InputStream in) {
-        if (in == null) {
-            return;
-        }
-        try {
-            in.close();
-        } catch (IOException ignored) {
-            // 忽略关闭流异常
-        }
     }
 
     public record RemoteFetchResult(byte[] content, String filename) {

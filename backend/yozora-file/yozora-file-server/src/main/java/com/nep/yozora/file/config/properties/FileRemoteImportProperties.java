@@ -15,8 +15,8 @@ import org.springframework.util.unit.DataSize;
 @ConfigurationProperties(prefix = "yozora.file.remote-import")
 public record FileRemoteImportProperties(
         @DefaultValue("lain.bgm.tv") List<String> allowedHosts,
-        @DefaultValue("5s") Duration connectTimeout,
-        @DefaultValue("15s") Duration readTimeout,
+        @DefaultValue("3s") Duration connectTimeout,
+        @DefaultValue("10s") Duration readTimeout,
         @DefaultValue("10MB") DataSize maxSize,
         @DefaultValue("3") int maxRedirects,
         @DefaultValue("yozora-file/1.0") String userAgent,
@@ -31,8 +31,8 @@ public record FileRemoteImportProperties(
                         .map(host -> host.strip().toLowerCase(Locale.ROOT))
                         .distinct()
                         .toList();
-        connectTimeout = connectTimeout != null && connectTimeout.isPositive() ? connectTimeout : Duration.ofSeconds(5);
-        readTimeout = readTimeout != null && readTimeout.isPositive() ? readTimeout : Duration.ofSeconds(15);
+        connectTimeout = connectTimeout != null && connectTimeout.isPositive() ? connectTimeout : Duration.ofSeconds(3);
+        readTimeout = readTimeout != null && readTimeout.isPositive() ? readTimeout : Duration.ofSeconds(10);
         maxSize = maxSize != null && maxSize.toBytes() > 0 ? maxSize : DataSize.ofMegabytes(10);
         maxRedirects = Math.clamp(maxRedirects, 0, 5);
         userAgent = StringUtils.hasText(userAgent) ? userAgent.strip() : "yozora-file/1.0";
