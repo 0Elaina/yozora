@@ -4,12 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.InetAddress;
-import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.Flow;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.util.unit.DataSize;
@@ -21,11 +17,11 @@ import com.nep.yozora.file.config.properties.FileRemoteImportProperties;
 class RemoteFileFetcherTest {
 
     @Test
-    void rejectsNonHttpSchemeAndDisallowedHost() {
+    void rejectsNonHttpSchemeDisallowedHostAndUserInfo() {
         FileRemoteImportProperties props = new FileRemoteImportProperties(
                 List.of("lain.bgm.tv"),
-                Duration.ofSeconds(5),
-                Duration.ofSeconds(15),
+                Duration.ofSeconds(3),
+                Duration.ofSeconds(10),
                 DataSize.ofMegabytes(10),
                 3,
                 "yozora-file/1.0",
@@ -50,7 +46,7 @@ class RemoteFileFetcherTest {
     }
 
     @Test
-    void identifiesNonPublicIpAddressesForSsrfProtection() throws Exception {
+    void identifiesNonPublicIpAddressesAndBlocksLocalhostInDnsResolver() throws Exception {
         assertThat(RemoteFileFetcher.isNonPublicAddress(InetAddress.getByName("127.0.0.1"))).isTrue();
         assertThat(RemoteFileFetcher.isNonPublicAddress(InetAddress.getByName("10.0.0.1"))).isTrue();
         assertThat(RemoteFileFetcher.isNonPublicAddress(InetAddress.getByName("172.16.0.1"))).isTrue();
@@ -59,14 +55,30 @@ class RemoteFileFetcherTest {
         assertThat(RemoteFileFetcher.isNonPublicAddress(InetAddress.getByName("100.64.0.1"))).isTrue();
         assertThat(RemoteFileFetcher.isNonPublicAddress(InetAddress.getByName("fc00::1"))).isTrue();
         assertThat(RemoteFileFetcher.isNonPublicAddress(InetAddress.getByName("8.8.8.8"))).isFalse();
+
+        // 即使把 localhost 误加入白名单，连接层 DNS 解析器也会拦截回环地址
+        FileRemoteImportProperties localhostProps = new FileRemoteImportProperties(
+                List.of("localhost"),
+                Duration.ofSeconds(3),
+                Duration.ofSeconds(10),
+                DataSize.ofMegabytes(10),
+                3,
+                "yozora-file/1.0",
+                null,
+                null);
+        RemoteFileFetcher fetcher = new RemoteFileFetcher(localhostProps);
+        assertThatThrownBy(() -> fetcher.resolveSafePublicAddresses("localhost"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(FileApiCode.FILE_REMOTE_URL_INVALID);
     }
 
     @Test
-    void wildcardHostMatchingWorksSafely() {
+    void wildcardHostMatchingAndIpLiteralBlockingWorkSafely() {
         FileRemoteImportProperties props = new FileRemoteImportProperties(
                 List.of("*.bgm.tv"),
-                Duration.ofSeconds(5),
-                Duration.ofSeconds(15),
+                Duration.ofSeconds(3),
+                Duration.ofSeconds(10),
                 DataSize.ofMegabytes(10),
                 3,
                 "yozora-file/1.0",
@@ -77,7 +89,6 @@ class RemoteFileFetcherTest {
         assertThat(props.isHostAllowed("bgm.tv")).isFalse();
         assertThat(props.isHostAllowed("evil-bgm.tv")).isFalse();
 
-        // 即使启用代理也禁止直接使用字面量 IP
         RemoteFileFetcher proxyFetcher = new RemoteFileFetcher(props);
         assertThatThrownBy(() -> proxyFetcher.parseAndValidateUri("http://127.0.0.1/pic.jpg"))
                 .isInstanceOf(BusinessException.class)
@@ -87,43 +98,5 @@ class RemoteFileFetcherTest {
         assertThat(RemoteFileFetcher.isIpLiteral("[::1]")).isTrue();
         assertThat(RemoteFileFetcher.isIpLiteral("2130706433")).isTrue();
         assertThat(RemoteFileFetcher.isIpLiteral("lain.bgm.tv")).isFalse();
-    }
-
-    @Test
-    void boundedBodySubscriberEnforcesMaxBytesAndCancelsSubscription() {
-        BoundedBytesBodySubscriber ok = new BoundedBytesBodySubscriber(5);
-        ok.onSubscribe(new Flow.Subscription() {
-            @Override
-            public void request(long n) {
-            }
-
-            @Override
-            public void cancel() {
-            }
-        });
-        ok.onNext(List.of(ByteBuffer.wrap(new byte[] { 1, 2, 3 })));
-        ok.onNext(List.of(ByteBuffer.wrap(new byte[] { 4, 5 })));
-        ok.onComplete();
-        assertThat(ok.getBody().toCompletableFuture().join()).containsExactly(1, 2, 3, 4, 5);
-
-        AtomicBoolean cancelled = new AtomicBoolean(false);
-        BoundedBytesBodySubscriber overflow = new BoundedBytesBodySubscriber(3);
-        overflow.onSubscribe(new Flow.Subscription() {
-            @Override
-            public void request(long n) {
-            }
-
-            @Override
-            public void cancel() {
-                cancelled.set(true);
-            }
-        });
-        overflow.onNext(List.of(ByteBuffer.wrap(new byte[] { 1, 2, 3, 4 })));
-        assertThat(cancelled.get()).isTrue();
-        assertThatThrownBy(() -> overflow.getBody().toCompletableFuture().join())
-                .isInstanceOf(CompletionException.class)
-                .hasCauseInstanceOf(BusinessException.class)
-                .extracting(ex -> ((BusinessException) ex.getCause()).getApiCode())
-                .isEqualTo(FileApiCode.FILE_SIZE_EXCEEDED);
     }
 }
