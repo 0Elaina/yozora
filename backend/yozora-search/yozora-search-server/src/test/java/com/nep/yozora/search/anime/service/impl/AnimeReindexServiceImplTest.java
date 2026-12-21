@@ -21,6 +21,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import com.nep.yozora.anime.api.client.AnimeInternalClient;
 import com.nep.yozora.anime.api.model.dto.AnimeIndexDocumentDTO;
@@ -58,6 +59,9 @@ class AnimeReindexServiceImplTest {
     @Mock
     private RedisHelper redisHelper;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private AnimeReindexServiceImpl reindexService;
 
     @BeforeEach
@@ -73,6 +77,7 @@ class AnimeReindexServiceImplTest {
                 new AnimeIndexWriteCoordinator(),
                 redisHelper,
                 indexProps,
+                eventPublisher,
                 directExecutor);
     }
 
@@ -113,6 +118,7 @@ class AnimeReindexServiceImplTest {
         order.verify(animeIndexManager).switchAlias("yozora_animes_new");
         order.verify(animeIndexManager).cleanupOldIndices(List.of("yozora_animes_old"));
 
+        verify(eventPublisher).publishEvent(any(com.nep.yozora.search.common.event.AnimeIndexRebuiltEvent.class));
         verify(redisHelper).deleteIfEquals(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY, triggerVO.taskId());
 
         ArgumentCaptor<Object> stateCaptor = ArgumentCaptor.forClass(Object.class);

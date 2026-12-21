@@ -20,9 +20,10 @@ import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.response.PageResult;
 import com.nep.yozora.common.web.file.FileUrlResolver;
-import com.nep.yozora.search.anime.model.doc.AnimeEsCategory;
-import com.nep.yozora.search.anime.model.doc.AnimeEsDocument;
-import com.nep.yozora.search.anime.model.doc.AnimeEsTag;
+import com.nep.yozora.search.common.model.doc.AnimeEsCategory;
+import com.nep.yozora.search.common.model.doc.AnimeEsDocument;
+import com.nep.yozora.search.common.model.doc.AnimeEsTag;
+import com.nep.yozora.search.common.model.doc.AnimeSuggestionEsDoc;
 import com.nep.yozora.search.anime.model.dto.AnimeSearchQuery;
 import com.nep.yozora.search.anime.model.dto.AnimeSuggestQuery;
 import com.nep.yozora.search.anime.model.vo.AnimeSearchItemVO;
@@ -148,6 +149,28 @@ class AnimeSearchServiceImplTest {
         assertThat(item.coverUrl()).isEqualTo("http://localhost:9000/yozora-public/images/cover.webp");
         assertThat(item.averageScore().toPlainString()).isEqualTo("9.6");
         assertThat(item.highlights().title()).isEqualTo("葬送的<mark>芙莉莲</mark>");
+
+        AnimeSuggestionEsDoc suggestDoc = AnimeSuggestionEsDoc.builder()
+                .id(1001L)
+                .title("葬送的芙莉莲")
+                .originalTitle("葬送のフリーレン")
+                .coverObjectKey("images/cover.webp")
+                .releaseYear(2023)
+                .category(new AnimeEsCategory(1L, "tv", "TV动画"))
+                .ratingCount(10)
+                .averageScore(9.6)
+                .build();
+        Hit<AnimeSuggestionEsDoc> suggestHit = Hit.of(h -> h
+                .index("yozora_animes")
+                .id("1001")
+                .source(suggestDoc));
+        SearchResponse<AnimeSuggestionEsDoc> suggestResponse = SearchResponse.of(r -> r
+                .took(2L)
+                .timedOut(false)
+                .shards(s -> s.total(1).successful(1).skipped(0).failed(0))
+                .hits(h -> h.hits(List.of(suggestHit))));
+        when(elasticsearchClient.search(any(SearchRequest.class), eq(AnimeSuggestionEsDoc.class)))
+                .thenReturn(suggestResponse);
 
         AnimeSuggestQuery suggestQuery = new AnimeSuggestQuery();
         suggestQuery.setKeyword("葬送");

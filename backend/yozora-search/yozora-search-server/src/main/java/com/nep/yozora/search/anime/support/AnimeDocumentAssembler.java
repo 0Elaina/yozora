@@ -11,10 +11,10 @@ import com.nep.yozora.anime.api.model.dto.AnimeCategoryBriefDTO;
 import com.nep.yozora.anime.api.model.dto.AnimeIndexDocumentDTO;
 import com.nep.yozora.anime.api.model.dto.AnimeTagBriefDTO;
 import com.nep.yozora.interaction.api.model.dto.AnimeStatsInternalDTO;
-import com.nep.yozora.search.anime.model.doc.AnimeEsCategory;
-import com.nep.yozora.search.anime.model.doc.AnimeEsDocument;
 import com.nep.yozora.search.anime.model.doc.AnimeEsStatsPatch;
-import com.nep.yozora.search.anime.model.doc.AnimeEsTag;
+import com.nep.yozora.search.common.model.doc.AnimeEsCategory;
+import com.nep.yozora.search.common.model.doc.AnimeEsDocument;
+import com.nep.yozora.search.common.model.doc.AnimeEsTag;
 import com.nep.yozora.search.config.properties.SearchScoringProperties;
 
 import lombok.RequiredArgsConstructor;

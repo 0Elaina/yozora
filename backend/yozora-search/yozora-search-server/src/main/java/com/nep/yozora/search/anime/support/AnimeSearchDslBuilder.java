@@ -9,6 +9,7 @@ import org.springframework.util.StringUtils;
 import com.nep.yozora.search.anime.model.dto.AnimeSearchQuery;
 import com.nep.yozora.search.anime.model.dto.AnimeSuggestQuery;
 import com.nep.yozora.search.anime.model.enums.AnimeSearchSortBy;
+import com.nep.yozora.search.common.model.doc.AnimeSuggestionEsDoc;
 import com.nep.yozora.search.config.properties.SearchIndexProperties;
 import com.nep.yozora.search.config.properties.SearchScoringProperties;
 
@@ -39,10 +40,6 @@ public class AnimeSearchDslBuilder {
             if (doc['ratingCount'].size() == 0 || doc['ratingCount'].value <= 0) { return 0; }
             return doc['ratingCount'].value >= params.minRatingCount ? 2 : 1;
             """;
-
-    private static final List<String> SUGGEST_SOURCE_FIELDS = List.of(
-            "id", "title", "originalTitle", "coverObjectKey",
-            "releaseYear", "category", "ratingCount", "averageScore");
 
     private final SearchIndexProperties indexProperties;
     private final SearchScoringProperties scoringProperties;
@@ -116,7 +113,7 @@ public class AnimeSearchDslBuilder {
         return SearchRequest.of(req -> req
                 .index(indexProperties.animeAlias())
                 .size(query.resolvedLimit())
-                .source(src -> src.filter(f -> f.includes(SUGGEST_SOURCE_FIELDS)))
+                .source(src -> src.filter(f -> f.includes(AnimeSuggestionEsDoc.SOURCE_FIELDS)))
                 .query(suggestQuery)
                 .sort(SortOptions.of(s -> s.score(sc -> sc.order(SortOrder.Desc))),
                         SortOptions.of(s -> s.field(f -> f.field("hotScore").order(SortOrder.Desc))),

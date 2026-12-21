@@ -8,11 +8,16 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
 import com.nep.yozora.anime.api.client.AnimeInternalClient;
 import com.nep.yozora.interaction.api.client.InteractionInternalClient;
 import com.nep.yozora.search.config.properties.SearchIndexProperties;
+import com.nep.yozora.search.config.properties.SearchRankingProperties;
 import com.nep.yozora.search.config.properties.SearchScoringProperties;
 
 @SpringBootApplication
 @EnableFeignClients(basePackageClasses = { AnimeInternalClient.class, InteractionInternalClient.class })
-@EnableConfigurationProperties({ SearchIndexProperties.class, SearchScoringProperties.class })
+@EnableConfigurationProperties({
+        SearchIndexProperties.class,
+        SearchScoringProperties.class,
+        SearchRankingProperties.class
+})
 public class YozoraSearchApplication {
 
     public static void main(String[] args) {

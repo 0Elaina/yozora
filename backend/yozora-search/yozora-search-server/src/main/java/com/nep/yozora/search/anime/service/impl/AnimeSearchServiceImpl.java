@@ -9,7 +9,8 @@ import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.response.PageResult;
 import com.nep.yozora.common.web.file.FileUrlResolver;
-import com.nep.yozora.search.anime.model.doc.AnimeEsDocument;
+import com.nep.yozora.search.common.model.doc.AnimeEsDocument;
+import com.nep.yozora.search.common.model.doc.AnimeSuggestionEsDoc;
 import com.nep.yozora.search.anime.model.dto.AnimeSearchQuery;
 import com.nep.yozora.search.anime.model.dto.AnimeSuggestQuery;
 import com.nep.yozora.search.anime.model.vo.AnimeSearchHighlightVO;
@@ -72,7 +73,8 @@ public class AnimeSearchServiceImpl implements AnimeSearchService {
     public List<AnimeSuggestionVO> suggestAnimes(AnimeSuggestQuery query) {
         SearchRequest request = dslBuilder.buildSuggestRequest(query);
         try {
-            SearchResponse<AnimeEsDocument> response = elasticsearchClient.search(request, AnimeEsDocument.class);
+            SearchResponse<AnimeSuggestionEsDoc> response = elasticsearchClient.search(
+                    request, AnimeSuggestionEsDoc.class);
             return response.hits().hits().stream()
                     .map(Hit::source)
                     .filter(doc -> doc != null)

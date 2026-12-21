@@ -3,7 +3,7 @@ package com.nep.yozora.search.anime.model.vo;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
-import com.nep.yozora.search.anime.model.doc.AnimeEsDocument;
+import com.nep.yozora.search.common.model.doc.AnimeSuggestionEsDoc;
 
 import lombok.Builder;
 
@@ -20,9 +20,9 @@ public record AnimeSuggestionVO(
         String categoryName,
         BigDecimal averageScore) {
 
-    public static AnimeSuggestionVO of(AnimeEsDocument doc, String coverUrl) {
-        BigDecimal averageScore = doc.ratingCount() > 0
-                ? BigDecimal.valueOf(doc.averageScore()).setScale(1, RoundingMode.HALF_UP)
+    public static AnimeSuggestionVO of(AnimeSuggestionEsDoc doc, String coverUrl) {
+        BigDecimal averageScore = doc.resolvedRatingCount() > 0
+                ? BigDecimal.valueOf(doc.resolvedAverageScore()).setScale(1, RoundingMode.HALF_UP)
                 : null;
         return AnimeSuggestionVO.builder()
                 .id(doc.id() != null ? String.valueOf(doc.id()) : null)
