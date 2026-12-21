@@ -1,19 +1,26 @@
 package com.nep.yozora.anime.sync.provider.bangumi;
 
-import java.net.InetSocketAddress;
-import java.net.ProxySelector;
-import java.net.http.HttpClient;
+import java.io.IOException;
 import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
+import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.config.RequestConfig;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
+import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.core5.http.HttpHost;
+import org.apache.hc.core5.util.Timeout;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
@@ -40,10 +47,11 @@ import com.nep.yozora.common.core.response.ApiCode;
 import io.github.resilience4j.ratelimiter.RateLimiter;
 import io.github.resilience4j.ratelimiter.RateLimiterConfig;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Bangumi 官方公开 API v0 数据源适配器（内置 Resilience4j RateLimiter 统一节流）
+ * Bangumi 官方公开 API v0 数据源适配器（基于 Apache HttpClient 5 与 Resilience4j 限流）
  */
 @Slf4j
 @Component
@@ -52,23 +60,36 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
     private static final int SUBJECT_TYPE_ANIME = 2;
     private static final int EPISODE_PAGE_LIMIT = 100;
 
+    private final CloseableHttpClient httpClient;
     private final RestClient restClient;
     private final RateLimiter rateLimiter;
 
     public BangumiAnimeSourceProvider(AnimeSyncProperties properties) {
         AnimeSyncProperties.Bangumi bgm = properties.bangumi();
-        HttpClient.Builder httpBuilder = HttpClient.newBuilder()
-                .connectTimeout(bgm.connectTimeout());
+        Timeout connectTimeout = Timeout.of(bgm.connectTimeout().toMillis(), TimeUnit.MILLISECONDS);
+        Timeout readTimeout = Timeout.of(bgm.readTimeout().toMillis(), TimeUnit.MILLISECONDS);
+
+        var connectionManager = PoolingHttpClientConnectionManagerBuilder.create()
+                .setDefaultConnectionConfig(ConnectionConfig.custom()
+                        .setConnectTimeout(connectTimeout)
+                        .setSocketTimeout(readTimeout)
+                        .build())
+                .build();
+        HttpClientBuilder httpBuilder = HttpClients.custom()
+                .setConnectionManager(connectionManager)
+                .setDefaultRequestConfig(RequestConfig.custom()
+                        .setConnectionRequestTimeout(connectTimeout)
+                        .setResponseTimeout(readTimeout)
+                        .build())
+                .disableCookieManagement();
         if (bgm.hasProxy()) {
-            httpBuilder.proxy(ProxySelector.of(
-                    new InetSocketAddress(bgm.proxyHost().strip(), bgm.proxyPort())));
+            httpBuilder.setProxy(new HttpHost(bgm.proxyHost().strip(), bgm.proxyPort()));
         }
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpBuilder.build());
-        requestFactory.setReadTimeout(bgm.readTimeout());
+        this.httpClient = httpBuilder.build();
 
         RestClient.Builder clientBuilder = RestClient.builder()
                 .baseUrl(bgm.baseUrl())
-                .requestFactory(requestFactory)
+                .requestFactory(new HttpComponentsClientHttpRequestFactory(this.httpClient))
                 .defaultHeader(HttpHeaders.USER_AGENT, bgm.userAgent())
                 .defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE);
         if (StringUtils.hasText(bgm.accessToken())) {
@@ -80,6 +101,15 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
                 .limitRefreshPeriod(properties.requestInterval())
                 .timeoutDuration(bgm.readTimeout())
                 .build());
+    }
+
+    @PreDestroy
+    public void destroy() {
+        try {
+            httpClient.close();
+        } catch (IOException ex) {
+            log.warn("关闭 Bangumi HTTP 客户端失败: reason={}", ex.getMessage());
+        }
     }
 
     @Override

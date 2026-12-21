@@ -3,8 +3,6 @@ package com.nep.yozora.anime.sync.service.impl;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -39,6 +37,7 @@ import com.nep.yozora.anime.sync.provider.model.ExternalAnimeDetail;
 import com.nep.yozora.anime.sync.provider.model.ExternalEpisodePage;
 import com.nep.yozora.anime.sync.service.AnimeSyncCoreService;
 import com.nep.yozora.anime.sync.support.AnimeFieldMerger;
+import com.nep.yozora.anime.sync.support.SyncApplyResult;
 import com.nep.yozora.anime.sync.support.SyncCoverImporter;
 import com.nep.yozora.anime.sync.support.SyncEpisodeApplier;
 import com.nep.yozora.anime.sync.support.SyncTaxonomyResolver;
@@ -200,15 +199,9 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
                 : SyncCoverImporter.CoverImportResult.none();
 
         // 在写入事务内行锁重读最新番剧与映射，防并发人工编辑、解绑换绑或删番被旧快照覆盖
-        AtomicReference<String> finalTitleRef = new AtomicReference<>(precheckAnime.getTitle());
-        AtomicBoolean metadataChangedRef = new AtomicBoolean(false);
-        AtomicBoolean publishedRef = new AtomicBoolean(false);
-        AtomicBoolean coverAppliedRef = new AtomicBoolean(false);
-        AtomicReference<Long> obsoleteCoverIdRef = new AtomicReference<>();
-
-        SyncEpisodeApplier.EpisodeSyncOutcome episodeOutcome;
+        SyncApplyResult applyResult;
         try {
-            episodeOutcome = transactionTemplate.execute(status -> {
+            applyResult = transactionTemplate.execute(status -> {
                 Anime lockedAnime = animeMapper.selectOne(new LambdaQueryWrapper<Anime>()
                         .eq(Anime::getId, animeId)
                         .isNull(Anime::getDeletedAt)
@@ -277,17 +270,19 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
                         .set(AnimeExternalMapping::getLastSyncedAt, now)
                         .set(AnimeExternalMapping::getUpdatedAt, now));
 
-                finalTitleRef.set(merged.title());
-                metadataChangedRef.set(merged.changed());
-                publishedRef.set(lockedAnime.getPublishStatus() == PublishStatus.PUBLISHED);
-                coverAppliedRef.set(canApplyCover);
-                if (canApplyCover
+                Long obsoleteCoverFileId = canApplyCover
                         && lockedAnime.getCoverFileId() != null
                         && !Objects.equals(lockedAnime.getCoverFileId(), merged.coverFileId())
-                        && !Objects.equals(lockedAnime.getCoverFileId(), lockedAnime.getBannerFileId())) {
-                    obsoleteCoverIdRef.set(lockedAnime.getCoverFileId());
-                }
-                return epResult;
+                        && !Objects.equals(lockedAnime.getCoverFileId(), lockedAnime.getBannerFileId())
+                                ? lockedAnime.getCoverFileId()
+                                : null;
+                return new SyncApplyResult(
+                        merged.title(),
+                        merged.changed(),
+                        lockedAnime.getPublishStatus() == PublishStatus.PUBLISHED,
+                        canApplyCover,
+                        obsoleteCoverFileId,
+                        epResult);
             });
         } catch (RuntimeException ex) {
             cleanupClaimedCoverQuietly(fetchedCover);
@@ -296,20 +291,20 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
         }
 
         // 并发期间管理员已手动补封面导致本次预拉封面未采用时，静默回收多余临时封面
-        if (fetchedCover.imported() && !coverAppliedRef.get()) {
+        if (fetchedCover.imported() && !applyResult.coverApplied()) {
             cleanupClaimedCoverQuietly(fetchedCover);
         }
         // 替换旧封面且不再被其他有效番剧引用时，复用共享清理协作者静默回收旧文件释放存储空间
-        if (obsoleteCoverIdRef.get() != null) {
-            animeFileCleanupHelper.deleteUnreferencedFilesQuietly(List.of(obsoleteCoverIdRef.get()));
+        if (applyResult.obsoleteCoverFileId() != null) {
+            animeFileCleanupHelper.deleteUnreferencedFilesQuietly(List.of(applyResult.obsoleteCoverFileId()));
         }
 
-        SyncEpisodeApplier.EpisodeSyncOutcome safeOutcome = episodeOutcome != null
-                ? episodeOutcome
+        SyncEpisodeApplier.EpisodeSyncOutcome safeOutcome = applyResult.episodeOutcome() != null
+                ? applyResult.episodeOutcome()
                 : SyncEpisodeApplier.EpisodeSyncOutcome.empty();
 
-        if (publishedRef.get()) {
-            if (metadataChangedRef.get()) {
+        if (applyResult.published()) {
+            if (applyResult.metadataChanged()) {
                 try {
                     redisHelper.delete(CatalogRedisConstants.publicKeys(animeId));
                 } finally {
@@ -322,16 +317,16 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
         }
 
         log.info("番剧外部增量同步完成: animeId={}, source={}, mode={}, metadataChanged={}, epAdded={}, epUpdated={}",
-                animeId, source, syncMode, metadataChangedRef.get(), safeOutcome.added(), safeOutcome.updated());
+                animeId, source, syncMode, applyResult.metadataChanged(), safeOutcome.added(), safeOutcome.updated());
         return AnimeSyncResultVO.builder()
                 .animeId(String.valueOf(animeId))
                 .source(source)
                 .externalId(detail.externalId())
-                .title(finalTitleRef.get())
+                .title(applyResult.title())
                 .created(false)
                 .episodesAdded(safeOutcome.added())
                 .episodesUpdated(safeOutcome.updated())
-                .coverImported(coverAppliedRef.get())
+                .coverImported(applyResult.coverApplied())
                 .warning(fetchedCover.warning())
                 .build();
     }

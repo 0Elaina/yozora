@@ -16,7 +16,7 @@ import com.nep.yozora.anime.sync.model.dto.SyncAnimeRequest;
 import com.nep.yozora.anime.sync.model.enums.ExternalSource;
 import com.nep.yozora.anime.sync.model.vo.AnimeExternalMappingVO;
 import com.nep.yozora.anime.sync.model.vo.AnimeSyncResultVO;
-import com.nep.yozora.anime.sync.service.AnimeExternalQueryService;
+import com.nep.yozora.anime.sync.service.AnimeExternalMappingService;
 import com.nep.yozora.anime.sync.service.AnimeSyncCoreService;
 import com.nep.yozora.common.core.context.AuthContext;
 import com.nep.yozora.common.core.response.ApiResponse;
@@ -34,7 +34,7 @@ import lombok.RequiredArgsConstructor;
 @Tag(name = "管理端番剧外源映射与单番同步", description = "单部番剧外源映射绑定管理与手动同步刷新接口")
 public class AdminAnimeExternalMappingController {
 
-    private final AnimeExternalQueryService externalQueryService;
+    private final AnimeExternalMappingService externalMappingService;
     private final AnimeSyncCoreService syncCoreService;
 
     @Operation(summary = "查询指定番剧的外部数据源映射")
@@ -43,7 +43,7 @@ public class AdminAnimeExternalMappingController {
             @PathVariable @Positive(message = "番剧 ID 必须大于 0") Long animeId,
             @RequestParam(defaultValue = "BANGUMI") ExternalSource source) {
         AuthContext.requireAdmin();
-        return ApiResponse.success(externalQueryService.getMapping(animeId, source));
+        return ApiResponse.success(externalMappingService.getMapping(animeId, source));
     }
 
     @Operation(summary = "绑定或更新指定番剧的外部数据源映射与自动追更开关")
@@ -52,7 +52,7 @@ public class AdminAnimeExternalMappingController {
             @PathVariable @Positive(message = "番剧 ID 必须大于 0") Long animeId,
             @Valid @RequestBody SaveExternalMappingRequest request) {
         AuthContext.requireAdmin();
-        return ApiResponse.success(externalQueryService.saveMapping(animeId, request));
+        return ApiResponse.success(externalMappingService.saveMapping(animeId, request));
     }
 
     @Operation(summary = "解除指定番剧的外部数据源映射")
@@ -61,7 +61,7 @@ public class AdminAnimeExternalMappingController {
             @PathVariable @Positive(message = "番剧 ID 必须大于 0") Long animeId,
             @RequestParam(defaultValue = "BANGUMI") ExternalSource source) {
         AuthContext.requireAdmin();
-        externalQueryService.deleteMapping(animeId, source);
+        externalMappingService.deleteMapping(animeId, source);
         return ApiResponse.success();
     }
 
