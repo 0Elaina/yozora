@@ -12,8 +12,10 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.utils.PageUtils;
+import com.nep.yozora.common.redis.helper.DistributedLockHelper;
 import com.nep.yozora.file.api.model.enums.FileJobStatus;
 import com.nep.yozora.file.api.model.event.FileJobFinishedEvent;
+import com.nep.yozora.file.common.constants.FileRedisConstants;
 import com.nep.yozora.file.common.storage.StorageTransferService;
 import com.nep.yozora.file.config.properties.FileJobProperties;
 import com.nep.yozora.file.job.constants.FileJobConstants;
@@ -31,6 +33,7 @@ public class FileJobCleanupTask {
     private final FileProcessJobMapper fileProcessJobMapper;
     private final StorageTransferService storageTransferService;
     private final FileJobEventPublisher fileJobEventPublisher;
+    private final DistributedLockHelper distributedLockHelper;
     private final FileJobProperties fileJobProperties;
 
     /**
@@ -39,6 +42,10 @@ public class FileJobCleanupTask {
      */
     @Scheduled(cron = "${yozora.file.job.cleanup.cron}")
     public void cleanup() {
+        distributedLockHelper.tryRun(FileRedisConstants.JOB_CLEANUP_LOCK_KEY, this::executeCleanup);
+    }
+
+    private void executeCleanup() {
         OffsetDateTime now = TimeUtils.utcNow();
         FileJobProperties.Cleanup cleanup = fileJobProperties.cleanup();
 

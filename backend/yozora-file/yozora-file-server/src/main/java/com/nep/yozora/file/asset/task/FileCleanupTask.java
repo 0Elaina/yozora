@@ -15,9 +15,11 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.utils.PageUtils;
+import com.nep.yozora.common.redis.helper.DistributedLockHelper;
 import com.nep.yozora.file.api.model.enums.FileStatus;
 import com.nep.yozora.file.asset.mapper.FileObjectMapper;
 import com.nep.yozora.file.asset.model.entity.FileObject;
+import com.nep.yozora.file.common.constants.FileRedisConstants;
 import com.nep.yozora.file.config.properties.FileProperties;
 import com.nep.yozora.file.common.storage.ObjectStorageService;
 
@@ -36,6 +38,7 @@ import lombok.extern.slf4j.Slf4j;
 public class FileCleanupTask {
     private final FileObjectMapper fileObjectMapper;
     private final ObjectStorageService objectStorageService;
+    private final DistributedLockHelper distributedLockHelper;
     private final FileProperties fileProperties;
 
     /**
@@ -45,12 +48,14 @@ public class FileCleanupTask {
      */
     @Scheduled(cron = "${yozora.file.cleanup.cron}")
     public void cleanup() {
-        // 统一本次调度的基准时间，避免各阶段时间窗口漂移
-        OffsetDateTime now = TimeUtils.utcNow();
-        int batchSize = fileProperties.cleanup().batchSize();
-        expireTimeoutUploads(now, batchSize);
-        softDeleteUnboundFiles(now, batchSize);
-        purgeDeletedFiles(now, batchSize);
+        distributedLockHelper.tryRun(FileRedisConstants.ASSET_CLEANUP_LOCK_KEY, () -> {
+            // 统一本次调度的基准时间，避免各阶段时间窗口漂移
+            OffsetDateTime now = TimeUtils.utcNow();
+            int batchSize = fileProperties.cleanup().batchSize();
+            expireTimeoutUploads(now, batchSize);
+            softDeleteUnboundFiles(now, batchSize);
+            purgeDeletedFiles(now, batchSize);
+        });
     }
 
     /**

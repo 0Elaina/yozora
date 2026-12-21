@@ -11,6 +11,8 @@ import org.springframework.stereotype.Component;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.utils.PageUtils;
+import com.nep.yozora.common.redis.helper.DistributedLockHelper;
+import com.nep.yozora.file.common.constants.FileRedisConstants;
 import com.nep.yozora.file.common.storage.MultipartStorageService;
 import com.nep.yozora.file.config.properties.FileProperties;
 import com.nep.yozora.file.multipart.mapper.FileUploadSessionMapper;
@@ -29,6 +31,7 @@ public class MultipartSessionCleanupTask {
     private final FileUploadSessionMapper fileUploadSessionMapper;
     private final MultipartStorageService multipartStorageService;
     private final MultipartSessionSupport multipartSessionSupport;
+    private final DistributedLockHelper distributedLockHelper;
     private final FileProperties fileProperties;
 
     private static final int MAX_CONSECUTIVE_FAILURES = 3;
@@ -38,6 +41,10 @@ public class MultipartSessionCleanupTask {
      */
     @Scheduled(cron = "${yozora.file.cleanup.cron}")
     public void cleanup() {
+        distributedLockHelper.tryRun(FileRedisConstants.MULTIPART_CLEANUP_LOCK_KEY, this::executeCleanup);
+    }
+
+    private void executeCleanup() {
         OffsetDateTime now = TimeUtils.utcNow();
         int batchSize = fileProperties.cleanup().batchSize();
 
