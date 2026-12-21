@@ -79,7 +79,6 @@ class AnimeIndexSyncServiceImplTest {
                 new SearchScoringProperties(5.0, 3.0, 2.0, 0.5, 3));
         lenient().when(redissonClient.getFairLock(anyString())).thenReturn(writeFairLock);
         lenient().when(writeFairLock.tryLock(anyLong(), eq(TimeUnit.MILLISECONDS))).thenReturn(true);
-        lenient().when(writeFairLock.isHeldByCurrentThread()).thenReturn(true);
         syncService = new AnimeIndexSyncServiceImpl(
                 elasticsearchClient,
                 animeInternalClient,

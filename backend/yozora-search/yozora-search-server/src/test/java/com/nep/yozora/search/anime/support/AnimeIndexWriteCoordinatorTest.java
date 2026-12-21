@@ -41,13 +41,23 @@ class AnimeIndexWriteCoordinatorTest {
     }
 
     @Test
-    void executesAndUnlocksWhenFairLockAcquired() throws Exception {
+    void executesAndUnlocksDirectlyWhenFairLockAcquired() throws Exception {
         when(fairLock.tryLock(15_000L, TimeUnit.MILLISECONDS)).thenReturn(true);
-        when(fairLock.isHeldByCurrentThread()).thenReturn(true);
 
         String result = coordinator.execute(() -> "ok");
 
         assertThat(result).isEqualTo("ok");
+        verify(fairLock, never()).isHeldByCurrentThread();
+        verify(fairLock).unlock();
+    }
+
+    @Test
+    void executesInterruptiblyForAsyncCallersWithoutTimeout() throws Exception {
+        String result = coordinator.executeInterruptibly(() -> "mq-ok");
+
+        assertThat(result).isEqualTo("mq-ok");
+        verify(fairLock).lockInterruptibly();
+        verify(fairLock, never()).isHeldByCurrentThread();
         verify(fairLock).unlock();
     }
 

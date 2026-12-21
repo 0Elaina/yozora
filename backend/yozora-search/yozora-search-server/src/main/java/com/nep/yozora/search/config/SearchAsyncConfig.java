@@ -19,7 +19,8 @@ public class SearchAsyncConfig {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(1);
         executor.setMaxPoolSize(1);
-        executor.setQueueCapacity(2);
+        // 禁止任务排队：单线程重建运行中时新提交立即拒绝，避免超时被拒的重复请求事后延迟执行
+        executor.setQueueCapacity(0);
         executor.setThreadNamePrefix("search-reindex-");
         executor.initialize();
         return executor;

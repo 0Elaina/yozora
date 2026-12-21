@@ -27,7 +27,7 @@ public class AnimeSearchEventListener {
             return;
         }
         log.info("收到番剧变更同步事件: count={}, occurredAt={}", event.animeIds().size(), event.occurredAt());
-        animeIndexSyncService.syncAnimes(event.animeIds());
+        animeIndexSyncService.syncAnimesFromEvent(event.animeIds());
     }
 
     @RabbitListener(queues = SearchMqConstants.INTERACTION_STATS_SYNC_QUEUE)

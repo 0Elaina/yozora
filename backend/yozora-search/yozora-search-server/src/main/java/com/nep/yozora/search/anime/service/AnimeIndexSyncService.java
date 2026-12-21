@@ -9,12 +9,19 @@ import com.nep.yozora.search.anime.model.vo.ManualSyncResultVO;
 public interface AnimeIndexSyncService {
 
     /**
-     * 串行协调批量同步指定番剧到当前对外别名索引（已上架执行 Upsert，未上架或已删除执行 Delete）
+     * 串行协调批量同步指定番剧到当前对外别名索引（有界等锁，供管理端同步 HTTP 接口调用）
      *
      * @param animeIds 番剧 ID 集合
      * @return 本次同步统计结果
      */
     ManualSyncResultVO syncAnimes(Collection<Long> animeIds);
+
+    /**
+     * 串行协调批量同步指定番剧到当前对外别名索引（可中断阻塞等锁，供 MQ 异步事件消费调用）
+     *
+     * @param animeIds 番剧 ID 集合
+     */
+    void syncAnimesFromEvent(Collection<Long> animeIds);
 
     /**
      * 串行协调批量局部更新指定番剧在当前别名索引中的互动统计与热度分（仅忽略目标文档缺失 404）

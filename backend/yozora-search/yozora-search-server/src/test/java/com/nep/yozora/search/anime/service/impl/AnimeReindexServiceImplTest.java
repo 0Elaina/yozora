@@ -12,10 +12,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -84,11 +87,9 @@ class AnimeReindexServiceImplTest {
                 "yozora_animes", 10, Duration.ofSeconds(30), Duration.ofDays(7), Duration.ofHours(1));
         Executor directExecutor = Runnable::run;
         lenient().when(redissonClient.getLock(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY)).thenReturn(reindexLock);
-        lenient().when(reindexLock.isHeldByCurrentThread()).thenReturn(true);
         lenient().when(redissonClient.getFairLock(SearchRedisConstants.ANIME_INDEX_WRITE_LOCK_KEY))
                 .thenReturn(writeFairLock);
         lenient().when(writeFairLock.tryLock(anyLong(), eq(TimeUnit.MILLISECONDS))).thenReturn(true);
-        lenient().when(writeFairLock.isHeldByCurrentThread()).thenReturn(true);
         reindexService = new AnimeReindexServiceImpl(
                 animeInternalClient,
                 animeIndexSyncService,
@@ -164,5 +165,17 @@ class AnimeReindexServiceImplTest {
         verify(animeIndexManager, never()).switchAlias(any());
         verify(animeIndexManager, never()).cleanupOldIndices(any());
         verify(reindexLock).unlock();
+    }
+
+    @Test
+    void runReindexTaskSkipsRebuildWhenAlreadyCancelled() throws Exception {
+        CompletableFuture<Boolean> lockFuture = new CompletableFuture<>();
+        AtomicBoolean cancelled = new AtomicBoolean(true);
+
+        reindexService.runReindexTask("task-cancelled", OffsetDateTime.now(), null, lockFuture, cancelled);
+
+        assertThat(lockFuture.getNow(true)).isFalse();
+        verify(reindexLock, never()).tryLock(0, TimeUnit.SECONDS);
+        verify(animeIndexManager, never()).createPhysicalIndex();
     }
 }

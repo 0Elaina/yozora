@@ -58,12 +58,25 @@ public class AnimeIndexSyncServiceImpl implements AnimeIndexSyncService {
             return new ManualSyncResultVO(0, 0, 0);
         }
 
-        // 将批量反查与 ES 写入纳入同一串行写入协调单元，防止元数据覆盖并发写入的新统计
-        return writeCoordinator.execute(() -> {
-            indexManager.ensureAliasReady();
-            windowBuffer.recordIfReindexing(distinctIds);
-            return executeSyncToTargetIndex(indexProperties.animeAlias(), distinctIds);
-        });
+        // 同步 HTTP 入口使用有界等锁，防止长阻塞耗尽请求线程
+        return writeCoordinator.execute(() -> syncAnimesUnderLock(distinctIds));
+    }
+
+    @Override
+    public void syncAnimesFromEvent(Collection<Long> animeIds) {
+        List<Long> distinctIds = normalizeIds(animeIds);
+        if (distinctIds.isEmpty()) {
+            return;
+        }
+
+        // MQ 消费入口使用可中断阻塞等锁，避免正常锁竞争导致增量事件误入死信队列
+        writeCoordinator.executeInterruptibly(() -> syncAnimesUnderLock(distinctIds));
+    }
+
+    private ManualSyncResultVO syncAnimesUnderLock(List<Long> distinctIds) {
+        indexManager.ensureAliasReady();
+        windowBuffer.recordIfReindexing(distinctIds);
+        return executeSyncToTargetIndex(indexProperties.animeAlias(), distinctIds);
     }
 
     @Override
@@ -73,7 +86,7 @@ public class AnimeIndexSyncServiceImpl implements AnimeIndexSyncService {
             return;
         }
 
-        writeCoordinator.run(() -> {
+        writeCoordinator.runInterruptibly(() -> {
             indexManager.ensureAliasReady();
             windowBuffer.recordIfReindexing(distinctIds);
 
