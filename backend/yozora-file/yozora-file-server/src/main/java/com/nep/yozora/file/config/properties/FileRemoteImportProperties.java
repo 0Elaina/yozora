@@ -19,9 +19,7 @@ public record FileRemoteImportProperties(
         @DefaultValue("10s") Duration readTimeout,
         @DefaultValue("10MB") DataSize maxSize,
         @DefaultValue("3") int maxRedirects,
-        @DefaultValue("yozora-file/1.0") String userAgent,
-        String proxyHost,
-        Integer proxyPort) {
+        @DefaultValue("yozora-file/1.0") String userAgent) {
 
     public FileRemoteImportProperties {
         allowedHosts = allowedHosts == null
@@ -54,9 +52,5 @@ public record FileRemoteImportProperties(
             }
         }
         return false;
-    }
-
-    public boolean hasProxy() {
-        return StringUtils.hasText(proxyHost) && proxyPort != null && proxyPort > 0 && proxyPort <= 65535;
     }
 }

@@ -3,9 +3,11 @@ package com.nep.yozora.file.asset.support;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.ByteArrayInputStream;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.util.unit.DataSize;
@@ -24,9 +26,7 @@ class RemoteFileFetcherTest {
                 Duration.ofSeconds(10),
                 DataSize.ofMegabytes(10),
                 3,
-                "yozora-file/1.0",
-                null,
-                null);
+                "yozora-file/1.0");
         RemoteFileFetcher fetcher = new RemoteFileFetcher(props);
 
         assertThatThrownBy(() -> fetcher.parseAndValidateUri("file:///etc/passwd"))
@@ -63,9 +63,7 @@ class RemoteFileFetcherTest {
                 Duration.ofSeconds(10),
                 DataSize.ofMegabytes(10),
                 3,
-                "yozora-file/1.0",
-                null,
-                null);
+                "yozora-file/1.0");
         RemoteFileFetcher fetcher = new RemoteFileFetcher(localhostProps);
         assertThatThrownBy(() -> fetcher.resolveSafePublicAddresses("localhost"))
                 .isInstanceOf(BusinessException.class)
@@ -81,16 +79,14 @@ class RemoteFileFetcherTest {
                 Duration.ofSeconds(10),
                 DataSize.ofMegabytes(10),
                 3,
-                "yozora-file/1.0",
-                "127.0.0.1",
-                7890);
+                "yozora-file/1.0");
 
         assertThat(props.isHostAllowed("lain.bgm.tv")).isTrue();
         assertThat(props.isHostAllowed("bgm.tv")).isFalse();
         assertThat(props.isHostAllowed("evil-bgm.tv")).isFalse();
 
-        RemoteFileFetcher proxyFetcher = new RemoteFileFetcher(props);
-        assertThatThrownBy(() -> proxyFetcher.parseAndValidateUri("http://127.0.0.1/pic.jpg"))
+        RemoteFileFetcher fetcher = new RemoteFileFetcher(props);
+        assertThatThrownBy(() -> fetcher.parseAndValidateUri("http://127.0.0.1/pic.jpg"))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(FileApiCode.FILE_REMOTE_URL_INVALID);
@@ -98,5 +94,34 @@ class RemoteFileFetcherTest {
         assertThat(RemoteFileFetcher.isIpLiteral("[::1]")).isTrue();
         assertThat(RemoteFileFetcher.isIpLiteral("2130706433")).isTrue();
         assertThat(RemoteFileFetcher.isIpLiteral("lain.bgm.tv")).isFalse();
+    }
+
+    @Test
+    void cancelsRequestImmediatelyOnSizeOverflowOrDeadlineExceeded() {
+        AtomicBoolean cancelledOnSize = new AtomicBoolean(false);
+        byte[] oversized = new byte[128];
+        long futureDeadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+
+        assertThatThrownBy(() -> RemoteFileFetcher.readBoundedBytes(
+                new ByteArrayInputStream(oversized), 64, futureDeadline, () -> {
+                    cancelledOnSize.set(true);
+                    return true;
+                }))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(FileApiCode.FILE_SIZE_EXCEEDED);
+        assertThat(cancelledOnSize).isTrue();
+
+        AtomicBoolean cancelledOnTimeout = new AtomicBoolean(false);
+        long expiredDeadline = System.nanoTime() - 1L;
+        assertThatThrownBy(() -> RemoteFileFetcher.readBoundedBytes(
+                new ByteArrayInputStream(new byte[16]), 64, expiredDeadline, () -> {
+                    cancelledOnTimeout.set(true);
+                    return true;
+                }))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(FileApiCode.FILE_REMOTE_FETCH_FAILED);
+        assertThat(cancelledOnTimeout).isTrue();
     }
 }

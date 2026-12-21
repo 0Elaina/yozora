@@ -1,5 +1,6 @@
 package com.nep.yozora.file.asset.support;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.Inet4Address;
@@ -18,13 +19,12 @@ import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
-import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.core5.concurrent.Cancellable;
 import org.apache.hc.core5.http.Header;
 import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.http.HttpHeaders;
-import org.apache.hc.core5.http.HttpHost;
 import org.apache.hc.core5.http.io.SocketConfig;
 import org.apache.hc.core5.net.InetAddressUtils;
 import org.apache.hc.core5.util.Timeout;
@@ -39,15 +39,16 @@ import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 远程文件安全拉取器（基于 Apache HttpClient 5）
- * 通过自定义 DnsResolver 在连接建立阶段执行域名白名单与公网 IP 绑定（防 DNS Rebinding），
- * 由原生 SocketTimeout/ResponseTimeout 覆盖全响应体读取，并结合标准 InputStream.readNBytes 有界读流
+ * 远程文件安全拉取器（基于 Apache HttpClient 5 直连）
+ * 通过自定义 DnsResolver 在连接建立阶段强制执行域名白名单与公网 IP 绑定（防 DNS Rebinding），
+ * 超限、超时或重定向时立即调用 request.cancel() 终止传输并释放连接
  */
 @Slf4j
 @Component
 public class RemoteFileFetcher {
 
     private static final Pattern NUMERIC_HOST_PATTERN = Pattern.compile("^(0x[0-9a-f]+|\\d+)$", Pattern.CASE_INSENSITIVE);
+    private static final int STREAM_BUFFER_SIZE = 16 * 1024;
 
     private final FileRemoteImportProperties properties;
     private final CloseableHttpClient httpClient;
@@ -57,14 +58,12 @@ public class RemoteFileFetcher {
         Timeout connectTimeout = Timeout.of(properties.connectTimeout().toMillis(), TimeUnit.MILLISECONDS);
         Timeout readTimeout = Timeout.of(properties.readTimeout().toMillis(), TimeUnit.MILLISECONDS);
 
-        DnsResolver safeDnsResolver = properties.hasProxy()
-                ? SystemDefaultDnsResolver.INSTANCE
-                : new SystemDefaultDnsResolver() {
-                    @Override
-                    public InetAddress[] resolve(String host) throws UnknownHostException {
-                        return resolveSafePublicAddresses(host);
-                    }
-                };
+        DnsResolver safeDnsResolver = new SystemDefaultDnsResolver() {
+            @Override
+            public InetAddress[] resolve(String host) throws UnknownHostException {
+                return resolveSafePublicAddresses(host);
+            }
+        };
 
         var connectionManager = PoolingHttpClientConnectionManagerBuilder.create()
                 .setDnsResolver(safeDnsResolver)
@@ -77,7 +76,7 @@ public class RemoteFileFetcher {
                         .build())
                 .build();
 
-        HttpClientBuilder builder = HttpClients.custom()
+        this.httpClient = HttpClients.custom()
                 .setConnectionManager(connectionManager)
                 .setDefaultRequestConfig(RequestConfig.custom()
                         .setConnectionRequestTimeout(connectTimeout)
@@ -85,12 +84,8 @@ public class RemoteFileFetcher {
                         .build())
                 .setUserAgent(properties.userAgent())
                 .disableRedirectHandling()
-                .disableCookieManagement();
-
-        if (properties.hasProxy()) {
-            builder.setProxy(new HttpHost(properties.proxyHost().strip(), properties.proxyPort()));
-        }
-        this.httpClient = builder.build();
+                .disableCookieManagement()
+                .build();
     }
 
     @PreDestroy
@@ -111,8 +106,12 @@ public class RemoteFileFetcher {
     public RemoteFetchResult fetch(String rawUrl) {
         URI currentUri = parseAndValidateUri(rawUrl);
         int maxBytes = Math.toIntExact(Math.min(properties.maxSize().toBytes(), Integer.MAX_VALUE - 1L));
+        long deadlineNanos = System.nanoTime() + properties.readTimeout().toNanos();
 
         for (int redirectCount = 0; redirectCount <= properties.maxRedirects(); redirectCount++) {
+            if (System.nanoTime() > deadlineNanos) {
+                throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "拉取远程文件超时");
+            }
             URI requestUri = currentUri;
             HttpGet request = new HttpGet(requestUri);
             try {
@@ -120,28 +119,27 @@ public class RemoteFileFetcher {
                     int status = response.getCode();
                     if (isRedirectStatus(status)) {
                         Header location = response.getFirstHeader(HttpHeaders.LOCATION);
+                        // 立即中止重定向响应传输，避免 HttpClient 排空可能过大的重定向响应体
+                        request.cancel();
                         return FetchStep.redirect(location != null ? location.getValue() : null);
                     }
                     if (status < 200 || status >= 300) {
+                        request.cancel();
                         log.warn("拉取远程文件返回非成功状态: url={}, status={}", requestUri, status);
                         throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED,
                                 "拉取远程文件失败，远端返回状态码 " + status);
                     }
                     HttpEntity entity = response.getEntity();
                     if (entity == null) {
+                        request.cancel();
                         throw new BusinessException(FileApiCode.FILE_CONTENT_INVALID, "远程文件内容为空");
                     }
                     if (entity.getContentLength() > maxBytes) {
+                        request.cancel();
                         throw new BusinessException(FileApiCode.FILE_SIZE_EXCEEDED);
                     }
                     try (InputStream in = entity.getContent()) {
-                        byte[] bytes = in.readNBytes(maxBytes + 1);
-                        if (bytes.length > maxBytes) {
-                            throw new BusinessException(FileApiCode.FILE_SIZE_EXCEEDED);
-                        }
-                        if (bytes.length == 0) {
-                            throw new BusinessException(FileApiCode.FILE_CONTENT_INVALID, "远程文件内容为空");
-                        }
+                        byte[] bytes = readBoundedBytes(in, maxBytes, deadlineNanos, request);
                         return FetchStep.ok(bytes);
                     }
                 });
@@ -258,6 +256,33 @@ public class RemoteFileFetcher {
             return (bytes[0] & 0xFE) == 0xFC;
         }
         return false;
+    }
+
+    /**
+     * 按体积上限与整体截止时间分块读取响应流；越界立即取消底层请求释放连接
+     */
+    static byte[] readBoundedBytes(InputStream in, int maxBytes, long deadlineNanos, Cancellable request)
+            throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(maxBytes, STREAM_BUFFER_SIZE));
+        byte[] buffer = new byte[STREAM_BUFFER_SIZE];
+        int totalRead = 0;
+        int read;
+        while ((read = in.read(buffer)) != -1) {
+            if (System.nanoTime() > deadlineNanos) {
+                request.cancel();
+                throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "拉取远程文件超时");
+            }
+            totalRead += read;
+            if (totalRead > maxBytes) {
+                request.cancel();
+                throw new BusinessException(FileApiCode.FILE_SIZE_EXCEEDED);
+            }
+            out.write(buffer, 0, read);
+        }
+        if (totalRead == 0) {
+            throw new BusinessException(FileApiCode.FILE_CONTENT_INVALID, "远程文件内容为空");
+        }
+        return out.toByteArray();
     }
 
     private BusinessException findBusinessCause(Throwable ex) {
