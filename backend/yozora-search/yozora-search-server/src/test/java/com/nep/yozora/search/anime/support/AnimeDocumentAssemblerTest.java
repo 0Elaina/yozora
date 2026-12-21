@@ -17,8 +17,8 @@ import com.nep.yozora.anime.api.model.enums.AnimeRegion;
 import com.nep.yozora.anime.api.model.enums.AnimeSeason;
 import com.nep.yozora.anime.api.model.enums.BroadcastStatus;
 import com.nep.yozora.interaction.api.model.dto.AnimeStatsInternalDTO;
-import com.nep.yozora.search.anime.model.doc.AnimeEsDocument;
 import com.nep.yozora.search.anime.model.doc.AnimeEsStatsPatch;
+import com.nep.yozora.search.common.model.doc.AnimeEsDocument;
 import com.nep.yozora.search.config.properties.SearchScoringProperties;
 
 class AnimeDocumentAssemblerTest {

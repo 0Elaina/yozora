@@ -9,7 +9,7 @@ import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.response.PageResult;
 import com.nep.yozora.common.web.file.FileUrlResolver;
-import com.nep.yozora.search.anime.model.doc.AnimeEsDocument;
+import com.nep.yozora.search.common.model.doc.AnimeEsDocument;
 import com.nep.yozora.search.anime.model.dto.AnimeSearchQuery;
 import com.nep.yozora.search.anime.model.dto.AnimeSuggestQuery;
 import com.nep.yozora.search.anime.model.vo.AnimeSearchHighlightVO;

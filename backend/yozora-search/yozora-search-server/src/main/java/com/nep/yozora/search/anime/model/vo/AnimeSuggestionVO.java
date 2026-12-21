@@ -3,7 +3,7 @@ package com.nep.yozora.search.anime.model.vo;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
-import com.nep.yozora.search.anime.model.doc.AnimeEsDocument;
+import com.nep.yozora.search.common.model.doc.AnimeEsDocument;
 
 import lombok.Builder;
 

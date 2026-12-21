@@ -4,7 +4,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 
-import com.nep.yozora.search.anime.model.doc.AnimeEsDocument;
+import com.nep.yozora.search.common.model.doc.AnimeEsDocument;
+import com.nep.yozora.search.common.model.vo.AnimeCardCategoryVO;
+import com.nep.yozora.search.common.model.vo.AnimeCardTagVO;
 
 import lombok.Builder;
 
@@ -17,8 +19,8 @@ public record AnimeSearchItemVO(
         String title,
         String originalTitle,
         String coverUrl,
-        AnimeSearchCategoryVO category,
-        List<AnimeSearchTagVO> tags,
+        AnimeCardCategoryVO category,
+        List<AnimeCardTagVO> tags,
         String region,
         Integer releaseYear,
         String releaseSeason,
@@ -37,9 +39,9 @@ public record AnimeSearchItemVO(
             AnimeEsDocument doc,
             String coverUrl,
             AnimeSearchHighlightVO highlights) {
-        List<AnimeSearchTagVO> tagVos = doc.tags() == null
+        List<AnimeCardTagVO> tagVos = doc.tags() == null
                 ? List.of()
-                : doc.tags().stream().map(AnimeSearchTagVO::of).toList();
+                : doc.tags().stream().map(AnimeCardTagVO::of).toList();
         BigDecimal averageScore = doc.ratingCount() > 0
                 ? BigDecimal.valueOf(doc.averageScore()).setScale(1, RoundingMode.HALF_UP)
                 : null;
@@ -48,7 +50,7 @@ public record AnimeSearchItemVO(
                 .title(doc.title())
                 .originalTitle(doc.originalTitle())
                 .coverUrl(coverUrl)
-                .category(AnimeSearchCategoryVO.of(doc.category()))
+                .category(AnimeCardCategoryVO.of(doc.category()))
                 .tags(tagVos)
                 .region(doc.region())
                 .releaseYear(doc.releaseYear())

@@ -1,4 +1,4 @@
-package com.nep.yozora.search.anime.model.doc;
+package com.nep.yozora.search.common.model.doc;
 
 /**
  * 番剧 ES 文档内嵌分类对象

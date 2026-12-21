@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import com.nep.yozora.anime.api.client.AnimeInternalClient;
@@ -32,6 +33,7 @@ import com.nep.yozora.search.anime.support.AnimeIndexWriteCoordinator;
 import com.nep.yozora.search.anime.support.ReindexWindowBuffer;
 import com.nep.yozora.search.api.constants.SearchApiCode;
 import com.nep.yozora.search.common.constants.SearchRedisConstants;
+import com.nep.yozora.search.common.event.AnimeIndexRebuiltEvent;
 import com.nep.yozora.search.config.SearchAsyncConfig;
 import com.nep.yozora.search.config.properties.SearchIndexProperties;
 
@@ -50,6 +52,7 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
     private final AnimeIndexWriteCoordinator writeCoordinator;
     private final RedisHelper redisHelper;
     private final SearchIndexProperties indexProperties;
+    private final ApplicationEventPublisher eventPublisher;
     private final Executor reindexExecutor;
 
     public AnimeReindexServiceImpl(
@@ -60,6 +63,7 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
             AnimeIndexWriteCoordinator writeCoordinator,
             RedisHelper redisHelper,
             SearchIndexProperties indexProperties,
+            ApplicationEventPublisher eventPublisher,
             @Qualifier(SearchAsyncConfig.REINDEX_EXECUTOR) Executor reindexExecutor) {
         this.animeInternalClient = animeInternalClient;
         this.animeIndexSyncService = animeIndexSyncService;
@@ -68,6 +72,7 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
         this.writeCoordinator = writeCoordinator;
         this.redisHelper = redisHelper;
         this.indexProperties = indexProperties;
+        this.eventPublisher = eventPublisher;
         this.reindexExecutor = reindexExecutor;
     }
 
@@ -191,7 +196,9 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
             });
             aliasSwitched = true;
 
-            // 确认别名已成功切换至新物理索引后，再独立回收旧物理索引
+            // 确认别名已成功切换至新物理索引后，先发布内部重建完成事件通知关联缓存刷新，再回收旧物理索引
+            OffsetDateTime finishedAt = TimeUtils.utcNow();
+            publishRebuiltEventQuietly(taskId, newIndex, indexedCount, finishedAt);
             animeIndexManager.cleanupOldIndices(oldIndices);
 
             saveTaskState(ReindexTaskState.builder()
@@ -201,7 +208,7 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
                     .indexedCount(indexedCount)
                     .windowReplayedCount(replayedCount.get())
                     .startedAt(startedAt)
-                    .finishedAt(TimeUtils.utcNow())
+                    .finishedAt(finishedAt)
                     .build());
             log.info("番剧 ES 零停机全量重建完成: taskId={}, targetIndex={}, indexedCount={}, windowReplayed={}",
                     taskId, newIndex, indexedCount, replayedCount.get());
@@ -227,6 +234,15 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
             } else {
                 MDC.remove(TraceHeaders.MDC_KEY);
             }
+        }
+    }
+
+    private void publishRebuiltEventQuietly(
+            String taskId, String targetIndex, long indexedCount, OffsetDateTime occurredAt) {
+        try {
+            eventPublisher.publishEvent(new AnimeIndexRebuiltEvent(taskId, targetIndex, indexedCount, occurredAt));
+        } catch (RuntimeException ex) {
+            log.warn("发布番剧索引重建完成服务内事件失败: taskId={}, targetIndex={}", taskId, targetIndex, ex);
         }
     }
 

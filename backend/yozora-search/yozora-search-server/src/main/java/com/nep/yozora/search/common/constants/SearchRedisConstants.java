@@ -15,4 +15,11 @@ public final class SearchRedisConstants {
     public static final String ANIME_REINDEX_STATUS_KEY = "yozora:search:anime:reindex:status";
 
     public static final String ANIME_REINDEX_WINDOW_IDS_KEY = "yozora:search:anime:reindex:window-ids";
+
+    public static final String ANIME_RANKING_VERSION_KEY = "yozora:search:ranking:anime:version";
+
+    public static String animeRankingKey(long version, String type, Long categoryId) {
+        String categorySegment = categoryId != null ? String.valueOf(categoryId) : "all";
+        return "yozora:search:ranking:anime:v" + version + ":" + type + ":" + categorySegment;
+    }
 }

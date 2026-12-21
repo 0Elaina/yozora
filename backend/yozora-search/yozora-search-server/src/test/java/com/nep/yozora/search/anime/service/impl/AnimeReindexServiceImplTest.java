@@ -21,6 +21,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import com.nep.yozora.anime.api.client.AnimeInternalClient;
 import com.nep.yozora.anime.api.model.dto.AnimeIndexDocumentDTO;
@@ -58,6 +59,9 @@ class AnimeReindexServiceImplTest {
     @Mock
     private RedisHelper redisHelper;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private AnimeReindexServiceImpl reindexService;
 
     @BeforeEach
@@ -73,6 +77,7 @@ class AnimeReindexServiceImplTest {
                 new AnimeIndexWriteCoordinator(),
                 redisHelper,
                 indexProps,
+                eventPublisher,
                 directExecutor);
     }
 
