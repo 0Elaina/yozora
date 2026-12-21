@@ -1,0 +1,238 @@
+package com.nep.yozora.anime.sync.provider.bangumi;
+
+import java.net.InetSocketAddress;
+import java.net.ProxySelector;
+import java.net.http.HttpClient;
+import java.time.DayOfWeek;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+
+import com.nep.yozora.anime.api.constants.AnimeApiCode;
+import com.nep.yozora.anime.common.config.properties.AnimeSyncProperties;
+import com.nep.yozora.anime.sync.model.enums.ExternalSource;
+import com.nep.yozora.anime.sync.provider.AnimeSourceProvider;
+import com.nep.yozora.anime.sync.provider.bangumi.model.BangumiCalendarPayload;
+import com.nep.yozora.anime.sync.provider.bangumi.model.BangumiEpisodePayload;
+import com.nep.yozora.anime.sync.provider.bangumi.model.BangumiSubjectPayload;
+import com.nep.yozora.anime.sync.provider.model.ExternalAnimeDetail;
+import com.nep.yozora.anime.sync.provider.model.ExternalAnimeSummary;
+import com.nep.yozora.anime.sync.provider.model.ExternalCalendarDay;
+import com.nep.yozora.anime.sync.provider.model.ExternalEpisodeDetail;
+import com.nep.yozora.anime.sync.provider.model.ExternalSearchResult;
+import com.nep.yozora.common.core.exception.BusinessException;
+import com.nep.yozora.common.core.response.ApiCode;
+
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * Bangumi 官方公开 API v0 数据源适配器
+ */
+@Slf4j
+@Component
+public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
+
+    private static final int SUBJECT_TYPE_ANIME = 2;
+    private static final int EPISODE_PAGE_LIMIT = 100;
+
+    private final RestClient restClient;
+
+    public BangumiAnimeSourceProvider(AnimeSyncProperties properties) {
+        AnimeSyncProperties.Bangumi bgm = properties.bangumi();
+        HttpClient.Builder httpBuilder = HttpClient.newBuilder()
+                .connectTimeout(bgm.connectTimeout());
+        if (bgm.hasProxy()) {
+            httpBuilder.proxy(ProxySelector.of(
+                    new InetSocketAddress(bgm.proxyHost().strip(), bgm.proxyPort())));
+        }
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpBuilder.build());
+        requestFactory.setReadTimeout(bgm.readTimeout());
+
+        RestClient.Builder clientBuilder = RestClient.builder()
+                .baseUrl(bgm.baseUrl())
+                .requestFactory(requestFactory)
+                .defaultHeader(HttpHeaders.USER_AGENT, bgm.userAgent())
+                .defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE);
+        if (StringUtils.hasText(bgm.accessToken())) {
+            clientBuilder.defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + bgm.accessToken());
+        }
+        this.restClient = clientBuilder.build();
+    }
+
+    @Override
+    public ExternalSource source() {
+        return ExternalSource.BANGUMI;
+    }
+
+    @Override
+    public ExternalSearchResult search(String keyword, int page, int size) {
+        int offset = Math.max(0, (page - 1) * size);
+        Map<String, Object> body = Map.of(
+                "keyword", keyword.strip(),
+                "filter", Map.of("type", List.of(SUBJECT_TYPE_ANIME)));
+        try {
+            BangumiSubjectPayload.BangumiSearchResponse response = restClient.post()
+                    .uri("/v0/search/subjects?limit={limit}&offset={offset}", size, offset)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .body(BangumiSubjectPayload.BangumiSearchResponse.class);
+            if (response == null || response.data() == null) {
+                return new ExternalSearchResult(List.of(), 0L);
+            }
+            List<ExternalAnimeSummary> items = response.data().stream()
+                    .filter(item -> item != null && item.id() != null)
+                    .map(BangumiFieldMapper::toSummary)
+                    .toList();
+            long total = response.total() != null ? response.total() : items.size();
+            return new ExternalSearchResult(items, total);
+        } catch (RestClientResponseException ex) {
+            throw mapResponseException("搜索 Bangumi 番剧", ex);
+        } catch (RestClientException ex) {
+            log.warn("请求 Bangumi 搜索接口网络异常: keyword={}, reason={}", keyword, ex.getMessage());
+            throw new BusinessException(AnimeApiCode.EXTERNAL_SOURCE_UNAVAILABLE, "访问 Bangumi 搜索接口失败", ex);
+        }
+    }
+
+    @Override
+    public List<ExternalCalendarDay> getCalendar() {
+        try {
+            List<BangumiCalendarPayload> days = restClient.get()
+                    .uri("/calendar")
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<>() {
+                    });
+            if (days == null || days.isEmpty()) {
+                return List.of();
+            }
+            List<ExternalCalendarDay> result = new ArrayList<>();
+            for (BangumiCalendarPayload dayPayload : days) {
+                if (dayPayload == null || dayPayload.weekday() == null || dayPayload.weekday().id() == null) {
+                    continue;
+                }
+                int dayId = dayPayload.weekday().id();
+                if (dayId < 1 || dayId > 7) {
+                    continue;
+                }
+                DayOfWeek weekday = DayOfWeek.of(dayId);
+                List<ExternalAnimeSummary> items = dayPayload.items() == null
+                        ? List.of()
+                        : dayPayload.items().stream()
+                                .filter(item -> item != null && item.id() != null
+                                        && (item.type() == null || item.type() == SUBJECT_TYPE_ANIME))
+                                .map(item -> BangumiFieldMapper.toCalendarSummary(item, weekday))
+                                .toList();
+                result.add(new ExternalCalendarDay(weekday, items));
+            }
+            return result;
+        } catch (RestClientResponseException ex) {
+            throw mapResponseException("拉取 Bangumi 放送日历", ex);
+        } catch (RestClientException ex) {
+            log.warn("请求 Bangumi 放送日历网络异常: reason={}", ex.getMessage());
+            throw new BusinessException(AnimeApiCode.EXTERNAL_SOURCE_UNAVAILABLE, "访问 Bangumi 放送日历失败", ex);
+        }
+    }
+
+    @Override
+    public ExternalAnimeDetail getSubjectDetail(String externalId) {
+        long subjectId = parseSubjectId(externalId);
+        try {
+            BangumiSubjectPayload payload = restClient.get()
+                    .uri("/v0/subjects/{id}", subjectId)
+                    .retrieve()
+                    .body(BangumiSubjectPayload.class);
+            if (payload == null || payload.id() == null) {
+                throw new BusinessException(AnimeApiCode.EXTERNAL_ANIME_NOT_FOUND);
+            }
+            if (payload.type() != null && payload.type() != SUBJECT_TYPE_ANIME) {
+                throw new BusinessException(AnimeApiCode.EXTERNAL_ANIME_NOT_FOUND, "目标外部条目并非动画类型");
+            }
+            return BangumiFieldMapper.toDetail(payload);
+        } catch (RestClientResponseException ex) {
+            throw mapResponseException("拉取 Bangumi 条目详情 subjectId=" + subjectId, ex);
+        } catch (RestClientException ex) {
+            log.warn("请求 Bangumi 条目详情网络异常: subjectId={}, reason={}", subjectId, ex.getMessage());
+            throw new BusinessException(AnimeApiCode.EXTERNAL_SOURCE_UNAVAILABLE, "访问 Bangumi 条目详情失败", ex);
+        }
+    }
+
+    @Override
+    public List<ExternalEpisodeDetail> getEpisodes(String externalId, int maxEpisodes) {
+        long subjectId = parseSubjectId(externalId);
+        int limitCap = Math.max(1, maxEpisodes);
+        List<ExternalEpisodeDetail> collected = new ArrayList<>();
+        int offset = 0;
+
+        while (collected.size() < limitCap) {
+            try {
+                BangumiEpisodePayload.BangumiEpisodePageResponse page = restClient.get()
+                        .uri("/v0/episodes?subject_id={subjectId}&limit={limit}&offset={offset}",
+                                subjectId, EPISODE_PAGE_LIMIT, offset)
+                        .retrieve()
+                        .body(BangumiEpisodePayload.BangumiEpisodePageResponse.class);
+                if (page == null || page.data() == null || page.data().isEmpty()) {
+                    break;
+                }
+                for (BangumiEpisodePayload item : page.data()) {
+                    ExternalEpisodeDetail mapped = BangumiFieldMapper.toEpisode(item);
+                    if (mapped != null) {
+                        collected.add(mapped);
+                        if (collected.size() >= limitCap) {
+                            break;
+                        }
+                    }
+                }
+                offset += page.data().size();
+                int total = page.total() != null ? page.total() : 0;
+                if (page.data().size() < EPISODE_PAGE_LIMIT || (total > 0 && offset >= total)) {
+                    break;
+                }
+            } catch (RestClientResponseException ex) {
+                throw mapResponseException("拉取 Bangumi 分集列表 subjectId=" + subjectId, ex);
+            } catch (RestClientException ex) {
+                log.warn("请求 Bangumi 分集列表网络异常: subjectId={}, reason={}", subjectId, ex.getMessage());
+                throw new BusinessException(AnimeApiCode.EXTERNAL_SOURCE_UNAVAILABLE, "访问 Bangumi 分集列表失败", ex);
+            }
+        }
+        return collected;
+    }
+
+    private long parseSubjectId(String externalId) {
+        if (!StringUtils.hasText(externalId)) {
+            throw new BusinessException(ApiCode.BAD_REQUEST, "外部条目 ID 不能为空");
+        }
+        try {
+            long id = Long.parseLong(externalId.strip());
+            if (id <= 0) {
+                throw new BusinessException(ApiCode.BAD_REQUEST, "Bangumi 条目 ID 必须为正整数");
+            }
+            return id;
+        } catch (NumberFormatException ex) {
+            throw new BusinessException(ApiCode.BAD_REQUEST, "Bangumi 条目 ID 必须为正整数");
+        }
+    }
+
+    private BusinessException mapResponseException(String action, RestClientResponseException ex) {
+        int status = ex.getStatusCode().value();
+        if (status == HttpStatus.NOT_FOUND.value()) {
+            return new BusinessException(AnimeApiCode.EXTERNAL_ANIME_NOT_FOUND);
+        }
+        log.warn("{}失败: status={}, body={}", action, status, ex.getResponseBodyAsString());
+        if (status == HttpStatus.TOO_MANY_REQUESTS.value()) {
+            return new BusinessException(AnimeApiCode.EXTERNAL_SOURCE_UNAVAILABLE, "外部数据源触发限流，请稍后重试", ex);
+        }
+        return new BusinessException(AnimeApiCode.EXTERNAL_SOURCE_UNAVAILABLE,
+                "外部数据源返回异常状态码 " + status, ex);
+    }
+}
