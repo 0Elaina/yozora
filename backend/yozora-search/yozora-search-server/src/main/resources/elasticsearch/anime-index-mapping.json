@@ -1,0 +1,195 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "analysis": {
+      "filter": {
+        "yozora_edge_ngram": {
+          "type": "edge_ngram",
+          "min_gram": 1,
+          "max_gram": 20
+        }
+      },
+      "analyzer": {
+        "yozora_suggest_index": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": [
+            "lowercase",
+            "yozora_edge_ngram"
+          ]
+        },
+        "yozora_suggest_search": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": [
+            "lowercase"
+          ]
+        }
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "id": {
+        "type": "long"
+      },
+      "title": {
+        "type": "text",
+        "analyzer": "ik_max_word",
+        "search_analyzer": "ik_smart",
+        "fields": {
+          "keyword": {
+            "type": "keyword",
+            "ignore_above": 256
+          },
+          "suggest": {
+            "type": "text",
+            "analyzer": "yozora_suggest_index",
+            "search_analyzer": "yozora_suggest_search"
+          }
+        }
+      },
+      "originalTitle": {
+        "type": "text",
+        "analyzer": "ik_max_word",
+        "search_analyzer": "ik_smart",
+        "fields": {
+          "keyword": {
+            "type": "keyword",
+            "ignore_above": 256
+          },
+          "suggest": {
+            "type": "text",
+            "analyzer": "yozora_suggest_index",
+            "search_analyzer": "yozora_suggest_search"
+          }
+        }
+      },
+      "aliases": {
+        "type": "text",
+        "analyzer": "ik_max_word",
+        "search_analyzer": "ik_smart",
+        "fields": {
+          "keyword": {
+            "type": "keyword",
+            "ignore_above": 256
+          },
+          "suggest": {
+            "type": "text",
+            "analyzer": "yozora_suggest_index",
+            "search_analyzer": "yozora_suggest_search"
+          }
+        }
+      },
+      "summary": {
+        "type": "text",
+        "analyzer": "ik_max_word",
+        "search_analyzer": "ik_smart"
+      },
+      "coverObjectKey": {
+        "type": "keyword",
+        "index": false
+      },
+      "category": {
+        "properties": {
+          "id": {
+            "type": "long"
+          },
+          "code": {
+            "type": "keyword"
+          },
+          "name": {
+            "type": "text",
+            "analyzer": "ik_max_word",
+            "search_analyzer": "ik_smart",
+            "fields": {
+              "keyword": {
+                "type": "keyword",
+                "ignore_above": 64
+              }
+            }
+          }
+        }
+      },
+      "tagIds": {
+        "type": "long"
+      },
+      "tagNames": {
+        "type": "text",
+        "analyzer": "ik_max_word",
+        "search_analyzer": "ik_smart"
+      },
+      "tags": {
+        "type": "object",
+        "enabled": false
+      },
+      "studio": {
+        "type": "text",
+        "analyzer": "ik_max_word",
+        "search_analyzer": "ik_smart",
+        "fields": {
+          "keyword": {
+            "type": "keyword",
+            "ignore_above": 128
+          }
+        }
+      },
+      "region": {
+        "type": "keyword"
+      },
+      "releaseDate": {
+        "type": "date",
+        "format": "strict_date"
+      },
+      "releaseYear": {
+        "type": "integer"
+      },
+      "releaseSeason": {
+        "type": "keyword"
+      },
+      "broadcastWeekday": {
+        "type": "keyword"
+      },
+      "totalEpisodes": {
+        "type": "integer"
+      },
+      "publishedEpisodeCount": {
+        "type": "integer"
+      },
+      "broadcastStatus": {
+        "type": "keyword"
+      },
+      "favoriteCount": {
+        "type": "integer"
+      },
+      "danmakuCount": {
+        "type": "integer"
+      },
+      "ratingCount": {
+        "type": "integer"
+      },
+      "ratingSum": {
+        "type": "long"
+      },
+      "averageScore": {
+        "type": "double"
+      },
+      "commentCount": {
+        "type": "integer"
+      },
+      "hotScore": {
+        "type": "double"
+      },
+      "createdAt": {
+        "type": "date",
+        "format": "strict_date_optional_time||epoch_millis"
+      },
+      "updatedAt": {
+        "type": "date",
+        "format": "strict_date_optional_time||epoch_millis"
+      }
+    }
+  }
+}
