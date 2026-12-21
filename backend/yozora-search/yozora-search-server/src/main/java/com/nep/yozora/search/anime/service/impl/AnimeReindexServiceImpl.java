@@ -10,7 +10,6 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.redisson.api.RLock;
@@ -94,35 +93,33 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
         String taskId = UUID.randomUUID().toString().replace("-", "");
         OffsetDateTime startedAt = TimeUtils.utcNow();
         String requestId = MDC.get(TraceHeaders.MDC_KEY);
-        CompletableFuture<Boolean> lockFuture = new CompletableFuture<>();
-        AtomicBoolean cancelled = new AtomicBoolean(false);
+        CompletableFuture<Boolean> acceptanceFuture = new CompletableFuture<>();
         try {
-            // 由异步工作线程持有 Redisson RLock 并启用看门狗续期，通过 Future 向调用方同步反馈抢锁结果
-            reindexExecutor.execute(() -> runReindexTask(taskId, startedAt, requestId, lockFuture, cancelled));
+            // 由异步工作线程持有 Redisson RLock 并启用看门狗续期，acceptanceFuture 作为唯一原子受理裁决点
+            reindexExecutor.execute(() -> runReindexTask(taskId, startedAt, requestId, acceptanceFuture));
         } catch (RejectedExecutionException ex) {
             throw new BusinessException(SearchApiCode.SEARCH_REINDEX_IN_PROGRESS);
         }
 
-        boolean acquired;
+        boolean accepted;
         try {
-            acquired = lockFuture.get(LOCK_ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-        } catch (InterruptedException ex) {
-            cancelled.set(true);
-            lockFuture.cancel(false);
-            Thread.currentThread().interrupt();
-            throw new BusinessException(SearchApiCode.SEARCH_ENGINE_UNAVAILABLE, "等待全量重建锁结果被中断，请稍后重试", ex);
+            accepted = acceptanceFuture.get(LOCK_ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (TimeoutException ex) {
-            cancelled.set(true);
-            lockFuture.cancel(false);
-            throw new BusinessException(SearchApiCode.SEARCH_REINDEX_IN_PROGRESS);
-        } catch (ExecutionException ex) {
-            cancelled.set(true);
-            if (ex.getCause() instanceof BusinessException businessException) {
-                throw businessException;
+            // 与工作线程原子竞争裁决：若成功置为 false，说明任务已取消不会执行；否则工作线程已先行确认受理
+            if (acceptanceFuture.complete(false)) {
+                throw new BusinessException(SearchApiCode.SEARCH_REINDEX_IN_PROGRESS);
             }
-            throw new BusinessException(SearchApiCode.SEARCH_ENGINE_UNAVAILABLE, "触发全量重建失败，请稍后重试", ex.getCause());
+            accepted = resolveCompletedAcceptance(acceptanceFuture);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            if (acceptanceFuture.complete(false)) {
+                throw new BusinessException(SearchApiCode.SEARCH_ENGINE_UNAVAILABLE, "等待全量重建锁结果被中断，请稍后重试", ex);
+            }
+            accepted = resolveCompletedAcceptance(acceptanceFuture);
+        } catch (ExecutionException ex) {
+            throw mapTriggerExecutionException(ex.getCause());
         }
-        if (!acquired) {
+        if (!accepted) {
             throw new BusinessException(SearchApiCode.SEARCH_REINDEX_IN_PROGRESS);
         }
 
@@ -148,10 +145,8 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
             String taskId,
             OffsetDateTime startedAt,
             String requestId,
-            CompletableFuture<Boolean> lockFuture,
-            AtomicBoolean cancelled) {
-        if (cancelled.get()) {
-            lockFuture.complete(false);
+            CompletableFuture<Boolean> acceptanceFuture) {
+        if (acceptanceFuture.isDone()) {
             return;
         }
         RLock reindexLock = redissonClient.getLock(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY);
@@ -160,14 +155,14 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
             locked = reindexLock.tryLock(0, TimeUnit.SECONDS);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            lockFuture.completeExceptionally(ex);
+            acceptanceFuture.completeExceptionally(ex);
             return;
         } catch (RuntimeException ex) {
-            lockFuture.completeExceptionally(ex);
+            acceptanceFuture.completeExceptionally(ex);
             return;
         }
         if (!locked) {
-            lockFuture.complete(false);
+            acceptanceFuture.complete(false);
             return;
         }
 
@@ -181,9 +176,8 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
         AtomicLong replayedCount = new AtomicLong(0L);
         boolean aliasSwitched = false;
         try {
-            // 若调用方已因等待超时取消，直接放弃重建并在 finally 释放锁
-            if (cancelled.get()) {
-                lockFuture.complete(false);
+            // 先完成唯一原子受理裁决再写入任何任务状态或清空缓冲，杜绝已超时取消的请求污染 RUNNING 状态
+            if (!acceptanceFuture.complete(true)) {
                 return;
             }
             reindexWindowBuffer.clear();
@@ -194,9 +188,6 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
                     .windowReplayedCount(0L)
                     .startedAt(startedAt)
                     .build());
-            if (!lockFuture.complete(true) || cancelled.get()) {
-                return;
-            }
 
             newIndex = animeIndexManager.createPhysicalIndex();
             saveTaskState(ReindexTaskState.builder()
@@ -270,9 +261,6 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
             log.info("番剧 ES 零停机全量重建完成: taskId={}, targetIndex={}, indexedCount={}, windowReplayed={}",
                     taskId, newIndex, indexedCount, replayedCount.get());
         } catch (RuntimeException ex) {
-            if (!lockFuture.isDone()) {
-                lockFuture.completeExceptionally(ex);
-            }
             log.error("番剧 ES 零停机全量重建失败: taskId={}, targetIndex={}", taskId, newIndex, ex);
             if (newIndex != null && !aliasSwitched) {
                 animeIndexManager.deleteUnaliasedIndexQuietly(newIndex);
@@ -288,9 +276,6 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
                     .errorMessage(truncateError(ex.getMessage()))
                     .build());
         } finally {
-            if (!lockFuture.isDone()) {
-                lockFuture.complete(false);
-            }
             DistributedLockHelper.unlockQuietly(reindexLock, SearchRedisConstants.ANIME_REINDEX_LOCK_KEY);
             if (previousRequestId != null) {
                 MDC.put(TraceHeaders.MDC_KEY, previousRequestId);
@@ -298,6 +283,24 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
                 MDC.remove(TraceHeaders.MDC_KEY);
             }
         }
+    }
+
+    private boolean resolveCompletedAcceptance(CompletableFuture<Boolean> acceptanceFuture) {
+        try {
+            return Boolean.TRUE.equals(acceptanceFuture.get());
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(SearchApiCode.SEARCH_ENGINE_UNAVAILABLE, "等待全量重建锁结果被中断，请稍后重试", ex);
+        } catch (ExecutionException ex) {
+            throw mapTriggerExecutionException(ex.getCause());
+        }
+    }
+
+    private BusinessException mapTriggerExecutionException(Throwable cause) {
+        if (cause instanceof BusinessException businessException) {
+            return businessException;
+        }
+        return new BusinessException(SearchApiCode.SEARCH_ENGINE_UNAVAILABLE, "触发全量重建失败，请稍后重试", cause);
     }
 
     private void publishRebuiltEventQuietly(

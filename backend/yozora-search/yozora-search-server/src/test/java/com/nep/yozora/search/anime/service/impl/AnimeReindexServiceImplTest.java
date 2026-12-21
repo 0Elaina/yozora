@@ -18,7 +18,6 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -168,14 +167,31 @@ class AnimeReindexServiceImplTest {
     }
 
     @Test
-    void runReindexTaskSkipsRebuildWhenAlreadyCancelled() throws Exception {
-        CompletableFuture<Boolean> lockFuture = new CompletableFuture<>();
-        AtomicBoolean cancelled = new AtomicBoolean(true);
+    void runReindexTaskSkipsStateWriteAndRebuildWhenAcceptanceAlreadyCancelled() throws Exception {
+        CompletableFuture<Boolean> acceptanceFuture = CompletableFuture.completedFuture(false);
 
-        reindexService.runReindexTask("task-cancelled", OffsetDateTime.now(), null, lockFuture, cancelled);
+        reindexService.runReindexTask("task-cancelled", OffsetDateTime.now(), null, acceptanceFuture);
 
-        assertThat(lockFuture.getNow(true)).isFalse();
         verify(reindexLock, never()).tryLock(0, TimeUnit.SECONDS);
+        verify(reindexWindowBuffer, never()).clear();
+        verify(redisHelper, never()).setJson(eq(SearchRedisConstants.ANIME_REINDEX_STATUS_KEY), any(), any());
+        verify(animeIndexManager, never()).createPhysicalIndex();
+    }
+
+    @Test
+    void runReindexTaskUnlocksWithoutWritingStateWhenCancelledDuringTryLock() throws Exception {
+        CompletableFuture<Boolean> acceptanceFuture = new CompletableFuture<>();
+        when(reindexLock.tryLock(0, TimeUnit.SECONDS)).thenAnswer(invocation -> {
+            // 模拟工作线程抢锁返回前，调用方已因超时将 acceptanceFuture 原子置为 false
+            acceptanceFuture.complete(false);
+            return true;
+        });
+
+        reindexService.runReindexTask("task-raced", OffsetDateTime.now(), null, acceptanceFuture);
+
+        verify(reindexLock).unlock();
+        verify(reindexWindowBuffer, never()).clear();
+        verify(redisHelper, never()).setJson(eq(SearchRedisConstants.ANIME_REINDEX_STATUS_KEY), any(), any());
         verify(animeIndexManager, never()).createPhysicalIndex();
     }
 }
