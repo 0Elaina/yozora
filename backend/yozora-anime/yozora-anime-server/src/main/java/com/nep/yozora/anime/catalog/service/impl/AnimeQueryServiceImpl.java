@@ -4,12 +4,9 @@ import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -20,11 +17,9 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
 import com.nep.yozora.anime.catalog.constants.CatalogRedisConstants;
 import com.nep.yozora.anime.catalog.mapper.AnimeMapper;
-import com.nep.yozora.anime.catalog.mapper.AnimeTagMapper;
 import com.nep.yozora.anime.catalog.model.dto.AnimePageQuery;
 import com.nep.yozora.anime.catalog.model.dto.AnimePublicQuery;
 import com.nep.yozora.anime.catalog.model.entity.Anime;
-import com.nep.yozora.anime.catalog.model.entity.AnimeTag;
 import com.nep.yozora.anime.catalog.model.enums.AnimeSortBy;
 import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
 import com.nep.yozora.anime.catalog.model.vo.AnimeCalendarDayVO;
@@ -35,16 +30,8 @@ import com.nep.yozora.anime.catalog.model.vo.AnimeManageDetailVO;
 import com.nep.yozora.anime.catalog.model.vo.AnimeManageListVO;
 import com.nep.yozora.anime.catalog.model.vo.AnimeTagBriefVO;
 import com.nep.yozora.anime.catalog.service.AnimeQueryService;
-import com.nep.yozora.anime.category.mapper.CategoryMapper;
-import com.nep.yozora.anime.category.model.entity.Category;
+import com.nep.yozora.anime.catalog.support.AnimeCatalogLoader;
 import com.nep.yozora.anime.common.config.properties.AnimeCacheProperties;
-import com.nep.yozora.anime.episode.mapper.EpisodeMapper;
-import com.nep.yozora.anime.episode.mapper.model.AnimeEpisodeCount;
-import com.nep.yozora.anime.episode.model.enums.EpisodePublishStatus;
-import com.nep.yozora.anime.api.model.enums.EpisodeType;
-import com.nep.yozora.anime.tag.mapper.TagMapper;
-import com.nep.yozora.anime.tag.model.entity.Tag;
-import com.nep.yozora.anime.tag.model.enums.TagStatus;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.PageResult;
 import com.nep.yozora.common.core.utils.SqlUtils;
@@ -58,13 +45,10 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AnimeQueryServiceImpl implements AnimeQueryService {
     private final AnimeMapper animeMapper;
-    private final AnimeTagMapper animeTagMapper;
-    private final CategoryMapper categoryMapper;
+    private final AnimeCatalogLoader animeCatalogLoader;
     private final FileUrlResolver fileUrlResolver;
     private final RedisHelper redisHelper;
     private final AnimeCacheProperties animeCacheProperties;
-    private final TagMapper tagMapper;
-    private final EpisodeMapper episodeMapper;
 
     /**
      * 按公开检索条件分页查询番剧列表
@@ -260,106 +244,23 @@ public class AnimeQueryServiceImpl implements AnimeQueryService {
                 loadTagMap(List.of(anime), false).getOrDefault(animeId, List.of()));
     }
 
-    /**
-     * 批量加载番剧对应的分类简要信息映射
-     *
-     * @param animes 番剧实体列表
-     * @return 分类 ID 到分类简要视图对象的映射
-     */
     private Map<Long, AnimeCategoryBriefVO> loadCategoryMap(List<Anime> animes) {
-        // 番剧列表为空时直接返回空映射
-        if (animes == null || animes.isEmpty()) {
-            return Map.of();
-        }
-
-        // 提取非空且去重后的分类 ID 列表
-        List<Long> categoryIds = animes.stream().map(Anime::getCategoryId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        if (categoryIds.isEmpty()) {
-            return Map.of();
-        }
-
-        // 批量查询分类并转换为 ID 到简要视图对象的映射
-        List<Category> categories = categoryMapper.selectByIds(categoryIds);
-        return categories.stream()
-                .collect(Collectors.toMap(Category::getId, AnimeCategoryBriefVO::of));
+        return animeCatalogLoader.loadCategoryMap(animes).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> AnimeCategoryBriefVO.of(entry.getValue())));
     }
 
-    /**
-     * 批量加载番剧对应的标签简要信息列表映射
-     *
-     * @param animes      番剧实体列表
-     * @param enabledOnly 是否仅加载启用状态的标签
-     * @return 番剧 ID 到有序标签简要视图对象列表的映射
-     */
     private Map<Long, List<AnimeTagBriefVO>> loadTagMap(List<Anime> animes, boolean enabledOnly) {
-        // 番剧列表为空时直接返回空映射
-        if (animes == null || animes.isEmpty()) {
-            return Map.of();
-        }
-
-        // 提取番剧 ID 并批量查询番剧与标签的关联关系
-        List<Long> animeIds = animes.stream().map(Anime::getId).toList();
-        List<AnimeTag> relations = animeTagMapper.selectList(new LambdaQueryWrapper<AnimeTag>()
-                .in(AnimeTag::getAnimeId, animeIds));
-        if (relations.isEmpty()) {
-            return Map.of();
-        }
-
-        // 去重提取标签 ID，按推荐降序、排序值升序及 ID 升序查询标签
-        List<Long> tagIds = relations.stream().map(AnimeTag::getTagId).distinct().toList();
-        List<Tag> tags = tagMapper.selectList(new LambdaQueryWrapper<Tag>()
-                .in(Tag::getId, tagIds)
-                .eq(enabledOnly, Tag::getStatus, TagStatus.ENABLED)
-                .orderByDesc(Tag::getFeatured)
-                .orderByAsc(Tag::getSortOrder)
-                .orderByAsc(Tag::getId));
-        if (tags.isEmpty()) {
-            return Map.of();
-        }
-
-        // 按番剧 ID 聚合其关联的标签 ID 集合
-        Map<Long, Set<Long>> animeTagIdSetMap = new HashMap<>();
-        for (AnimeTag relation : relations) {
-            animeTagIdSetMap.computeIfAbsent(relation.getAnimeId(), k -> new HashSet<>()).add(relation.getTagId());
-        }
-
-        // 按已排序的标签顺序过滤并组装各番剧的标签视图列表
-        Map<Long, List<AnimeTagBriefVO>> result = new HashMap<>();
-        for (Map.Entry<Long, Set<Long>> entry : animeTagIdSetMap.entrySet()) {
-            result.put(entry.getKey(),
-                    tags.stream()
-                            .filter(tag -> entry.getValue().contains(tag.getId()))
-                            .map(AnimeTagBriefVO::of)
-                            .toList());
-        }
-        return result;
+        return animeCatalogLoader.loadTagMap(animes, enabledOnly).entrySet().stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        entry -> entry.getValue().stream().map(AnimeTagBriefVO::of).toList()));
     }
 
-    /**
-     * 批量加载番剧已发布正片剧集数量映射
-     *
-     * @param animes 番剧列表
-     * @return 番剧ID到已发布正片剧集数量的映射
-     */
     private Map<Long, Integer> loadPublishedEpisodeCountMap(List<Anime> animes) {
-        // 番剧列表为空时直接返回空映射
         if (animes == null || animes.isEmpty()) {
             return Map.of();
         }
-        // 提取去重后的番剧ID列表
-        List<Long> animeIds = animes.stream().map(Anime::getId).distinct().toList();
-
-        // 批量统计各番剧已发布的正片剧集数量
-        List<AnimeEpisodeCount> animeEpisodeCount = episodeMapper.countByAnimeIds(
-                animeIds,
-                EpisodePublishStatus.PUBLISHED,
-                EpisodeType.MAIN);
-        // 转换为番剧ID与数量的映射关系
-        return animeEpisodeCount.stream()
-                .collect(Collectors.toMap(AnimeEpisodeCount::animeId, AnimeEpisodeCount::publishedCount));
+        return animeCatalogLoader.loadPublishedEpisodeCountMap(animes.stream().map(Anime::getId).toList());
     }
 
 }
