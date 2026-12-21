@@ -12,10 +12,12 @@ import com.nep.yozora.anime.api.model.enums.AnimeRegion;
 import com.nep.yozora.anime.api.model.enums.AnimeSeason;
 import com.nep.yozora.anime.api.model.enums.BroadcastStatus;
 import com.nep.yozora.anime.api.model.enums.EpisodeType;
+import com.nep.yozora.anime.episode.constants.EpisodeConstants;
 import com.nep.yozora.anime.sync.provider.bangumi.model.BangumiEpisodePayload;
 import com.nep.yozora.anime.sync.provider.bangumi.model.BangumiSubjectPayload;
 import com.nep.yozora.anime.sync.provider.model.ExternalAnimeDetail;
 import com.nep.yozora.anime.sync.provider.model.ExternalEpisodeDetail;
+import com.nep.yozora.anime.sync.provider.model.ExternalEpisodePage;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -25,7 +27,7 @@ class BangumiFieldMapperTest {
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     @Test
-    void mapsSubjectPayloadWithInfoboxAndTags() {
+    void mapsSubjectPayloadUsingMainEpsOnlyInsteadOfTotalEpisodes() {
         String subjectJson = """
                 {
                   "id": 400602,
@@ -36,7 +38,7 @@ class BangumiFieldMapperTest {
                   "date": "2023-09-29",
                   "platform": "TV",
                   "eps": 28,
-                  "total_episodes": 28,
+                  "total_episodes": 40,
                   "images": {
                     "large": "https://lain.bgm.tv/pic/cover/l/13/c5/400602_ZI8Y9.jpg",
                     "common": "https://lain.bgm.tv/pic/cover/c/13/c5/400602_ZI8Y9.jpg"
@@ -66,62 +68,57 @@ class BangumiFieldMapperTest {
         assertThat(detail.releaseYear()).isEqualTo(2023);
         assertThat(detail.releaseSeason()).isEqualTo(AnimeSeason.SUMMER);
         assertThat(detail.broadcastWeekday()).isEqualTo(DayOfWeek.FRIDAY);
+        // 仅采信正片 eps=28，不把含 SP/OP/ED 的 total_episodes=40 当正片总集数
         assertThat(detail.totalEpisodes()).isEqualTo(28);
         assertThat(detail.coverUrl()).isEqualTo("https://lain.bgm.tv/pic/cover/l/13/c5/400602_ZI8Y9.jpg");
     }
 
     @Test
-    void mapsSupportedEpisodeTypesAndFiltersOpEd() {
-        String episodesJson = """
-                {
-                  "total": 4,
-                  "limit": 100,
-                  "offset": 0,
-                  "data": [
-                    {"id": 101, "type": 0, "name": "冒険の終わり", "name_cn": "冒险的终点", "sort": 1.0, "ep": 1.0, "airdate": "2023-09-29"},
-                    {"id": 102, "type": 1, "name": "SP1", "name_cn": "特别篇", "sort": 1.0, "ep": 0.0, "airdate": "2023-10-06"},
-                    {"id": 103, "type": 2, "name": "勇者", "name_cn": "OP", "sort": 1.0, "ep": 0.0, "airdate": ""},
-                    {"id": 104, "type": 4, "name": "PV1", "name_cn": "", "sort": 1.0, "ep": 0.0, "airdate": ""}
-                  ]
-                }
-                """;
+    void mapsEpisodesWithinExistingBusinessConstraintsAndSortOrderBounds() {
+        String longTitle = "超长标题".repeat(50);
+        String longSummary = "超长简介".repeat(400);
+        BangumiEpisodePayload main = new BangumiEpisodePayload(101L, 0, longTitle, longTitle, 1.0, 1.0, "2023-09-29", longSummary);
+        BangumiEpisodePayload sp = new BangumiEpisodePayload(102L, 1, "SP1", "特别篇", 1.0, 0.0, "2023-10-06", null);
+        BangumiEpisodePayload op = new BangumiEpisodePayload(103L, 2, "OP", "OP", 1.0, 0.0, "", null);
+        BangumiEpisodePayload pv = new BangumiEpisodePayload(104L, 4, "PV1", "", 1.0, 0.0, "", null);
 
-        BangumiEpisodePayload.BangumiEpisodePageResponse page = jsonMapper.readValue(
-                episodesJson, BangumiEpisodePayload.BangumiEpisodePageResponse.class);
-        List<ExternalEpisodeDetail> mapped = page.data().stream()
-                .map(BangumiFieldMapper::toEpisode)
-                .filter(item -> item != null)
-                .toList();
+        ExternalEpisodeDetail mappedMain = BangumiFieldMapper.toEpisode(main);
+        ExternalEpisodeDetail mappedSp = BangumiFieldMapper.toEpisode(sp);
+        ExternalEpisodeDetail mappedOp = BangumiFieldMapper.toEpisode(op);
+        ExternalEpisodeDetail mappedPv = BangumiFieldMapper.toEpisode(pv);
 
-        assertThat(mapped).hasSize(3);
-        assertThat(mapped.get(0).episodeType()).isEqualTo(EpisodeType.MAIN);
-        assertThat(mapped.get(0).episodeNumber()).isEqualTo("1");
-        assertThat(mapped.get(0).title()).isEqualTo("冒险的终点");
-        assertThat(mapped.get(1).episodeType()).isEqualTo(EpisodeType.SP);
-        assertThat(mapped.get(2).episodeType()).isEqualTo(EpisodeType.PV);
-        assertThat(mapped.get(2).title()).isEqualTo("PV1");
+        assertThat(mappedOp).isNull();
+        assertThat(mappedMain.episodeType()).isEqualTo(EpisodeType.MAIN);
+        assertThat(mappedMain.title()).hasSize(EpisodeConstants.MAX_TITLE_LENGTH);
+        assertThat(mappedMain.originalTitle()).hasSize(EpisodeConstants.MAX_ORIGINAL_TITLE_LENGTH);
+        assertThat(mappedMain.summary()).hasSize(EpisodeConstants.MAX_SUMMARY_LENGTH);
+        assertThat(mappedMain.sortOrder()).isBetween(EpisodeConstants.MIN_SORT_ORDER, EpisodeConstants.MAX_SORT_ORDER);
+        assertThat(mappedSp.sortOrder()).isBetween(EpisodeConstants.SP_SORT_BASE, EpisodeConstants.MAX_SORT_ORDER);
+        assertThat(mappedPv.sortOrder()).isBetween(EpisodeConstants.PV_SORT_BASE, EpisodeConstants.MAX_SORT_ORDER);
     }
 
     @Test
-    void derivesUpcomingAiringAndFinishedBroadcastStatus() {
-        LocalDate future = LocalDate.now().plusMonths(2);
-        assertThat(BangumiFieldMapper.deriveBroadcastStatus(future, 12, List.of()))
-                .isEqualTo(BroadcastStatus.UPCOMING);
+    void preservesAiringStatusWhenEpisodeSnapshotIsIncompleteAndAdvancesCursor() {
+        LocalDate oldRelease = LocalDate.now().minusYears(2);
 
-        LocalDate past = LocalDate.now().minusMonths(2);
-        ExternalEpisodeDetail ep1 = ExternalEpisodeDetail.builder()
-                .externalEpisodeId("1").episodeType(EpisodeType.MAIN).episodeNumber("1")
-                .title("ep1").airDate(past).sortOrder(10).build();
-        ExternalEpisodeDetail ep2 = ExternalEpisodeDetail.builder()
-                .externalEpisodeId("2").episodeType(EpisodeType.MAIN).episodeNumber("2")
-                .title("ep2").airDate(LocalDate.now().plusDays(7)).sortOrder(20).build();
-        assertThat(BangumiFieldMapper.deriveBroadcastStatus(past, 12, List.of(ep1, ep2)))
+        // 分集未同步或窗口不完整时，保留既有 AIRING，绝不误判 FINISHED 终止追更
+        assertThat(BangumiFieldMapper.deriveBroadcastStatus(oldRelease, null, null, BroadcastStatus.AIRING))
                 .isEqualTo(BroadcastStatus.AIRING);
+        ExternalEpisodePage partialPage = new ExternalEpisodePage(List.of(), 0, 200, 1100, false);
+        assertThat(BangumiFieldMapper.deriveBroadcastStatus(oldRelease, 1100, partialPage, BroadcastStatus.AIRING))
+                .isEqualTo(BroadcastStatus.AIRING);
+        assertThat(partialPage.nextCursorOffset()).isEqualTo(200);
 
-        ExternalEpisodeDetail finishedEp = ExternalEpisodeDetail.builder()
+        // 拉到末尾时保留尾部回看窗口，既追更后续新集也能刷新近期标题
+        ExternalEpisodePage tailReached = new ExternalEpisodePage(List.of(), 1000, 1100, 1100, true);
+        assertThat(tailReached.nextCursorOffset()).isEqualTo(1050);
+
+        // 仅在拿到从 0 开始的完整快照且全部正片已播时判定 FINISHED
+        ExternalEpisodeDetail ep1 = ExternalEpisodeDetail.builder()
                 .externalEpisodeId("3").episodeType(EpisodeType.MAIN).episodeNumber("1")
                 .title("ep1").airDate(LocalDate.now().minusDays(20)).sortOrder(10).build();
-        assertThat(BangumiFieldMapper.deriveBroadcastStatus(past, 1, List.of(finishedEp)))
+        ExternalEpisodePage fullPage = new ExternalEpisodePage(List.of(ep1), 0, 1, 1, true);
+        assertThat(BangumiFieldMapper.deriveBroadcastStatus(oldRelease, 1, fullPage, BroadcastStatus.AIRING))
                 .isEqualTo(BroadcastStatus.FINISHED);
     }
 }

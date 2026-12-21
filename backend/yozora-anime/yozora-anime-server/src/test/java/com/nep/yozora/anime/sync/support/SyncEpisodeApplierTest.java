@@ -2,19 +2,20 @@ package com.nep.yozora.anime.sync.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.times;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
 
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -54,7 +55,9 @@ class SyncEpisodeApplierTest {
     }
 
     @Test
-    void addsNewDraftEpisodesAndBackfillsMappingForManuallyCreatedEpisode() {
+    @SuppressWarnings("unchecked")
+    void batchesInsertsAndUpdatesWhileSkippingBoundNumberConflict() {
+        // 第1话：未绑定外源的手工分集，允许按编号回退匹配并补写映射
         Episode manualEp1 = new Episode();
         manualEp1.setId(501L);
         manualEp1.setAnimeId(1001L);
@@ -63,34 +66,52 @@ class SyncEpisodeApplierTest {
         manualEp1.setTitle("手工精修第1话");
         manualEp1.setPublishStatus(EpisodePublishStatus.PUBLISHED);
 
-        when(episodeMapper.selectList(any())).thenReturn(List.of(manualEp1));
-        when(mappingMapper.selectList(any())).thenReturn(List.of());
+        // 第2话：已绑定旧外部 ID bgm-ep-2-old，若外部新分集 bgm-ep-2-new 复用编号 "2" 必须跳过保护
+        Episode boundEp2 = new Episode();
+        boundEp2.setId(502L);
+        boundEp2.setAnimeId(1001L);
+        boundEp2.setEpisodeType(EpisodeType.MAIN);
+        boundEp2.setEpisodeNumber("2");
+        boundEp2.setTitle("原有第2话不可被冲突覆盖");
+        boundEp2.setPublishStatus(EpisodePublishStatus.PUBLISHED);
 
-        AtomicLong epSeq = new AtomicLong(600L);
-        when(episodeMapper.insert(any(Episode.class))).thenAnswer(inv -> {
-            Episode ep = inv.getArgument(0);
-            ep.setId(epSeq.incrementAndGet());
-            return 1;
-        });
+        EpisodeExternalMapping ep2Mapping = new EpisodeExternalMapping();
+        ep2Mapping.setAnimeId(1001L);
+        ep2Mapping.setEpisodeId(502L);
+        ep2Mapping.setSource(ExternalSource.BANGUMI);
+        ep2Mapping.setExternalEpisodeId("bgm-ep-2-old");
+
+        when(episodeMapper.selectList(any())).thenReturn(List.of(manualEp1, boundEp2));
+        when(mappingMapper.selectList(any())).thenReturn(List.of(ep2Mapping), List.of(ep2Mapping));
 
         List<ExternalEpisodeDetail> external = List.of(
                 ExternalEpisodeDetail.builder()
                         .externalEpisodeId("bgm-ep-1").episodeType(EpisodeType.MAIN).episodeNumber("1")
                         .title("外部标题1").summary("补齐简介").airDate(LocalDate.of(2023, 9, 29)).sortOrder(10).build(),
                 ExternalEpisodeDetail.builder()
-                        .externalEpisodeId("bgm-ep-2").episodeType(EpisodeType.MAIN).episodeNumber("2")
-                        .title("外部标题2").airDate(LocalDate.of(2023, 10, 6)).sortOrder(20).build());
+                        .externalEpisodeId("bgm-ep-2-new").episodeType(EpisodeType.MAIN).episodeNumber("2")
+                        .title("冲突标题2").summary("冲突简介").airDate(LocalDate.of(2023, 10, 6)).sortOrder(20).build(),
+                ExternalEpisodeDetail.builder()
+                        .externalEpisodeId("bgm-ep-3").episodeType(EpisodeType.MAIN).episodeNumber("3")
+                        .title("新增第3话").airDate(LocalDate.of(2023, 10, 13)).sortOrder(30).build());
 
         SyncEpisodeApplier.EpisodeSyncOutcome outcome = applier.applyEpisodes(
-                1001L, ExternalSource.BANGUMI, external, SyncMode.FILL_MISSING);
+                1001L, ExternalSource.BANGUMI, external, SyncMode.OVERWRITE_METADATA);
 
+        // 新增第3话，更新第1话；第2话因外部 ID 身份冲突被保护跳过
         assertThat(outcome.added()).isEqualTo(1);
         assertThat(outcome.updated()).isEqualTo(1);
         assertThat(outcome.updatedPublishedEpisodeIds()).containsExactly(501L);
-        // 第1话手工标题受 FILL_MISSING 保护不被覆写，空简介被补齐
-        assertThat(manualEp1.getTitle()).isEqualTo("手工精修第1话");
-        assertThat(manualEp1.getSummary()).isEqualTo("补齐简介");
-        // 第1话补写映射 + 第2话新增映射，共插入 2 条分集映射
-        verify(mappingMapper, times(2)).insert(any(EpisodeExternalMapping.class));
+        assertThat(boundEp2.getTitle()).isEqualTo("原有第2话不可被冲突覆盖");
+
+        ArgumentCaptor<Collection<Episode>> insertCaptor = ArgumentCaptor.forClass(Collection.class);
+        verify(episodeMapper).insert(insertCaptor.capture());
+        assertThat(insertCaptor.getValue()).hasSize(1);
+
+        ArgumentCaptor<Collection<EpisodeExternalMapping>> mappingCaptor = ArgumentCaptor.forClass(Collection.class);
+        verify(mappingMapper).insert(mappingCaptor.capture());
+        assertThat(mappingCaptor.getValue()).hasSize(2);
+
+        verify(episodeMapper).updateById(anyCollection());
     }
 }
