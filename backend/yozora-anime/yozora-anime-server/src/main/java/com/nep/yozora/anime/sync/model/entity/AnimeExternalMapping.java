@@ -29,6 +29,7 @@ public class AnimeExternalMapping {
     private String externalId;
     private String externalUrl;
     private Boolean autoSyncEnabled;
+    private Integer episodeSyncOffset;
     private ExternalSyncStatus lastSyncStatus;
     private String lastSyncError;
     private OffsetDateTime lastSyncedAt;

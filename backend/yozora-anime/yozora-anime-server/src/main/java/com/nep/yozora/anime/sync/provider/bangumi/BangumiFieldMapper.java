@@ -19,12 +19,14 @@ import com.nep.yozora.anime.api.model.enums.AnimeRegion;
 import com.nep.yozora.anime.api.model.enums.AnimeSeason;
 import com.nep.yozora.anime.api.model.enums.BroadcastStatus;
 import com.nep.yozora.anime.api.model.enums.EpisodeType;
+import com.nep.yozora.anime.episode.constants.EpisodeConstants;
 import com.nep.yozora.anime.sync.provider.bangumi.model.BangumiCalendarPayload;
 import com.nep.yozora.anime.sync.provider.bangumi.model.BangumiEpisodePayload;
 import com.nep.yozora.anime.sync.provider.bangumi.model.BangumiSubjectPayload;
 import com.nep.yozora.anime.sync.provider.model.ExternalAnimeDetail;
 import com.nep.yozora.anime.sync.provider.model.ExternalAnimeSummary;
 import com.nep.yozora.anime.sync.provider.model.ExternalEpisodeDetail;
+import com.nep.yozora.anime.sync.provider.model.ExternalEpisodePage;
 import com.nep.yozora.anime.sync.provider.model.ExternalTagItem;
 
 import tools.jackson.databind.JsonNode;
@@ -46,7 +48,8 @@ public final class BangumiFieldMapper {
         String originalTitle = cleanTruncate(payload.name(), 120);
         String coverUrl = payload.images() != null ? payload.images().bestCoverUrl() : cleanTruncate(payload.image(), 512);
         LocalDate releaseDate = parseDate(payload.date());
-        Integer totalEpisodes = resolvePositiveEpisodes(payload.totalEpisodes(), payload.eps(), null);
+        // Bangumi 的 total_episodes 包含 SP/OP/ED/PV，正片总集数仅采信 eps 字段
+        Integer totalEpisodes = resolveMainEpisodesCount(payload.eps(), null);
         return ExternalAnimeSummary.builder()
                 .externalId(String.valueOf(payload.id()))
                 .title(title)
@@ -96,14 +99,14 @@ public final class BangumiFieldMapper {
         Integer releaseYear = releaseDate != null ? releaseDate.getYear() : null;
         AnimeSeason releaseSeason = deriveSeason(releaseDate);
         DayOfWeek weekday = parseWeekday(firstInfoboxText(payload.infobox(), "放送星期"));
-        Integer totalEpisodes = resolvePositiveEpisodes(
-                payload.totalEpisodes(),
+        // Bangumi 的 total_episodes 包含 SP/OP/ED/PV，正片总集数仅采信 eps 或 infobox 话数
+        Integer totalEpisodes = resolveMainEpisodesCount(
                 payload.eps(),
                 parsePositiveInt(firstInfoboxText(payload.infobox(), "话数")));
 
         List<ExternalTagItem> tags = extractTags(payload.tags());
         AnimeRegion region = inferRegion(payload.infobox(), tags, payload.name());
-        BroadcastStatus broadcastStatus = deriveBroadcastStatus(releaseDate, totalEpisodes, List.of());
+        BroadcastStatus broadcastStatus = deriveBroadcastStatus(releaseDate, totalEpisodes, null, null);
 
         String coverUrl = payload.images() != null ? payload.images().bestCoverUrl() : cleanTruncate(payload.image(), 512);
         return ExternalAnimeDetail.builder()
@@ -137,66 +140,67 @@ public final class BangumiFieldMapper {
         String primaryTitle = StringUtils.hasText(payload.nameCn())
                 ? payload.nameCn().strip()
                 : (StringUtils.hasText(payload.name()) ? payload.name().strip() : fallbackEpisodeTitle(type, number));
-        String originalTitle = cleanTruncate(payload.name(), 200);
+        String originalTitle = cleanTruncate(payload.name(), EpisodeConstants.MAX_ORIGINAL_TITLE_LENGTH);
         int sortOrder = computeSortOrder(type, payload.sort(), rawNum);
 
         return ExternalEpisodeDetail.builder()
                 .externalEpisodeId(String.valueOf(payload.id()))
                 .episodeType(type)
-                .episodeNumber(cleanTruncate(number, 32))
-                .title(cleanTruncate(primaryTitle, 200))
+                .episodeNumber(cleanTruncate(number, EpisodeConstants.MAX_EPISODE_NUMBER_LENGTH))
+                .title(cleanTruncate(primaryTitle, EpisodeConstants.MAX_TITLE_LENGTH))
                 .originalTitle(originalTitle)
-                .summary(cleanTruncate(payload.desc(), 2000))
+                .summary(cleanTruncate(payload.desc(), EpisodeConstants.MAX_SUMMARY_LENGTH))
                 .airDate(parseDate(payload.airdate()))
                 .sortOrder(sortOrder)
                 .build();
     }
 
     /**
-     * 结合分集播出日期与总集数精确推导连载状态
+     * 结合首播日期、正片总集数、分集完整度与既有连载状态推导最终连载状态
+     * 仅在拿到从 0 开始的完整分集快照且全部正片均已播出时判定 FINISHED；信息不足时保留既有状态，避免长篇连载误退追更
      */
     public static BroadcastStatus deriveBroadcastStatus(
             LocalDate releaseDate,
-            Integer totalEpisodes,
-            List<ExternalEpisodeDetail> episodes) {
+            Integer mainTotalEpisodes,
+            ExternalEpisodePage episodePage,
+            BroadcastStatus existingStatus) {
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
         if (releaseDate != null && releaseDate.isAfter(today)) {
             return BroadcastStatus.UPCOMING;
         }
 
-        List<ExternalEpisodeDetail> mainEpisodes = episodes == null
-                ? List.of()
-                : episodes.stream().filter(ep -> ep.episodeType() == EpisodeType.MAIN).toList();
-        if (!mainEpisodes.isEmpty()) {
-            long airedCount = mainEpisodes.stream()
+        if (episodePage != null && episodePage.isFullSeriesSnapshot()) {
+            List<ExternalEpisodeDetail> mainEpisodes = episodePage.episodes().stream()
+                    .filter(ep -> ep.episodeType() == EpisodeType.MAIN)
+                    .toList();
+            boolean hasUpcomingMain = mainEpisodes.stream()
+                    .anyMatch(ep -> ep.airDate() != null && ep.airDate().isAfter(today));
+            long airedMainCount = mainEpisodes.stream()
                     .filter(ep -> ep.airDate() != null && !ep.airDate().isAfter(today))
                     .count();
-            boolean hasUpcoming = mainEpisodes.stream()
-                    .anyMatch(ep -> ep.airDate() != null && ep.airDate().isAfter(today));
-            if (totalEpisodes != null && totalEpisodes > 0 && airedCount >= totalEpisodes && !hasUpcoming) {
+
+            if (mainTotalEpisodes != null && mainTotalEpisodes > 0
+                    && airedMainCount >= mainTotalEpisodes
+                    && !hasUpcomingMain) {
                 return BroadcastStatus.FINISHED;
             }
-            LocalDate latestAirDate = mainEpisodes.stream()
-                    .map(ExternalEpisodeDetail::airDate)
-                    .filter(d -> d != null)
-                    .max(LocalDate::compareTo)
-                    .orElse(null);
-            if (latestAirDate != null
-                    && latestAirDate.isBefore(today.minusDays(7))
-                    && !hasUpcoming
-                    && (totalEpisodes == null || mainEpisodes.size() >= totalEpisodes)) {
-                return BroadcastStatus.FINISHED;
+            if (hasUpcomingMain) {
+                return BroadcastStatus.AIRING;
             }
-            if (releaseDate != null && releaseDate.isBefore(today.minusYears(1)) && !hasUpcoming) {
+            if (existingStatus == BroadcastStatus.FINISHED) {
                 return BroadcastStatus.FINISHED;
             }
             return BroadcastStatus.AIRING;
         }
 
-        if (releaseDate == null) {
-            return BroadcastStatus.UPCOMING;
+        // 分集未同步或仅为部分窗口快照时，不猜测完结；增量同步保留既有状态，首次导入按是否已开播区分 UPCOMING/AIRING
+        if (existingStatus != null) {
+            if (existingStatus == BroadcastStatus.UPCOMING && releaseDate != null && !releaseDate.isAfter(today)) {
+                return BroadcastStatus.AIRING;
+            }
+            return existingStatus;
         }
-        return releaseDate.isBefore(today.minusMonths(6)) ? BroadcastStatus.FINISHED : BroadcastStatus.AIRING;
+        return releaseDate != null ? BroadcastStatus.AIRING : BroadcastStatus.UPCOMING;
     }
 
     public static AnimeSeason deriveSeason(LocalDate releaseDate) {
@@ -296,13 +300,14 @@ public final class BangumiFieldMapper {
 
     private static int computeSortOrder(EpisodeType type, Double sort, Double ep) {
         double base = sort != null && sort >= 0 ? sort : (ep != null && ep >= 0 ? ep : 0.0);
-        int scaled = (int) Math.min(90_000L, Math.round(base * 10.0));
-        int offset = switch (type) {
-            case MAIN -> 0;
-            case SP -> 100_000;
-            case PV -> 200_000;
+        int scaled = (int) Math.min(EpisodeConstants.MAIN_SORT_MAX, Math.round(base * EpisodeConstants.DEFAULT_SORT_STEP));
+        return switch (type) {
+            case MAIN -> Math.clamp(scaled, EpisodeConstants.MIN_SORT_ORDER, EpisodeConstants.MAIN_SORT_MAX);
+            case SP -> Math.clamp(EpisodeConstants.SP_SORT_BASE + scaled,
+                    EpisodeConstants.SP_SORT_BASE, EpisodeConstants.SP_SORT_MAX);
+            case PV -> Math.clamp(EpisodeConstants.PV_SORT_BASE + scaled,
+                    EpisodeConstants.PV_SORT_BASE, EpisodeConstants.PV_SORT_MAX);
         };
-        return Math.clamp(offset + scaled, 0, 999_999);
     }
 
     private static String resolvePrimaryTitle(String nameCn, String name, String infoboxCn) {
@@ -471,10 +476,7 @@ public final class BangumiFieldMapper {
         return null;
     }
 
-    private static Integer resolvePositiveEpisodes(Integer totalEpisodes, Integer eps, Integer infoboxEps) {
-        if (totalEpisodes != null && totalEpisodes > 0 && totalEpisodes <= 9999) {
-            return totalEpisodes;
-        }
+    private static Integer resolveMainEpisodesCount(Integer eps, Integer infoboxEps) {
         if (eps != null && eps > 0 && eps <= 9999) {
             return eps;
         }

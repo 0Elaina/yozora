@@ -20,6 +20,7 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
+import com.nep.yozora.anime.api.model.enums.BroadcastStatus;
 import com.nep.yozora.anime.common.config.properties.AnimeSyncProperties;
 import com.nep.yozora.anime.sync.model.enums.ExternalSource;
 import com.nep.yozora.anime.sync.provider.AnimeSourceProvider;
@@ -30,6 +31,7 @@ import com.nep.yozora.anime.sync.provider.model.ExternalAnimeDetail;
 import com.nep.yozora.anime.sync.provider.model.ExternalAnimeSummary;
 import com.nep.yozora.anime.sync.provider.model.ExternalCalendarDay;
 import com.nep.yozora.anime.sync.provider.model.ExternalEpisodeDetail;
+import com.nep.yozora.anime.sync.provider.model.ExternalEpisodePage;
 import com.nep.yozora.anime.sync.provider.model.ExternalSearchResult;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.ApiCode;
@@ -73,6 +75,11 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
     @Override
     public ExternalSource source() {
         return ExternalSource.BANGUMI;
+    }
+
+    @Override
+    public String normalizeExternalId(String rawExternalId) {
+        return String.valueOf(parseSubjectId(rawExternalId));
     }
 
     @Override
@@ -168,34 +175,42 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
     }
 
     @Override
-    public List<ExternalEpisodeDetail> getEpisodes(String externalId, int maxEpisodes) {
+    public ExternalEpisodePage getEpisodes(String externalId, int startOffset, int maxEpisodes) {
         long subjectId = parseSubjectId(externalId);
-        int limitCap = Math.max(1, maxEpisodes);
+        int safeStartOffset = Math.max(0, startOffset);
+        int rawBudget = Math.max(1, maxEpisodes);
         List<ExternalEpisodeDetail> collected = new ArrayList<>();
-        int offset = 0;
+        int offset = safeStartOffset;
+        int rawFetched = 0;
+        int rawTotal = 0;
+        boolean reachedEnd = false;
 
-        while (collected.size() < limitCap) {
+        while (rawFetched < rawBudget) {
+            int pageLimit = Math.min(EPISODE_PAGE_LIMIT, rawBudget - rawFetched);
             try {
                 BangumiEpisodePayload.BangumiEpisodePageResponse page = restClient.get()
                         .uri("/v0/episodes?subject_id={subjectId}&limit={limit}&offset={offset}",
-                                subjectId, EPISODE_PAGE_LIMIT, offset)
+                                subjectId, pageLimit, offset)
                         .retrieve()
                         .body(BangumiEpisodePayload.BangumiEpisodePageResponse.class);
                 if (page == null || page.data() == null || page.data().isEmpty()) {
+                    reachedEnd = true;
                     break;
+                }
+                if (page.total() != null && page.total() > 0) {
+                    rawTotal = page.total();
                 }
                 for (BangumiEpisodePayload item : page.data()) {
                     ExternalEpisodeDetail mapped = BangumiFieldMapper.toEpisode(item);
                     if (mapped != null) {
                         collected.add(mapped);
-                        if (collected.size() >= limitCap) {
-                            break;
-                        }
                     }
                 }
-                offset += page.data().size();
-                int total = page.total() != null ? page.total() : 0;
-                if (page.data().size() < EPISODE_PAGE_LIMIT || (total > 0 && offset >= total)) {
+                int pageSize = page.data().size();
+                offset += pageSize;
+                rawFetched += pageSize;
+                if (pageSize < pageLimit || (rawTotal > 0 && offset >= rawTotal)) {
+                    reachedEnd = true;
                     break;
                 }
             } catch (RestClientResponseException ex) {
@@ -205,7 +220,19 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
                 throw new BusinessException(AnimeApiCode.EXTERNAL_SOURCE_UNAVAILABLE, "访问 Bangumi 分集列表失败", ex);
             }
         }
-        return collected;
+        return new ExternalEpisodePage(List.copyOf(collected), safeStartOffset, offset, rawTotal, reachedEnd);
+    }
+
+    @Override
+    public BroadcastStatus resolveBroadcastStatus(
+            ExternalAnimeDetail detail,
+            ExternalEpisodePage episodePage,
+            BroadcastStatus existingStatus) {
+        return BangumiFieldMapper.deriveBroadcastStatus(
+                detail.releaseDate(),
+                detail.totalEpisodes(),
+                episodePage,
+                existingStatus);
     }
 
     private long parseSubjectId(String externalId) {

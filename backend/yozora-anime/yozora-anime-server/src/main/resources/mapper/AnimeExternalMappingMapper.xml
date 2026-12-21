@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nep.yozora.anime.sync.mapper.AnimeExternalMappingMapper">
+
+    <select id="selectByIdForUpdate" resultType="com.nep.yozora.anime.sync.model.entity.AnimeExternalMapping">
+        SELECT *
+        FROM anime_external_mappings
+        WHERE id = #{id}
+        FOR UPDATE
+    </select>
+
+    <select id="selectScheduledSyncTargets" resultType="com.nep.yozora.anime.sync.model.entity.AnimeExternalMapping">
+        SELECT m.*
+        FROM anime_external_mappings m
+        INNER JOIN animes a ON a.id = m.anime_id
+        WHERE m.source = #{source}
+          AND m.auto_sync_enabled = TRUE
+          AND a.deleted_at IS NULL
+          AND a.broadcast_status IN ('UPCOMING', 'AIRING')
+        ORDER BY m.last_synced_at ASC NULLS FIRST, m.id ASC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

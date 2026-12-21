@@ -539,6 +539,7 @@ COMMENT ON COLUMN episode_videos.updated_at IS '更新时间 (UTC)';
 | `external_id` | `VARCHAR(64)` | `NOT NULL` | 外部源条目 ID（如 Bangumi Subject ID） |
 | `external_url` | `VARCHAR(512)` | | 外部源详情页链接 |
 | `auto_sync_enabled` | `BOOLEAN` | `NOT NULL, DEFAULT TRUE` | 是否允许定时自动追更 |
+| `episode_sync_offset` | `INTEGER` | `NOT NULL, DEFAULT 0` | 分集增量拉取分页游标偏移（支持长篇连载跨次推进与尾部回看） |
 | `last_sync_status` | `VARCHAR(32)` | | 最近一次同步状态：`SUCCEEDED`=成功，`FAILED`=失败 |
 | `last_sync_error` | `VARCHAR(500)` | | 最近一次同步失败原因摘要 |
 | `last_synced_at` | `TIMESTAMPTZ` | | 最近一次同步时间（UTC） |
@@ -569,6 +570,7 @@ CREATE TABLE anime_external_mappings (
     external_id VARCHAR(64) NOT NULL,
     external_url VARCHAR(512),
     auto_sync_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    episode_sync_offset INTEGER NOT NULL DEFAULT 0,
     last_sync_status VARCHAR(32),
     last_sync_error VARCHAR(500),
     last_synced_at TIMESTAMPTZ,
@@ -588,6 +590,7 @@ COMMENT ON COLUMN anime_external_mappings.source IS '外部数据源标识';
 COMMENT ON COLUMN anime_external_mappings.external_id IS '外部源条目 ID';
 COMMENT ON COLUMN anime_external_mappings.external_url IS '外部源详情页链接';
 COMMENT ON COLUMN anime_external_mappings.auto_sync_enabled IS '是否允许定时自动追更';
+COMMENT ON COLUMN anime_external_mappings.episode_sync_offset IS '分集增量拉取分页游标偏移';
 COMMENT ON COLUMN anime_external_mappings.last_sync_status IS '最近一次同步结果状态';
 COMMENT ON COLUMN anime_external_mappings.last_sync_error IS '最近一次同步失败原因';
 COMMENT ON COLUMN anime_external_mappings.last_synced_at IS '最近一次同步时间 (UTC)';

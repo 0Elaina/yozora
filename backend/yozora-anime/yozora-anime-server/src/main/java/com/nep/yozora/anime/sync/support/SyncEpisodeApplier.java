@@ -4,11 +4,11 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.nep.yozora.anime.api.model.enums.EpisodeType;
 import com.nep.yozora.anime.episode.mapper.EpisodeMapper;
 import com.nep.yozora.anime.episode.model.entity.Episode;
@@ -32,13 +32,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 外部源分集增量合并与映射落库协作者
- * 仅新增缺失分集（默认 DRAFT）与按策略补缺/更新文本字段，严禁变更上下架状态、排序或删除已有分集与视频
+ * 外部源分集增量合并与批量落库协作者
+ * 严格遵循外部 ID 身份绑定（编号回退仅允许匹配未绑定分集，冲突直接跳过保护既有视频），并在内存完成计算后分批持久化
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class SyncEpisodeApplier {
+
+    private static final int PERSIST_BATCH_SIZE = 100;
 
     private final EpisodeMapper episodeMapper;
     private final EpisodeExternalMappingMapper episodeExternalMappingMapper;
@@ -77,7 +79,7 @@ public class SyncEpisodeApplier {
             }
         }
 
-        // 批量检查传入外部剧集 ID 是否已被其他番剧占用，避免在 PostgreSQL 事务内触发唯一约束中止事务
+        // 批量检查外部剧集 ID 是否已被其他番剧占用，避免事务内唯一约束报错
         List<String> incomingExternalIds = externalEpisodes.stream()
                 .map(ExternalEpisodeDetail::externalEpisodeId)
                 .filter(StringUtils::hasText)
@@ -93,8 +95,10 @@ public class SyncEpisodeApplier {
                         .map(EpisodeExternalMapping::getExternalEpisodeId)
                         .collect(Collectors.toSet());
 
-        int added = 0;
-        int updated = 0;
+        List<Episode> episodesToInsert = new ArrayList<>();
+        List<EpisodeExternalMapping> mappingsToInsert = new ArrayList<>();
+        List<Episode> episodesToUpdate = new ArrayList<>();
+        Set<Long> queuedUpdateIds = new HashSet<>();
         List<Long> updatedPublishedEpisodeIds = new ArrayList<>();
         OffsetDateTime now = TimeUtils.utcNow();
 
@@ -103,38 +107,71 @@ public class SyncEpisodeApplier {
                 continue;
             }
             String key = typeNumberKey(ext.episodeType(), ext.episodeNumber());
-            Episode existing = episodeByExternalId.get(ext.externalEpisodeId());
+            Episode existing = StringUtils.hasText(ext.externalEpisodeId())
+                    ? episodeByExternalId.get(ext.externalEpisodeId())
+                    : null;
+
             if (existing == null) {
-                existing = episodeByTypeNumber.get(key);
+                Episode byTypeNumber = episodeByTypeNumber.get(key);
+                if (byTypeNumber != null) {
+                    // 仅允许尚未绑定任何外部分集的本地手工分集参与编号回退匹配；已绑定其他外部分集时视为编号冲突，直接跳过保护既有分集与视频
+                    if (mappedExternalIdByEpisodeId.containsKey(byTypeNumber.getId())) {
+                        log.warn("跳过分集编号冲突条目，保护已绑定本地分集: animeId={}, incomingExternalId={}, conflictEpisodeId={}, boundExternalId={}, type={}, number={}",
+                                animeId, ext.externalEpisodeId(), byTypeNumber.getId(),
+                                mappedExternalIdByEpisodeId.get(byTypeNumber.getId()),
+                                ext.episodeType(), ext.episodeNumber());
+                        continue;
+                    }
+                    existing = byTypeNumber;
+                }
             }
 
             if (existing == null) {
-                Episode created = buildDraftEpisode(animeId, ext);
-                episodeMapper.insert(created);
+                Episode created = buildDraftEpisode(animeId, ext, now);
+                episodesToInsert.add(created);
                 episodeById.put(created.getId(), created);
                 episodeByTypeNumber.put(key, created);
-                ensureEpisodeMapping(animeId, created.getId(), source, ext.externalEpisodeId(),
-                        episodeByExternalId, mappedExternalIdByEpisodeId, occupiedExternalIds, created);
-                added++;
+                queueMappingIfEligible(animeId, created.getId(), source, ext.externalEpisodeId(),
+                        episodeByExternalId, mappedExternalIdByEpisodeId, occupiedExternalIds, created,
+                        mappingsToInsert);
                 continue;
             }
 
-            ensureEpisodeMapping(animeId, existing.getId(), source, ext.externalEpisodeId(),
-                    episodeByExternalId, mappedExternalIdByEpisodeId, occupiedExternalIds, existing);
+            queueMappingIfEligible(animeId, existing.getId(), source, ext.externalEpisodeId(),
+                    episodeByExternalId, mappedExternalIdByEpisodeId, occupiedExternalIds, existing,
+                    mappingsToInsert);
 
-            if (updateExistingEpisodeIfNeeded(existing, ext, syncMode, now)) {
-                updated++;
+            if (applyChangesInMemory(existing, ext, syncMode, now) && queuedUpdateIds.add(existing.getId())) {
+                episodesToUpdate.add(existing);
                 if (existing.getPublishStatus() == EpisodePublishStatus.PUBLISHED) {
                     updatedPublishedEpisodeIds.add(existing.getId());
                 }
             }
         }
 
-        return new EpisodeSyncOutcome(added, updated, List.copyOf(updatedPublishedEpisodeIds));
+        // 在事务内分批持久化新增分集、映射及变更记录，避免循环单条写入
+        for (int start = 0; start < episodesToInsert.size(); start += PERSIST_BATCH_SIZE) {
+            int end = Math.min(start + PERSIST_BATCH_SIZE, episodesToInsert.size());
+            episodeMapper.insert(episodesToInsert.subList(start, end));
+        }
+        for (int start = 0; start < mappingsToInsert.size(); start += PERSIST_BATCH_SIZE) {
+            int end = Math.min(start + PERSIST_BATCH_SIZE, mappingsToInsert.size());
+            episodeExternalMappingMapper.insert(mappingsToInsert.subList(start, end));
+        }
+        for (int start = 0; start < episodesToUpdate.size(); start += PERSIST_BATCH_SIZE) {
+            int end = Math.min(start + PERSIST_BATCH_SIZE, episodesToUpdate.size());
+            episodeMapper.updateById(episodesToUpdate.subList(start, end));
+        }
+
+        return new EpisodeSyncOutcome(
+                episodesToInsert.size(),
+                episodesToUpdate.size(),
+                List.copyOf(updatedPublishedEpisodeIds));
     }
 
-    private Episode buildDraftEpisode(Long animeId, ExternalEpisodeDetail ext) {
+    private Episode buildDraftEpisode(Long animeId, ExternalEpisodeDetail ext, OffsetDateTime now) {
         Episode episode = new Episode();
+        episode.setId(IdWorker.getId());
         episode.setAnimeId(animeId);
         episode.setEpisodeType(ext.episodeType());
         episode.setEpisodeNumber(ext.episodeNumber().strip());
@@ -144,10 +181,12 @@ public class SyncEpisodeApplier {
         episode.setAirDate(ext.airDate());
         episode.setSortOrder(ext.sortOrder());
         episode.setPublishStatus(EpisodePublishStatus.DRAFT);
+        episode.setCreatedAt(now);
+        episode.setUpdatedAt(now);
         return episode;
     }
 
-    private void ensureEpisodeMapping(
+    private void queueMappingIfEligible(
             Long animeId,
             Long episodeId,
             ExternalSource source,
@@ -155,7 +194,8 @@ public class SyncEpisodeApplier {
             Map<String, Episode> episodeByExternalId,
             Map<Long, String> mappedExternalIdByEpisodeId,
             Set<String> occupiedExternalIds,
-            Episode episode) {
+            Episode episode,
+            List<EpisodeExternalMapping> mappingsToInsert) {
         if (!StringUtils.hasText(externalEpisodeId)
                 || mappedExternalIdByEpisodeId.containsKey(episodeId)
                 || episodeByExternalId.containsKey(externalEpisodeId)
@@ -163,16 +203,17 @@ public class SyncEpisodeApplier {
             return;
         }
         EpisodeExternalMapping mapping = new EpisodeExternalMapping();
+        mapping.setId(IdWorker.getId());
         mapping.setAnimeId(animeId);
         mapping.setEpisodeId(episodeId);
         mapping.setSource(source);
         mapping.setExternalEpisodeId(externalEpisodeId);
-        episodeExternalMappingMapper.insert(mapping);
+        mappingsToInsert.add(mapping);
         episodeByExternalId.put(externalEpisodeId, episode);
         mappedExternalIdByEpisodeId.put(episodeId, externalEpisodeId);
     }
 
-    private boolean updateExistingEpisodeIfNeeded(
+    private boolean applyChangesInMemory(
             Episode existing,
             ExternalEpisodeDetail ext,
             SyncMode syncMode,
@@ -190,18 +231,11 @@ public class SyncEpisodeApplier {
             return false;
         }
 
-        episodeMapper.update(null, new LambdaUpdateWrapper<Episode>()
-                .eq(Episode::getId, existing.getId())
-                .isNull(Episode::getDeletedAt)
-                .set(Episode::getTitle, newTitle)
-                .set(Episode::getOriginalTitle, newOriginalTitle)
-                .set(Episode::getSummary, newSummary)
-                .set(Episode::getAirDate, newAirDate)
-                .set(Episode::getUpdatedAt, now));
         existing.setTitle(newTitle);
         existing.setOriginalTitle(newOriginalTitle);
         existing.setSummary(newSummary);
         existing.setAirDate(newAirDate);
+        existing.setUpdatedAt(now);
         return true;
     }
 

@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -31,11 +32,10 @@ import com.nep.yozora.anime.sync.model.vo.ExternalCalendarDayVO;
 import com.nep.yozora.anime.sync.model.vo.ExternalEpisodePreviewVO;
 import com.nep.yozora.anime.sync.provider.AnimeSourceProvider;
 import com.nep.yozora.anime.sync.provider.AnimeSourceProviderRegistry;
-import com.nep.yozora.anime.sync.provider.bangumi.BangumiFieldMapper;
 import com.nep.yozora.anime.sync.provider.model.ExternalAnimeDetail;
 import com.nep.yozora.anime.sync.provider.model.ExternalAnimeSummary;
 import com.nep.yozora.anime.sync.provider.model.ExternalCalendarDay;
-import com.nep.yozora.anime.sync.provider.model.ExternalEpisodeDetail;
+import com.nep.yozora.anime.sync.provider.model.ExternalEpisodePage;
 import com.nep.yozora.anime.sync.provider.model.ExternalSearchResult;
 import com.nep.yozora.anime.sync.provider.model.ExternalTagItem;
 import com.nep.yozora.anime.sync.service.AnimeExternalQueryService;
@@ -58,6 +58,7 @@ public class AnimeExternalQueryServiceImpl implements AnimeExternalQueryService 
     private final AnimeMapper animeMapper;
     private final SyncTaxonomyResolver taxonomyResolver;
     private final AnimeSyncProperties syncProperties;
+    private final TransactionTemplate transactionTemplate;
 
     @Override
     public PageResult<ExternalAnimeCandidateVO> searchExternal(ExternalSearchQuery query) {
@@ -102,11 +103,11 @@ public class AnimeExternalQueryServiceImpl implements AnimeExternalQueryService 
     public ExternalAnimePreviewVO previewExternal(ExternalSource source, String externalId) {
         ExternalSource resolved = source != null ? source : ExternalSource.BANGUMI;
         AnimeSourceProvider provider = providerRegistry.getRequired(resolved);
-        ExternalAnimeDetail detail = provider.getSubjectDetail(externalId);
-        List<ExternalEpisodeDetail> episodes = provider.getEpisodes(
-                detail.externalId(), syncProperties.maxEpisodesPerAnime());
-        BroadcastStatus status = BangumiFieldMapper.deriveBroadcastStatus(
-                detail.releaseDate(), detail.totalEpisodes(), episodes);
+        String normalizedExternalId = provider.normalizeExternalId(externalId);
+        ExternalAnimeDetail detail = provider.getSubjectDetail(normalizedExternalId);
+        ExternalEpisodePage episodePage = provider.getEpisodes(
+                detail.externalId(), 0, syncProperties.maxEpisodesPerAnime());
+        BroadcastStatus status = provider.resolveBroadcastStatus(detail, episodePage, null);
 
         Long localAnimeId = findImportedAnimeIds(resolved, List.of(detail.externalId())).get(detail.externalId());
         List<String> matchedLocalTags = taxonomyResolver.findMatchedLocalTagNames(detail.tags());
@@ -137,8 +138,8 @@ public class AnimeExternalQueryServiceImpl implements AnimeExternalQueryService 
                 .matchedLocalTags(matchedLocalTags)
                 .imported(localAnimeId != null)
                 .localAnimeId(localAnimeId != null ? String.valueOf(localAnimeId) : null)
-                .episodeCount(episodes.size())
-                .episodes(episodes.stream().map(ExternalEpisodePreviewVO::of).toList())
+                .episodeCount(episodePage.episodes().size())
+                .episodes(episodePage.episodes().stream().map(ExternalEpisodePreviewVO::of).toList())
                 .build();
     }
 
@@ -158,76 +159,85 @@ public class AnimeExternalQueryServiceImpl implements AnimeExternalQueryService 
 
     @Override
     public AnimeExternalMappingVO saveMapping(Long animeId, SaveExternalMappingRequest request) {
-        requireActiveAnimeExists(animeId);
         ExternalSource source = request.resolvedSource();
-        String externalId = request.externalId().strip();
+        AnimeSourceProvider provider = providerRegistry.getRequired(source);
+        String externalId = provider.normalizeExternalId(request.externalId());
         String externalUrl = StringUtils.hasText(request.externalUrl())
                 ? request.externalUrl().strip()
                 : defaultExternalUrl(source, externalId);
         boolean autoSyncEnabled = request.resolvedAutoSyncEnabled();
 
-        // 校验该外部条目未被其他番剧绑定
-        AnimeExternalMapping occupied = animeExternalMappingMapper.selectOne(
-                new LambdaQueryWrapper<AnimeExternalMapping>()
-                        .eq(AnimeExternalMapping::getSource, source)
-                        .eq(AnimeExternalMapping::getExternalId, externalId));
-        if (occupied != null && !Objects.equals(occupied.getAnimeId(), animeId)) {
-            throw new BusinessException(AnimeApiCode.EXTERNAL_ANIME_ALREADY_IMPORTED);
-        }
-
-        AnimeExternalMapping existing = animeExternalMappingMapper.selectOne(
-                new LambdaQueryWrapper<AnimeExternalMapping>()
-                        .eq(AnimeExternalMapping::getAnimeId, animeId)
-                        .eq(AnimeExternalMapping::getSource, source));
-        if (existing == null) {
-            AnimeExternalMapping created = new AnimeExternalMapping();
-            created.setAnimeId(animeId);
-            created.setSource(source);
-            created.setExternalId(externalId);
-            created.setExternalUrl(externalUrl);
-            created.setAutoSyncEnabled(autoSyncEnabled);
-            try {
-                animeExternalMappingMapper.insert(created);
-            } catch (DuplicateKeyException ex) {
-                throw new BusinessException(AnimeApiCode.EXTERNAL_ANIME_ALREADY_IMPORTED);
-            }
-            return AnimeExternalMappingVO.of(created);
-        }
-
-        boolean externalChanged = !Objects.equals(existing.getExternalId(), externalId);
         try {
-            animeExternalMappingMapper.update(null, new LambdaUpdateWrapper<AnimeExternalMapping>()
-                    .eq(AnimeExternalMapping::getId, existing.getId())
-                    .set(AnimeExternalMapping::getExternalId, externalId)
-                    .set(AnimeExternalMapping::getExternalUrl, externalUrl)
-                    .set(AnimeExternalMapping::getAutoSyncEnabled, autoSyncEnabled)
-                    .set(AnimeExternalMapping::getUpdatedAt, TimeUtils.utcNow()));
+            AnimeExternalMapping saved = transactionTemplate.execute(status -> {
+                requireActiveAnimeExists(animeId);
+                // 校验该规范化外部条目未被其他番剧绑定
+                AnimeExternalMapping occupied = animeExternalMappingMapper.selectOne(
+                        new LambdaQueryWrapper<AnimeExternalMapping>()
+                                .eq(AnimeExternalMapping::getSource, source)
+                                .eq(AnimeExternalMapping::getExternalId, externalId));
+                if (occupied != null && !Objects.equals(occupied.getAnimeId(), animeId)) {
+                    throw new BusinessException(AnimeApiCode.EXTERNAL_ANIME_ALREADY_IMPORTED);
+                }
+
+                AnimeExternalMapping existing = animeExternalMappingMapper.selectOne(
+                        new LambdaQueryWrapper<AnimeExternalMapping>()
+                                .eq(AnimeExternalMapping::getAnimeId, animeId)
+                                .eq(AnimeExternalMapping::getSource, source));
+                if (existing == null) {
+                    AnimeExternalMapping created = new AnimeExternalMapping();
+                    created.setAnimeId(animeId);
+                    created.setSource(source);
+                    created.setExternalId(externalId);
+                    created.setExternalUrl(externalUrl);
+                    created.setAutoSyncEnabled(autoSyncEnabled);
+                    created.setEpisodeSyncOffset(0);
+                    animeExternalMappingMapper.insert(created);
+                    return created;
+                }
+
+                boolean externalChanged = !Objects.equals(existing.getExternalId(), externalId);
+                LambdaUpdateWrapper<AnimeExternalMapping> update = new LambdaUpdateWrapper<AnimeExternalMapping>()
+                        .eq(AnimeExternalMapping::getId, existing.getId())
+                        .set(AnimeExternalMapping::getExternalId, externalId)
+                        .set(AnimeExternalMapping::getExternalUrl, externalUrl)
+                        .set(AnimeExternalMapping::getAutoSyncEnabled, autoSyncEnabled)
+                        .set(AnimeExternalMapping::getUpdatedAt, TimeUtils.utcNow());
+                if (externalChanged) {
+                    update.set(AnimeExternalMapping::getEpisodeSyncOffset, 0)
+                            .set(AnimeExternalMapping::getLastSyncStatus, null)
+                            .set(AnimeExternalMapping::getLastSyncError, null)
+                            .set(AnimeExternalMapping::getLastSyncedAt, null);
+                }
+                animeExternalMappingMapper.update(null, update);
+
+                if (externalChanged) {
+                    episodeExternalMappingMapper.delete(new LambdaQueryWrapper<EpisodeExternalMapping>()
+                            .eq(EpisodeExternalMapping::getAnimeId, animeId)
+                            .eq(EpisodeExternalMapping::getSource, source));
+                }
+                return animeExternalMappingMapper.selectById(existing.getId());
+            });
+            return AnimeExternalMappingVO.of(saved);
         } catch (DuplicateKeyException ex) {
             throw new BusinessException(AnimeApiCode.EXTERNAL_ANIME_ALREADY_IMPORTED);
         }
-        if (externalChanged) {
-            episodeExternalMappingMapper.delete(new LambdaQueryWrapper<EpisodeExternalMapping>()
-                    .eq(EpisodeExternalMapping::getAnimeId, animeId)
-                    .eq(EpisodeExternalMapping::getSource, source));
-        }
-
-        AnimeExternalMapping refreshed = animeExternalMappingMapper.selectById(existing.getId());
-        return AnimeExternalMappingVO.of(refreshed);
     }
 
     @Override
     public void deleteMapping(Long animeId, ExternalSource source) {
-        requireActiveAnimeExists(animeId);
         ExternalSource resolved = source != null ? source : ExternalSource.BANGUMI;
-        int deleted = animeExternalMappingMapper.delete(new LambdaQueryWrapper<AnimeExternalMapping>()
-                .eq(AnimeExternalMapping::getAnimeId, animeId)
-                .eq(AnimeExternalMapping::getSource, resolved));
-        if (deleted == 0) {
-            throw new BusinessException(AnimeApiCode.EXTERNAL_MAPPING_NOT_FOUND);
-        }
-        episodeExternalMappingMapper.delete(new LambdaQueryWrapper<EpisodeExternalMapping>()
-                .eq(EpisodeExternalMapping::getAnimeId, animeId)
-                .eq(EpisodeExternalMapping::getSource, resolved));
+        transactionTemplate.executeWithoutResult(status -> {
+            requireActiveAnimeExists(animeId);
+            int deleted = animeExternalMappingMapper.delete(new LambdaQueryWrapper<AnimeExternalMapping>()
+                    .eq(AnimeExternalMapping::getAnimeId, animeId)
+                    .eq(AnimeExternalMapping::getSource, resolved));
+            if (deleted == 0) {
+                throw new BusinessException(AnimeApiCode.EXTERNAL_MAPPING_NOT_FOUND);
+            }
+            episodeExternalMappingMapper.delete(new LambdaQueryWrapper<EpisodeExternalMapping>()
+                    .eq(EpisodeExternalMapping::getAnimeId, animeId)
+                    .eq(EpisodeExternalMapping::getSource, resolved));
+        });
     }
 
     private Map<String, Long> findImportedAnimeIds(ExternalSource source, Collection<String> externalIds) {
