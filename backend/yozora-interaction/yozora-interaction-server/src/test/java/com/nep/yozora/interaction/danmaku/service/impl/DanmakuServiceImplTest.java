@@ -34,6 +34,7 @@ import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.response.ApiResponse;
 import com.nep.yozora.interaction.api.constants.InteractionApiCode;
+import com.nep.yozora.interaction.common.mq.InteractionEventPublisher;
 import com.nep.yozora.interaction.danmaku.config.InteractionDanmakuProperties;
 import com.nep.yozora.interaction.danmaku.mapper.DanmakuMapper;
 import com.nep.yozora.interaction.danmaku.model.dto.SendDanmakuRequest;
@@ -58,6 +59,9 @@ class DanmakuServiceImplTest {
     @Mock
     private TransactionTemplate transactionTemplate;
 
+    @Mock
+    private InteractionEventPublisher interactionEventPublisher;
+
     private DanmakuServiceImpl danmakuService;
 
     @BeforeAll
@@ -72,7 +76,8 @@ class DanmakuServiceImplTest {
                 animeStatsMapper,
                 episodeInternalClient,
                 new InteractionDanmakuProperties(3000),
-                transactionTemplate);
+                transactionTemplate,
+                interactionEventPublisher);
     }
 
     @Test

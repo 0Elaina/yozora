@@ -29,6 +29,7 @@ import com.nep.yozora.common.core.utils.ResponseUtils;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.utils.PageUtils;
 import com.nep.yozora.interaction.api.constants.InteractionApiCode;
+import com.nep.yozora.interaction.common.mq.InteractionEventPublisher;
 import com.nep.yozora.interaction.like.mapper.ContentLikeMapper;
 import com.nep.yozora.interaction.like.model.enums.LikeTargetType;
 import com.nep.yozora.interaction.review.mapper.AnimeReviewMapper;
@@ -57,6 +58,7 @@ public class ReviewServiceImpl implements ReviewService {
     private final AnimeInternalClient animeInternalClient;
     private final UserInternalClient userInternalClient;
     private final TransactionTemplate transactionTemplate;
+    private final InteractionEventPublisher interactionEventPublisher;
 
     /**
      * 普通用户幂等发表或修改指定已上架番剧的个人评分与短评
@@ -92,6 +94,7 @@ public class ReviewServiceImpl implements ReviewService {
                             .eq(AnimeReview::getId, existing.getId()));
                     if (scoreDelta != 0) {
                         animeStatsMapper.adjustRatingScoreSum(animeId, scoreDelta, now);
+                        interactionEventPublisher.publishAnimeStatsChangedQuietly(animeId);
                     }
                     existing.setScore(request.score());
                     existing.setContent(request.content());
@@ -108,6 +111,7 @@ public class ReviewServiceImpl implements ReviewService {
                 review.setStatus(ReviewStatus.NORMAL);
                 animeReviewMapper.insert(review);
                 animeStatsMapper.incrementRatingStats(animeId, request.score(), now);
+                interactionEventPublisher.publishAnimeStatsChangedQuietly(animeId);
                 return MyReviewSummaryVO.of(review);
             });
         } catch (DuplicateKeyException ex) {
@@ -143,6 +147,7 @@ public class ReviewServiceImpl implements ReviewService {
                 .set(AnimeReview::getUpdatedAt, now)
                 .eq(AnimeReview::getId, reviewId));
         animeStatsMapper.decrementRatingStats(review.getAnimeId(), review.getScore(), now);
+        interactionEventPublisher.publishAnimeStatsChangedQuietly(review.getAnimeId());
     }
 
     /**

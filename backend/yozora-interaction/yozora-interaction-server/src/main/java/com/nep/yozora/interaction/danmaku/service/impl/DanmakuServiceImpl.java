@@ -15,6 +15,7 @@ import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.response.ApiResponse;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.interaction.api.constants.InteractionApiCode;
+import com.nep.yozora.interaction.common.mq.InteractionEventPublisher;
 import com.nep.yozora.interaction.danmaku.config.InteractionDanmakuProperties;
 import com.nep.yozora.interaction.danmaku.mapper.DanmakuMapper;
 import com.nep.yozora.interaction.danmaku.model.dto.SendDanmakuRequest;
@@ -35,6 +36,7 @@ public class DanmakuServiceImpl implements DanmakuService {
     private final EpisodeInternalClient episodeInternalClient;
     private final InteractionDanmakuProperties interactionDanmakuProperties;
     private final TransactionTemplate transactionTemplate;
+    private final InteractionEventPublisher interactionEventPublisher;
 
     /**
      * 按分集拉取最新 N 条正常弹幕并按时间轴正序返回
@@ -91,6 +93,7 @@ public class DanmakuServiceImpl implements DanmakuService {
         transactionTemplate.executeWithoutResult(status -> {
             danmakuMapper.insert(danmaku);
             animeStatsMapper.incrementDanmakuCount(episode.animeId(), 1, now);
+            interactionEventPublisher.publishAnimeStatsChangedQuietly(episode.animeId());
         });
 
         return DanmakuVO.of(danmaku, userId);
@@ -126,5 +129,6 @@ public class DanmakuServiceImpl implements DanmakuService {
             throw new BusinessException(InteractionApiCode.DANMAKU_NOT_FOUND);
         }
         animeStatsMapper.decrementDanmakuCount(danmaku.getAnimeId(), 1, now);
+        interactionEventPublisher.publishAnimeStatsChangedQuietly(danmaku.getAnimeId());
     }
 }

@@ -22,6 +22,7 @@ import com.nep.yozora.common.core.response.PageResult;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.utils.PageUtils;
 import com.nep.yozora.interaction.api.constants.InteractionApiCode;
+import com.nep.yozora.interaction.common.mq.InteractionEventPublisher;
 import com.nep.yozora.interaction.favorite.mapper.UserFavoriteMapper;
 import com.nep.yozora.interaction.favorite.model.entity.UserFavorite;
 import com.nep.yozora.interaction.favorite.model.vo.FavoriteItemVO;
@@ -37,6 +38,7 @@ public class FavoriteServiceImpl implements FavoriteService {
     private final AnimeStatsMapper animeStatsMapper;
     private final AnimeInternalClient animeInternalClient;
     private final TransactionTemplate transactionTemplate;
+    private final InteractionEventPublisher interactionEventPublisher;
 
     /**
      * 幂等收藏指定番剧
@@ -59,6 +61,7 @@ public class FavoriteServiceImpl implements FavoriteService {
             int inserted = favoriteMapper.insertIgnore(userId, animeId, now);
             if (inserted > 0) {
                 animeStatsMapper.incrementFavoriteCount(animeId, now);
+                interactionEventPublisher.publishAnimeStatsChangedQuietly(animeId);
             }
         });
     }
@@ -78,6 +81,7 @@ public class FavoriteServiceImpl implements FavoriteService {
                 .eq(UserFavorite::getAnimeId, animeId));
         if (deleted > 0) {
             animeStatsMapper.decrementFavoriteCount(animeId, TimeUtils.utcNow());
+            interactionEventPublisher.publishAnimeStatsChangedQuietly(animeId);
         }
     }
 

@@ -34,6 +34,7 @@ import com.nep.yozora.interaction.comment.model.entity.Comment;
 import com.nep.yozora.interaction.comment.model.enums.CommentStatus;
 import com.nep.yozora.interaction.comment.model.enums.CommentTargetType;
 import com.nep.yozora.interaction.comment.model.vo.CommentManageItemVO;
+import com.nep.yozora.interaction.common.mq.InteractionEventPublisher;
 import com.nep.yozora.interaction.common.support.InternalSummarySupport;
 import com.nep.yozora.interaction.stats.mapper.AnimeStatsMapper;
 import com.nep.yozora.interaction.stats.model.dto.AnimeCountDelta;
@@ -51,11 +52,15 @@ class CommentManageServiceImplTest {
     @Mock
     private InternalSummarySupport internalSummarySupport;
 
+    @Mock
+    private InteractionEventPublisher interactionEventPublisher;
+
     private CommentManageServiceImpl manageService;
 
     @BeforeEach
     void setUp() {
-        manageService = new CommentManageServiceImpl(commentMapper, animeStatsMapper, internalSummarySupport);
+        manageService = new CommentManageServiceImpl(
+                commentMapper, animeStatsMapper, internalSummarySupport, interactionEventPublisher);
     }
 
     @Test

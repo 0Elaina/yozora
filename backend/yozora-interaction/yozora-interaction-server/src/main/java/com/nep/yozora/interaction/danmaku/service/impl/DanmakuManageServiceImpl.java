@@ -25,6 +25,7 @@ import com.nep.yozora.common.core.utils.SqlUtils;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.utils.PageUtils;
 import com.nep.yozora.interaction.api.constants.InteractionApiCode;
+import com.nep.yozora.interaction.common.mq.InteractionEventPublisher;
 import com.nep.yozora.interaction.danmaku.mapper.DanmakuMapper;
 import com.nep.yozora.interaction.danmaku.model.dto.DanmakuAnimeDelta;
 import com.nep.yozora.interaction.danmaku.model.dto.DanmakuPageQuery;
@@ -49,6 +50,7 @@ public class DanmakuManageServiceImpl implements DanmakuManageService {
     private final AnimeInternalClient animeInternalClient;
     private final EpisodeInternalClient episodeInternalClient;
     private final UserInternalClient userInternalClient;
+    private final InteractionEventPublisher interactionEventPublisher;
 
     /**
      * 多维度分页检索未逻辑删除的弹幕列表
@@ -192,6 +194,8 @@ public class DanmakuManageServiceImpl implements DanmakuManageService {
         } else {
             animeStatsMapper.batchDecrementDanmakuCount(countDeltas, now);
         }
+        interactionEventPublisher.publishAnimeStatsChangedQuietly(
+                countDeltas.stream().map(AnimeCountDelta::animeId).toList());
     }
 
     private void syncStatsForDeletion(List<DanmakuAnimeDelta> deltas, OffsetDateTime now) {
@@ -201,6 +205,8 @@ public class DanmakuManageServiceImpl implements DanmakuManageService {
                 .toList();
         if (!countDeltas.isEmpty()) {
             animeStatsMapper.batchDecrementDanmakuCount(countDeltas, now);
+            interactionEventPublisher.publishAnimeStatsChangedQuietly(
+                    countDeltas.stream().map(AnimeCountDelta::animeId).toList());
         }
     }
 }

@@ -33,6 +33,7 @@ import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.response.ApiResponse;
 import com.nep.yozora.common.core.response.PageResult;
 import com.nep.yozora.interaction.api.constants.InteractionApiCode;
+import com.nep.yozora.interaction.common.mq.InteractionEventPublisher;
 import com.nep.yozora.interaction.like.mapper.ContentLikeMapper;
 import com.nep.yozora.interaction.like.model.enums.LikeTargetType;
 import com.nep.yozora.interaction.review.mapper.AnimeReviewMapper;
@@ -67,6 +68,9 @@ class ReviewServiceImplTest {
     @Mock
     private TransactionTemplate transactionTemplate;
 
+    @Mock
+    private InteractionEventPublisher interactionEventPublisher;
+
     private ReviewServiceImpl reviewService;
 
     @BeforeAll
@@ -82,7 +86,8 @@ class ReviewServiceImplTest {
                 animeStatsMapper,
                 animeInternalClient,
                 userInternalClient,
-                transactionTemplate);
+                transactionTemplate,
+                interactionEventPublisher);
     }
 
     @Test

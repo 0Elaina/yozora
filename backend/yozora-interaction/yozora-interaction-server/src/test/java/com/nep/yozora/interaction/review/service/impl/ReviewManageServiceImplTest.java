@@ -32,6 +32,7 @@ import com.nep.yozora.interaction.review.model.enums.ReviewStatus;
 import com.nep.yozora.interaction.review.model.vo.ReviewManageItemVO;
 import com.nep.yozora.interaction.stats.mapper.AnimeStatsMapper;
 import com.nep.yozora.interaction.stats.model.dto.AnimeRatingDelta;
+import com.nep.yozora.interaction.common.mq.InteractionEventPublisher;
 import com.nep.yozora.user.api.client.UserInternalClient;
 import com.nep.yozora.user.api.model.dto.UserSummaryDTO;
 
@@ -50,12 +51,15 @@ class ReviewManageServiceImplTest {
     @Mock
     private UserInternalClient userInternalClient;
 
+    @Mock
+    private InteractionEventPublisher interactionEventPublisher;
+
     private ReviewManageServiceImpl manageService;
 
     @BeforeEach
     void setUp() {
         manageService = new ReviewManageServiceImpl(
-                animeReviewMapper, animeStatsMapper, animeInternalClient, userInternalClient);
+                animeReviewMapper, animeStatsMapper, animeInternalClient, userInternalClient, interactionEventPublisher);
     }
 
     @Test

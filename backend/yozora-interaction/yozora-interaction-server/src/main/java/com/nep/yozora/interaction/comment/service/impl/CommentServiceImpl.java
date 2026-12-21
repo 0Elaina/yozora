@@ -29,6 +29,7 @@ import com.nep.yozora.interaction.comment.model.enums.CommentTargetType;
 import com.nep.yozora.interaction.comment.model.vo.CommentReplyVO;
 import com.nep.yozora.interaction.comment.model.vo.CommentVO;
 import com.nep.yozora.interaction.comment.service.CommentService;
+import com.nep.yozora.interaction.common.mq.InteractionEventPublisher;
 import com.nep.yozora.interaction.common.support.InternalSummarySupport;
 import com.nep.yozora.interaction.like.mapper.ContentLikeMapper;
 import com.nep.yozora.interaction.like.model.enums.LikeTargetType;
@@ -48,6 +49,7 @@ public class CommentServiceImpl implements CommentService {
     private final EpisodeInternalClient episodeInternalClient;
     private final InternalSummarySupport internalSummarySupport;
     private final TransactionTemplate transactionTemplate;
+    private final InteractionEventPublisher interactionEventPublisher;
 
     /**
      * 普通用户在番剧讨论区或分集评论区发表主楼评论
@@ -76,6 +78,7 @@ public class CommentServiceImpl implements CommentService {
         transactionTemplate.executeWithoutResult(status -> {
             commentMapper.insert(comment);
             animeStatsMapper.incrementCommentCount(animeId, 1, now);
+            interactionEventPublisher.publishAnimeStatsChangedQuietly(animeId);
         });
 
         return CommentVO.of(comment, userMap.get(userId), false, userId, List.of());
@@ -175,6 +178,7 @@ public class CommentServiceImpl implements CommentService {
         if (current.isRoot()) {
             commentMapper.softDeleteReturningDeltas(List.of(commentId), now);
             animeStatsMapper.decrementCommentCount(current.getAnimeId(), 1, now);
+            interactionEventPublisher.publishAnimeStatsChangedQuietly(current.getAnimeId());
             return;
         }
 
