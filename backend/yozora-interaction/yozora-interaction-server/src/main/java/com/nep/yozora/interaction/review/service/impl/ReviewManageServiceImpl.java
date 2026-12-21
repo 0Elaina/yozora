@@ -22,6 +22,7 @@ import com.nep.yozora.common.core.utils.SqlUtils;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.utils.PageUtils;
 import com.nep.yozora.interaction.api.constants.InteractionApiCode;
+import com.nep.yozora.interaction.common.mq.InteractionEventPublisher;
 import com.nep.yozora.interaction.review.mapper.AnimeReviewMapper;
 import com.nep.yozora.interaction.review.model.dto.ReviewAnimeDelta;
 import com.nep.yozora.interaction.review.model.dto.ReviewPageQuery;
@@ -45,6 +46,7 @@ public class ReviewManageServiceImpl implements ReviewManageService {
     private final AnimeStatsMapper animeStatsMapper;
     private final AnimeInternalClient animeInternalClient;
     private final UserInternalClient userInternalClient;
+    private final InteractionEventPublisher interactionEventPublisher;
 
     /**
      * 多维度分页检索未逻辑删除的番剧评价列表
@@ -185,6 +187,8 @@ public class ReviewManageServiceImpl implements ReviewManageService {
         } else {
             animeStatsMapper.batchDecrementRatingStats(ratingDeltas, now);
         }
+        interactionEventPublisher.publishAnimeStatsChangedQuietly(
+                ratingDeltas.stream().map(AnimeRatingDelta::animeId).toList());
     }
 
     private void syncStatsForDeletion(List<ReviewAnimeDelta> deltas, OffsetDateTime now) {
@@ -197,6 +201,8 @@ public class ReviewManageServiceImpl implements ReviewManageService {
                 .toList();
         if (!ratingDeltas.isEmpty()) {
             animeStatsMapper.batchDecrementRatingStats(ratingDeltas, now);
+            interactionEventPublisher.publishAnimeStatsChangedQuietly(
+                    ratingDeltas.stream().map(AnimeRatingDelta::animeId).toList());
         }
     }
 }

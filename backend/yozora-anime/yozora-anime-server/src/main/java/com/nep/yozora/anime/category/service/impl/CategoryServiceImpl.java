@@ -29,6 +29,7 @@ import com.nep.yozora.anime.category.model.vo.CategoryOptionVO;
 import com.nep.yozora.anime.category.model.vo.CategoryVO;
 import com.nep.yozora.anime.category.service.CategoryService;
 import com.nep.yozora.anime.common.config.properties.AnimeCacheProperties;
+import com.nep.yozora.anime.common.mq.AnimeEventPublisher;
 import com.nep.yozora.common.core.context.AuthContext;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.PageResult;
@@ -52,6 +53,7 @@ public class CategoryServiceImpl implements CategoryService {
     private final RedisHelper redisHelper;
     private final AnimeCacheProperties animeCacheProperties;
     private final AnimeMapper animeMapper;
+    private final AnimeEventPublisher animeEventPublisher;
 
     /**
      * 查询公开可用的番剧分类选项列表，优先读取缓存
@@ -180,20 +182,26 @@ public class CategoryServiceImpl implements CategoryService {
             throw new BusinessException(AnimeApiCode.CATEGORY_NOT_FOUND);
         }
 
-        // 清理公开分类缓存；仅当编码或名称变化时联动清理关联已上架番剧的目录缓存
-        redisHelper.delete(CategoryRedisConstants.PUBLIC_LIST_KEY);
+        // 清理公开分类缓存；仅当编码或名称变化时联动清理关联已上架番剧的目录缓存并解耦广播变更事件
         boolean displayChanged = !Objects.equals(existing.getCode(), code) || !Objects.equals(existing.getName(), name);
-        if (displayChanged) {
-            List<Long> affectedAnimeIds = animeMapper.selectList(new LambdaQueryWrapper<Anime>()
-                            .select(Anime::getId)
-                            .eq(Anime::getCategoryId, categoryId)
-                            .eq(Anime::getPublishStatus, PublishStatus.PUBLISHED)
-                            .isNull(Anime::getDeletedAt))
-                    .stream()
-                    .map(Anime::getId)
-                    .toList();
+        List<Long> affectedAnimeIds = displayChanged
+                ? animeMapper.selectList(new LambdaQueryWrapper<Anime>()
+                                .select(Anime::getId)
+                                .eq(Anime::getCategoryId, categoryId)
+                                .eq(Anime::getPublishStatus, PublishStatus.PUBLISHED)
+                                .isNull(Anime::getDeletedAt))
+                        .stream()
+                        .map(Anime::getId)
+                        .toList()
+                : List.of();
+        try {
+            redisHelper.delete(CategoryRedisConstants.PUBLIC_LIST_KEY);
             if (!affectedAnimeIds.isEmpty()) {
                 redisHelper.delete(CatalogRedisConstants.publicKeys(affectedAnimeIds));
+            }
+        } finally {
+            if (!affectedAnimeIds.isEmpty()) {
+                animeEventPublisher.publishAnimeChangedQuietly(affectedAnimeIds);
             }
         }
         log.info("管理端编辑分类成功: operatorId={}, categoryId={}, code={}, name={}",

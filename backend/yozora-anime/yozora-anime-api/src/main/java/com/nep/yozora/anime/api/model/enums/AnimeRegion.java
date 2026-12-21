@@ -1,4 +1,4 @@
-package com.nep.yozora.anime.catalog.model.enums;
+package com.nep.yozora.anime.api.model.enums;
 
 /**
  * 番剧制作国家或地区枚举

@@ -13,7 +13,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import com.nep.yozora.anime.api.model.dto.AnimeInternalSummaryDTO;
 import com.nep.yozora.anime.api.model.enums.AnimeSeason;
 import com.nep.yozora.anime.api.model.enums.BroadcastStatus;
-import com.nep.yozora.anime.catalog.model.enums.AnimeRegion;
+import com.nep.yozora.anime.api.model.enums.AnimeRegion;
 import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
 import com.nep.yozora.common.mybatis.handler.PgJsonbTypeHandler;
 

@@ -45,6 +45,7 @@ import com.nep.yozora.interaction.comment.model.enums.CommentStatus;
 import com.nep.yozora.interaction.comment.model.enums.CommentTargetType;
 import com.nep.yozora.interaction.comment.model.vo.CommentReplyVO;
 import com.nep.yozora.interaction.comment.model.vo.CommentVO;
+import com.nep.yozora.interaction.common.mq.InteractionEventPublisher;
 import com.nep.yozora.interaction.common.support.InternalSummarySupport;
 import com.nep.yozora.interaction.like.mapper.ContentLikeMapper;
 import com.nep.yozora.interaction.like.model.enums.LikeTargetType;
@@ -75,6 +76,9 @@ class CommentServiceImplTest {
     @Mock
     private TransactionTemplate transactionTemplate;
 
+    @Mock
+    private InteractionEventPublisher interactionEventPublisher;
+
     private CommentServiceImpl commentService;
 
     @BeforeAll
@@ -91,7 +95,8 @@ class CommentServiceImplTest {
                 animeInternalClient,
                 episodeInternalClient,
                 internalSummarySupport,
-                transactionTemplate);
+                transactionTemplate,
+                interactionEventPublisher);
     }
 
     @Test

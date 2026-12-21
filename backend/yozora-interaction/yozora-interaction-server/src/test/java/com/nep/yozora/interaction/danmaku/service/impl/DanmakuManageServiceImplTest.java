@@ -37,6 +37,7 @@ import com.nep.yozora.interaction.danmaku.model.vo.DanmakuManageItemVO;
 import com.nep.yozora.interaction.stats.mapper.AnimeStatsMapper;
 import com.nep.yozora.interaction.stats.model.dto.AnimeCountDelta;
 import com.nep.yozora.user.api.client.UserInternalClient;
+import com.nep.yozora.interaction.common.mq.InteractionEventPublisher;
 import com.nep.yozora.user.api.model.dto.UserSummaryDTO;
 
 @ExtendWith(MockitoExtension.class)
@@ -57,6 +58,9 @@ class DanmakuManageServiceImplTest {
     @Mock
     private UserInternalClient userInternalClient;
 
+    @Mock
+    private InteractionEventPublisher interactionEventPublisher;
+
     private DanmakuManageServiceImpl manageService;
 
     @BeforeEach
@@ -66,7 +70,8 @@ class DanmakuManageServiceImplTest {
                 animeStatsMapper,
                 animeInternalClient,
                 episodeInternalClient,
-                userInternalClient);
+                userInternalClient,
+                interactionEventPublisher);
     }
 
     @Test

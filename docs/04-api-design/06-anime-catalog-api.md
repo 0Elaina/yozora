@@ -636,3 +636,82 @@ C 端查询指定已上架番剧的完整公开详情（走按 `animeId` 分键�
 | 状态码 | 错误码 |
 | :--- | :--- |
 | `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
+
+---
+
+## POST /internal/v1/animes/search-docs/batch-query
+
+内部跨服务接口（不经网关暴露），按番剧 ID 列表批量查询已上架且未逻辑删除番剧的完整索引文档快照（未上架或已删除 ID 自动省略，仅返回启用标签与封面相对对象路径）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `animeIds` | `long[]` | `body` | ✅ | 番剧主键 ID 列表，非空，单次最多 `100` 条，元素须为正数 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": [
+    {
+      "id": 1928374655123457001,
+      "title": "葬送的芙莉莲",
+      "originalTitle": "葬送のフリーレン",
+      "aliases": ["Frieren: Beyond Journey's End"],
+      "summary": "打倒魔王之后，精灵魔法使芙莉莲踏上了重新认识人类的旅程。",
+      "coverObjectKey": "images/2026/12/1928374655123456002.webp",
+      "category": { "id": 1928374655123456001, "code": "tv", "name": "TV动画" },
+      "tags": [{ "id": 1928374655123456101, "name": "奇幻" }],
+      "studio": "MADHOUSE",
+      "region": "JAPAN",
+      "releaseDate": "2023-09-29",
+      "releaseYear": 2023,
+      "releaseSeason": "AUTUMN",
+      "broadcastWeekday": "FRIDAY",
+      "totalEpisodes": 28,
+      "publishedEpisodeCount": 28,
+      "broadcastStatus": "FINISHED",
+      "createdAt": "2026-12-10T10:00:00Z",
+      "updatedAt": "2026-12-10T10:30:00Z"
+    }
+  ]
+}
+```
+
+**业务码**
+
+| 状态码 | 业务码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
+
+---
+
+## POST /internal/v1/animes/search-docs/scan
+
+内部跨服务接口（不经网关暴露），按主键升序游标扫描已上架番剧完整索引文档快照（用于 `yozora-search` 全量索引重建）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `afterId` | `long` | `body` | ❌ | 上一批最大番剧 ID（首次扫描留空），须大于 0 |
+| `limit` | `integer` | `body` | ❌ | 单批最大扫描条数，默认 `100`，范围 `1`~`200` |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": []
+}
+```
+
+**业务码**
+
+| 状态码 | 业务码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |

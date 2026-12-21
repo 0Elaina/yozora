@@ -14,6 +14,7 @@ import com.nep.yozora.anime.catalog.model.dto.UpdateAnimePublishStatusRequest;
 import com.nep.yozora.anime.catalog.model.entity.Anime;
 import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
 import com.nep.yozora.anime.catalog.service.AnimePublishService;
+import com.nep.yozora.anime.common.mq.AnimeEventPublisher;
 import com.nep.yozora.anime.episode.service.EpisodeLifecycleService;
 import com.nep.yozora.common.core.context.AuthContext;
 import com.nep.yozora.common.core.exception.BusinessException;
@@ -31,6 +32,7 @@ public class AnimePublishServiceImpl implements AnimePublishService {
     private final AnimeMapper animeMapper;
     private final RedisHelper redisHelper;
     private final EpisodeLifecycleService episodeLifecycleService;
+    private final AnimeEventPublisher animeEventPublisher;
 
     /**
      * 更新单个番剧上下架状态
@@ -95,10 +97,14 @@ public class AnimePublishServiceImpl implements AnimePublishService {
                 .set(Anime::getPublishStatus, targetStatus)
                 .set(Anime::getUpdatedAt, TimeUtils.utcNow()));
         if (updated > 0) {
-            redisHelper.delete(CatalogRedisConstants.publicKeys(distinctIds));
-            // 番剧下架时同步清理关联剧集的公开缓存
-            if (targetStatus == PublishStatus.OFFLINE) {
-                episodeLifecycleService.evictPublicCachesForOfflineAnimes(distinctIds);
+            try {
+                redisHelper.delete(CatalogRedisConstants.publicKeys(distinctIds));
+                // 番剧下架时同步清理关联剧集的公开缓存
+                if (targetStatus == PublishStatus.OFFLINE) {
+                    episodeLifecycleService.evictPublicCachesForOfflineAnimes(distinctIds);
+                }
+            } finally {
+                animeEventPublisher.publishAnimeChangedQuietly(distinctIds);
             }
         }
         log.info("管理端更新番剧上下架状态完成: operatorId={}, requestedCount={}, updatedCount={}, targetStatus={}",

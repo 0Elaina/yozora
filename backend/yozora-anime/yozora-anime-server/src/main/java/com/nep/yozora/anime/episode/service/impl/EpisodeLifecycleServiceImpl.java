@@ -10,6 +10,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
+import com.nep.yozora.anime.common.mq.AnimeEventPublisher;
 import com.nep.yozora.anime.episode.mapper.EpisodeMapper;
 import com.nep.yozora.anime.episode.model.dto.BatchDeleteEpisodesRequest;
 import com.nep.yozora.anime.episode.model.dto.BatchUpdateEpisodePublishStatusRequest;
@@ -35,6 +36,7 @@ public class EpisodeLifecycleServiceImpl implements EpisodeLifecycleService {
     private final EpisodeCacheHelper episodeCacheHelper;
     private final EpisodeVideoManageService episodeVideoManageService;
     private final TransactionTemplate transactionTemplate;
+    private final AnimeEventPublisher animeEventPublisher;
 
     /**
      * 更新单个剧集的发布状态
@@ -203,7 +205,20 @@ public class EpisodeLifecycleServiceImpl implements EpisodeLifecycleService {
             if (updated > 0) {
                 List<Long> affectedAnimeIds = toChange.stream().map(Episode::getAnimeId).distinct().toList();
                 boolean hasMainChanged = toChange.stream().anyMatch(ep -> ep.getEpisodeType() == EpisodeType.MAIN);
-                episodeCacheHelper.evictByAnimes(affectedAnimeIds, changedIds, hasMainChanged);
+                List<Long> mainAffectedAnimeIds = hasMainChanged
+                        ? toChange.stream()
+                                .filter(ep -> ep.getEpisodeType() == EpisodeType.MAIN)
+                                .map(Episode::getAnimeId)
+                                .distinct()
+                                .toList()
+                        : List.of();
+                try {
+                    episodeCacheHelper.evictByAnimes(affectedAnimeIds, changedIds, hasMainChanged);
+                } finally {
+                    if (!mainAffectedAnimeIds.isEmpty()) {
+                        animeEventPublisher.publishAnimeChangedQuietly(mainAffectedAnimeIds);
+                    }
+                }
             }
         }
 
