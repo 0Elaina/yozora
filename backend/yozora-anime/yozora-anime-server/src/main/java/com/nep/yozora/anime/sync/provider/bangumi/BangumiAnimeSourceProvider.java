@@ -7,6 +7,7 @@ import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -36,10 +37,13 @@ import com.nep.yozora.anime.sync.provider.model.ExternalSearchResult;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.ApiCode;
 
+import io.github.resilience4j.ratelimiter.RateLimiter;
+import io.github.resilience4j.ratelimiter.RateLimiterConfig;
+import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Bangumi 官方公开 API v0 数据源适配器
+ * Bangumi 官方公开 API v0 数据源适配器（内置 Resilience4j RateLimiter 统一节流）
  */
 @Slf4j
 @Component
@@ -49,6 +53,7 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
     private static final int EPISODE_PAGE_LIMIT = 100;
 
     private final RestClient restClient;
+    private final RateLimiter rateLimiter;
 
     public BangumiAnimeSourceProvider(AnimeSyncProperties properties) {
         AnimeSyncProperties.Bangumi bgm = properties.bangumi();
@@ -70,6 +75,11 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
             clientBuilder.defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + bgm.accessToken());
         }
         this.restClient = clientBuilder.build();
+        this.rateLimiter = RateLimiter.of("bangumi-api", RateLimiterConfig.custom()
+                .limitForPeriod(1)
+                .limitRefreshPeriod(properties.requestInterval())
+                .timeoutDuration(bgm.readTimeout())
+                .build());
     }
 
     @Override
@@ -89,12 +99,12 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
                 "keyword", keyword.strip(),
                 "filter", Map.of("type", List.of(SUBJECT_TYPE_ANIME)));
         try {
-            BangumiSubjectPayload.BangumiSearchResponse response = restClient.post()
+            BangumiSubjectPayload.BangumiSearchResponse response = executeRateLimited(() -> restClient.post()
                     .uri("/v0/search/subjects?limit={limit}&offset={offset}", size, offset)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
                     .retrieve()
-                    .body(BangumiSubjectPayload.BangumiSearchResponse.class);
+                    .body(BangumiSubjectPayload.BangumiSearchResponse.class));
             if (response == null || response.data() == null) {
                 return new ExternalSearchResult(List.of(), 0L);
             }
@@ -115,11 +125,11 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
     @Override
     public List<ExternalCalendarDay> getCalendar() {
         try {
-            List<BangumiCalendarPayload> days = restClient.get()
+            List<BangumiCalendarPayload> days = executeRateLimited(() -> restClient.get()
                     .uri("/calendar")
                     .retrieve()
                     .body(new ParameterizedTypeReference<>() {
-                    });
+                    }));
             if (days == null || days.isEmpty()) {
                 return List.of();
             }
@@ -155,10 +165,10 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
     public ExternalAnimeDetail getSubjectDetail(String externalId) {
         long subjectId = parseSubjectId(externalId);
         try {
-            BangumiSubjectPayload payload = restClient.get()
+            BangumiSubjectPayload payload = executeRateLimited(() -> restClient.get()
                     .uri("/v0/subjects/{id}", subjectId)
                     .retrieve()
-                    .body(BangumiSubjectPayload.class);
+                    .body(BangumiSubjectPayload.class));
             if (payload == null || payload.id() == null) {
                 throw new BusinessException(AnimeApiCode.EXTERNAL_ANIME_NOT_FOUND);
             }
@@ -188,11 +198,12 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
         while (rawFetched < rawBudget) {
             int pageLimit = Math.min(EPISODE_PAGE_LIMIT, rawBudget - rawFetched);
             try {
-                BangumiEpisodePayload.BangumiEpisodePageResponse page = restClient.get()
+                int currentOffset = offset;
+                BangumiEpisodePayload.BangumiEpisodePageResponse page = executeRateLimited(() -> restClient.get()
                         .uri("/v0/episodes?subject_id={subjectId}&limit={limit}&offset={offset}",
-                                subjectId, pageLimit, offset)
+                                subjectId, pageLimit, currentOffset)
                         .retrieve()
-                        .body(BangumiEpisodePayload.BangumiEpisodePageResponse.class);
+                        .body(BangumiEpisodePayload.BangumiEpisodePageResponse.class));
                 if (page == null || page.data() == null || page.data().isEmpty()) {
                     reachedEnd = true;
                     break;
@@ -233,6 +244,14 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
                 detail.totalEpisodes(),
                 episodePage,
                 existingStatus);
+    }
+
+    private <T> T executeRateLimited(Supplier<T> call) {
+        try {
+            return RateLimiter.decorateSupplier(rateLimiter, call).get();
+        } catch (RequestNotPermitted ex) {
+            throw new BusinessException(AnimeApiCode.EXTERNAL_SOURCE_UNAVAILABLE, "外部数据源请求过于频繁，请稍后重试", ex);
+        }
     }
 
     private long parseSubjectId(String externalId) {

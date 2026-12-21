@@ -97,7 +97,7 @@ class AnimeSyncCoreServiceImplTest {
     @SuppressWarnings("unchecked")
     void setUp() {
         AnimeSyncProperties props = new AnimeSyncProperties(
-                null, null, 20, 200, 8, Duration.ofMillis(10), Duration.ofMinutes(10), "tv", Map.of());
+                null, null, 200, 8, Duration.ofMillis(10), "tv", Map.of());
         syncCoreService = new AnimeSyncCoreServiceImpl(
                 providerRegistry, mappingMapper, animeMapper, animeTagMapper,
                 taxonomyResolver, coverImporter, episodeApplier, transactionTemplate,

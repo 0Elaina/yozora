@@ -16,26 +16,20 @@ import org.springframework.util.StringUtils;
 public record AnimeSyncProperties(
         @DefaultValue Bangumi bangumi,
         @DefaultValue Scheduled scheduled,
-        @DefaultValue("20") int maxBatchSize,
         @DefaultValue("200") int maxEpisodesPerAnime,
         @DefaultValue("8") int maxAutoCreateTags,
         @DefaultValue("400ms") Duration requestInterval,
-        @DefaultValue("30m") Duration jobLockTtl,
         @DefaultValue("tv") String defaultCategoryCode,
         Map<String, String> platformCategoryMap) {
 
-    public static final int HARD_MAX_BATCH_SIZE = 20;
-
     public AnimeSyncProperties {
         bangumi = bangumi != null ? bangumi : new Bangumi(null, null, null, null, null, null, null);
-        scheduled = scheduled != null ? scheduled : new Scheduled(true, "0 0 4 * * ?", 30);
-        maxBatchSize = Math.clamp(maxBatchSize, 1, HARD_MAX_BATCH_SIZE);
+        scheduled = scheduled != null ? scheduled : new Scheduled(true, "0 0 4 * * ?", 30, Duration.ofMinutes(30));
         maxEpisodesPerAnime = Math.clamp(maxEpisodesPerAnime, 10, 500);
         maxAutoCreateTags = Math.clamp(maxAutoCreateTags, 1, 20);
-        requestInterval = requestInterval != null && !requestInterval.isNegative()
+        requestInterval = requestInterval != null && requestInterval.isPositive()
                 ? requestInterval
                 : Duration.ofMillis(400);
-        jobLockTtl = jobLockTtl != null && jobLockTtl.isPositive() ? jobLockTtl : Duration.ofMinutes(30);
         defaultCategoryCode = StringUtils.hasText(defaultCategoryCode)
                 ? defaultCategoryCode.strip().toLowerCase(Locale.ROOT)
                 : "tv";
@@ -97,11 +91,13 @@ public record AnimeSyncProperties(
     public record Scheduled(
             @DefaultValue("true") boolean enabled,
             @DefaultValue("0 0 4 * * ?") String cron,
-            @DefaultValue("30") int batchSize) {
+            @DefaultValue("30") int batchSize,
+            @DefaultValue("30m") Duration lockTtl) {
 
         public Scheduled {
             cron = StringUtils.hasText(cron) ? cron.strip() : "0 0 4 * * ?";
             batchSize = Math.clamp(batchSize, 1, 50);
+            lockTtl = lockTtl != null && lockTtl.isPositive() ? lockTtl : Duration.ofMinutes(30);
         }
     }
 }

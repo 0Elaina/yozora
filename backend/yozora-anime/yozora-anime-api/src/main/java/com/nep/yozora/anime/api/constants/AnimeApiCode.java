@@ -86,10 +86,4 @@ public final class AnimeApiCode {
 
     public static final ApiCode SYNC_CATEGORY_UNRESOLVED = new ApiCode(
             HttpStatus.BAD_REQUEST, "SYNC_CATEGORY_UNRESOLVED", "未能自动匹配到可用的番剧分类，请手动指定分类");
-
-    public static final ApiCode SYNC_JOB_NOT_FOUND = new ApiCode(
-            HttpStatus.NOT_FOUND, "SYNC_JOB_NOT_FOUND", "同步任务不存在");
-
-    public static final ApiCode SYNC_JOB_ALREADY_RUNNING = new ApiCode(
-            HttpStatus.CONFLICT, "SYNC_JOB_ALREADY_RUNNING", "已有同步任务正在执行，请稍后再试");
 }
