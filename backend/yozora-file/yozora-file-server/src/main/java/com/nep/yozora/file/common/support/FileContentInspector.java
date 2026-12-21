@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.file.api.constants.FileApiCode;
+import com.nep.yozora.file.api.model.enums.FileCategory;
 import com.nep.yozora.file.common.enums.FileType;
 import com.nep.yozora.file.common.storage.ObjectStorageService;
 
@@ -57,5 +58,31 @@ public class FileContentInspector {
         }
 
         return expectedType;
+    }
+
+    /**
+     * 对内存字节执行魔数识别并校验是否归属期望的文件大类
+     *
+     * @param content          文件字节内容
+     * @param expectedCategory 期望文件大类
+     * @return 识别出的标准文件类型
+     */
+    public FileType detectAndVerify(byte[] content, FileCategory expectedCategory) {
+        if (content == null || content.length == 0) {
+            throw new BusinessException(FileApiCode.FILE_CONTENT_INVALID, "文件内容为空或格式不受支持");
+        }
+        int inspectLength = Math.min(content.length, HEADER_INSPECT_BYTES);
+        byte[] prefix = inspectLength == content.length
+                ? content
+                : java.util.Arrays.copyOf(content, inspectLength);
+        String detectedMime = tika.detect(prefix);
+        FileType detectedType = FileType.findByMime(detectedMime)
+                .filter(type -> type.getCategory() == expectedCategory)
+                .orElseThrow(() -> {
+                    log.warn("内存字节魔数识别不满足期望分类: expectedCategory={}, detectedMime={}",
+                            expectedCategory, detectedMime);
+                    return new BusinessException(FileApiCode.FILE_CONTENT_INVALID, "远程文件内容与允许的格式不符");
+                });
+        return detectedType;
     }
 }

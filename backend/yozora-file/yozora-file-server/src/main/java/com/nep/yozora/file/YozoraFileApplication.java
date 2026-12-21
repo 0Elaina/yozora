@@ -6,10 +6,11 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 import com.nep.yozora.file.config.properties.FileJobProperties;
+import com.nep.yozora.file.config.properties.FileRemoteImportProperties;
 
 @EnableScheduling
 @SpringBootApplication
-@EnableConfigurationProperties(FileJobProperties.class)
+@EnableConfigurationProperties({ FileJobProperties.class, FileRemoteImportProperties.class })
 public class YozoraFileApplication {
 
     public static void main(String[] args) {
