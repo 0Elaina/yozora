@@ -10,7 +10,12 @@ import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.util.Locale;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
 import org.apache.hc.client5.http.DnsResolver;
@@ -52,9 +57,15 @@ public class RemoteFileFetcher {
 
     private final FileRemoteImportProperties properties;
     private final CloseableHttpClient httpClient;
+    private final ScheduledExecutorService timeoutScheduler;
 
     public RemoteFileFetcher(FileRemoteImportProperties properties) {
         this.properties = properties;
+        this.timeoutScheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "remote-file-fetch-timeout");
+            thread.setDaemon(true);
+            return thread;
+        });
         Timeout connectTimeout = Timeout.of(properties.connectTimeout().toMillis(), TimeUnit.MILLISECONDS);
         Timeout readTimeout = Timeout.of(properties.readTimeout().toMillis(), TimeUnit.MILLISECONDS);
 
@@ -90,6 +101,7 @@ public class RemoteFileFetcher {
 
     @PreDestroy
     void closeClient() {
+        timeoutScheduler.shutdownNow();
         try {
             httpClient.close();
         } catch (IOException ex) {
@@ -98,7 +110,7 @@ public class RemoteFileFetcher {
     }
 
     /**
-     * 安全拉取远程文件字节内容
+     * 安全拉取远程文件字节内容（通过定时器与 HttpClient 原生 cancel 强制约束整次下载总时限）
      *
      * @param rawUrl 远程文件地址
      * @return 下载结果（字节内容与最终路径提取的文件名）
@@ -106,71 +118,97 @@ public class RemoteFileFetcher {
     public RemoteFetchResult fetch(String rawUrl) {
         URI currentUri = parseAndValidateUri(rawUrl);
         int maxBytes = Math.toIntExact(Math.min(properties.maxSize().toBytes(), Integer.MAX_VALUE - 1L));
-        long deadlineNanos = System.nanoTime() + properties.readTimeout().toNanos();
+        long totalTimeoutMillis = Math.max(1L, properties.readTimeout().toMillis());
+        long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(totalTimeoutMillis);
 
-        for (int redirectCount = 0; redirectCount <= properties.maxRedirects(); redirectCount++) {
-            if (System.nanoTime() > deadlineNanos) {
-                throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "拉取远程文件超时");
+        AtomicReference<HttpGet> activeRequestRef = new AtomicReference<>();
+        AtomicBoolean timedOut = new AtomicBoolean(false);
+        ScheduledFuture<?> timeoutTask = timeoutScheduler.schedule(() -> {
+            timedOut.set(true);
+            HttpGet active = activeRequestRef.get();
+            if (active != null) {
+                active.cancel();
             }
-            URI requestUri = currentUri;
-            HttpGet request = new HttpGet(requestUri);
-            try {
-                FetchStep step = httpClient.execute(request, response -> {
-                    int status = response.getCode();
-                    if (isRedirectStatus(status)) {
-                        Header location = response.getFirstHeader(HttpHeaders.LOCATION);
-                        // 立即中止重定向响应传输，避免 HttpClient 排空可能过大的重定向响应体
-                        request.cancel();
-                        return FetchStep.redirect(location != null ? location.getValue() : null);
-                    }
-                    if (status < 200 || status >= 300) {
-                        request.cancel();
-                        log.warn("拉取远程文件返回非成功状态: url={}, status={}", requestUri, status);
-                        throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED,
-                                "拉取远程文件失败，远端返回状态码 " + status);
-                    }
-                    HttpEntity entity = response.getEntity();
-                    if (entity == null) {
-                        request.cancel();
-                        throw new BusinessException(FileApiCode.FILE_CONTENT_INVALID, "远程文件内容为空");
-                    }
-                    if (entity.getContentLength() > maxBytes) {
-                        request.cancel();
-                        throw new BusinessException(FileApiCode.FILE_SIZE_EXCEEDED);
-                    }
-                    try (InputStream in = entity.getContent()) {
-                        byte[] bytes = readBoundedBytes(in, maxBytes, deadlineNanos, request);
-                        return FetchStep.ok(bytes);
-                    }
-                });
+        }, totalTimeoutMillis, TimeUnit.MILLISECONDS);
 
-                if (step.redirect()) {
-                    if (redirectCount >= properties.maxRedirects()) {
-                        throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "远程文件重定向次数过多");
-                    }
-                    if (!StringUtils.hasText(step.location())) {
-                        throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "远程文件重定向缺少目标地址");
-                    }
-                    currentUri = parseAndValidateUri(currentUri.resolve(step.location().strip()).toString());
-                    continue;
+        try {
+            for (int redirectCount = 0; redirectCount <= properties.maxRedirects(); redirectCount++) {
+                if (timedOut.get() || System.nanoTime() > deadlineNanos) {
+                    throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "拉取远程文件超时");
                 }
-                return new RemoteFetchResult(step.content(), extractFilename(currentUri));
-            } catch (BusinessException ex) {
-                throw ex;
-            } catch (SocketTimeoutException ex) {
-                log.warn("拉取远程文件超时: url={}, timeout={}", currentUri, properties.readTimeout());
-                throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "拉取远程文件超时");
-            } catch (IOException ex) {
-                BusinessException businessCause = findBusinessCause(ex);
-                if (businessCause != null) {
-                    throw businessCause;
+                URI requestUri = currentUri;
+                HttpGet request = new HttpGet(requestUri);
+                activeRequestRef.set(request);
+                if (timedOut.get()) {
+                    request.cancel();
+                    throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "拉取远程文件超时");
                 }
-                log.warn("请求远程文件网络异常: url={}, reason={}", currentUri, ex.getMessage());
-                throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "拉取远程文件网络异常");
+                try {
+                    FetchStep step = httpClient.execute(request, response -> {
+                        int status = response.getCode();
+                        if (isRedirectStatus(status)) {
+                            Header location = response.getFirstHeader(HttpHeaders.LOCATION);
+                            // 立即中止重定向响应传输，避免 HttpClient 排空可能过大的重定向响应体
+                            request.cancel();
+                            return FetchStep.redirect(location != null ? location.getValue() : null);
+                        }
+                        if (status < 200 || status >= 300) {
+                            request.cancel();
+                            log.warn("拉取远程文件返回非成功状态: url={}, status={}", requestUri, status);
+                            throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED,
+                                    "拉取远程文件失败，远端返回状态码 " + status);
+                        }
+                        HttpEntity entity = response.getEntity();
+                        if (entity == null) {
+                            request.cancel();
+                            throw new BusinessException(FileApiCode.FILE_CONTENT_INVALID, "远程文件内容为空");
+                        }
+                        if (entity.getContentLength() > maxBytes) {
+                            request.cancel();
+                            throw new BusinessException(FileApiCode.FILE_SIZE_EXCEEDED);
+                        }
+                        try (InputStream in = entity.getContent()) {
+                            byte[] bytes = readBoundedBytes(in, maxBytes, deadlineNanos, request);
+                            return FetchStep.ok(bytes);
+                        }
+                    });
+
+                    if (step.redirect()) {
+                        if (redirectCount >= properties.maxRedirects()) {
+                            throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "远程文件重定向次数过多");
+                        }
+                        if (!StringUtils.hasText(step.location())) {
+                            throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "远程文件重定向缺少目标地址");
+                        }
+                        currentUri = parseAndValidateUri(currentUri.resolve(step.location().strip()).toString());
+                        continue;
+                    }
+                    return new RemoteFetchResult(step.content(), extractFilename(currentUri));
+                } catch (BusinessException ex) {
+                    throw ex;
+                } catch (SocketTimeoutException ex) {
+                    log.warn("拉取远程文件超时: url={}, timeout={}", currentUri, properties.readTimeout());
+                    throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "拉取远程文件超时");
+                } catch (IOException ex) {
+                    if (timedOut.get()) {
+                        log.warn("拉取远程文件总时限到达已中止连接: url={}, timeout={}", currentUri, properties.readTimeout());
+                        throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "拉取远程文件超时");
+                    }
+                    BusinessException businessCause = findBusinessCause(ex);
+                    if (businessCause != null) {
+                        throw businessCause;
+                    }
+                    log.warn("请求远程文件网络异常: url={}, reason={}", currentUri, ex.getMessage());
+                    throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "拉取远程文件网络异常");
+                } finally {
+                    activeRequestRef.compareAndSet(request, null);
+                }
             }
+            throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "远程文件重定向次数过多");
+        } finally {
+            timeoutTask.cancel(false);
+            activeRequestRef.set(null);
         }
-
-        throw new BusinessException(FileApiCode.FILE_REMOTE_FETCH_FAILED, "远程文件重定向次数过多");
     }
 
     /**
