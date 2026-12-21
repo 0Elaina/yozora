@@ -13,6 +13,8 @@
 | `413` | `FILE_SIZE_EXCEEDED` | 文件大小超过限制 |
 | `415` | `FILE_TYPE_NOT_SUPPORTED` | 不支持的文件类型 |
 | `415` | `FILE_CONTENT_INVALID` | 文件内容异常或与声明类型不符 |
+| `400` | `FILE_REMOTE_URL_INVALID` | 远程文件地址不合法或不在允许域名白名单内 |
+| `502` | `FILE_REMOTE_FETCH_FAILED` | 拉取远程文件失败 |
 | `503` | `FILE_STORAGE_UNAVAILABLE` | 对象存储服务暂不可用 |
 
 ---
@@ -568,3 +570,53 @@
 | 状态码 | 错误码 |
 | :--- | :--- |
 | `400` | `VALIDATION_FAILED` |
+
+---
+
+## POST /internal/v1/files/import-url
+
+内部跨服务接口（不经网关暴露），供 `yozora-anime` 等上游服务从域名白名单允许的远程 URL 安全拉取图片（内置协议校验、域名白名单、内网 IP 防 SSRF、有界流大小限制与 Tika 魔数防伪），写入对象存储并生成 `AVAILABLE` 待认领文件记录（等待调用方通过 `batch-claim` 原子认领）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `url` | `string` | `body` | ✅ | 远程图片地址（仅允许 `http`/`https` 且命中 `allowed-hosts` 白名单），最大 1024 字符 |
+| `category` | `string` | `body` | ✅ | 文件大类，当前仅支持 `IMAGE` |
+| `visibility` | `string` | `body` | ✅ | 访问可见性：`PUBLIC`=公开只读，`PRIVATE`=私有受控 |
+| `uploaderId` | `long` | `body` | ✅ | 上传者账号 ID（定时系统任务可传 `0`），不能小于 0 |
+| `uploaderType` | `string` | `body` | ✅ | 上传者账号类型：`USER` / `ADMIN` |
+| `originalName` | `string` | `body` | ❌ | 可选原始文件名，最大 255 字符，省略时从 URL 路径推导 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "id": 1928374655123456099,
+    "category": "IMAGE",
+    "visibility": "PUBLIC",
+    "objectKey": "images/2026/12/9ae12cb1196147b1809151902da63a7b.jpg",
+    "url": "http://localhost:9000/yozora-public/images/2026/12/9ae12cb1196147b1809151902da63a7b.jpg",
+    "originalName": "400602_ZI8Y9.jpg",
+    "contentType": "image/jpeg",
+    "fileSize": 184320,
+    "status": "AVAILABLE",
+    "uploaderId": 1001,
+    "uploaderType": "ADMIN",
+    "createdAt": "2026-12-21T06:30:00Z"
+  }
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `FILE_REMOTE_URL_INVALID` |
+| `413` | `FILE_SIZE_EXCEEDED` |
+| `415` | `FILE_TYPE_NOT_SUPPORTED` / `FILE_CONTENT_INVALID` |
+| `502` | `FILE_REMOTE_FETCH_FAILED` |
+| `503` | `FILE_STORAGE_UNAVAILABLE` |

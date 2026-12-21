@@ -522,3 +522,227 @@ COMMENT ON COLUMN episode_videos.cleaned_at IS '下游资产清理完成时间 (
 COMMENT ON COLUMN episode_videos.created_at IS '创建时间 (UTC)';
 COMMENT ON COLUMN episode_videos.updated_at IS '更新时间 (UTC)';
 ```
+
+---
+
+## anime_external_mappings 表
+
+存储本站番剧与外部公开数据源（如 Bangumi）的关联映射、定时追更开关与最近一次同步结果。
+
+**字段**
+
+| 字段名 | 类型 | 约束 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | `PK` | 主键 ID（应用层雪花算法生成） |
+| `anime_id` | `BIGINT` | `NOT NULL` | 本站番剧 ID（逻辑关联 `animes.id`） |
+| `source` | `VARCHAR(32)` | `NOT NULL` | 外部数据源标识：`BANGUMI` |
+| `external_id` | `VARCHAR(64)` | `NOT NULL` | 外部源条目 ID（如 Bangumi Subject ID） |
+| `external_url` | `VARCHAR(512)` | | 外部源详情页链接 |
+| `auto_sync_enabled` | `BOOLEAN` | `NOT NULL, DEFAULT TRUE` | 是否允许定时自动追更 |
+| `last_sync_status` | `VARCHAR(32)` | | 最近一次同步状态：`SUCCEEDED`=成功，`FAILED`=失败 |
+| `last_sync_error` | `VARCHAR(500)` | | 最近一次同步失败原因摘要 |
+| `last_synced_at` | `TIMESTAMPTZ` | | 最近一次同步时间（UTC） |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 更新时间（UTC） |
+
+**索引**
+
+| 索引名 | 类型 | 字段 | 理由 |
+| :--- | :--- | :--- | :--- |
+| `uk_anime_external_source_id` | 唯一约束 | `(source, external_id)` | 保证同一外部源条目不被重复导入或同时绑定多部番剧，并支撑搜索/日历候选列表批量查重 |
+| `uk_anime_external_anime_source` | 唯一约束 | `(anime_id, source)` | 保证单部番剧在同数据源下仅保留唯一映射，支撑按番剧读取/更新/解绑外源映射 |
+| `idx_anime_external_auto_sync` | 普通索引 | `(source, auto_sync_enabled, last_synced_at ASC NULLS FIRST, id ASC)` | 支撑定时追更任务按最久未同步顺序扫描开启自动追更的番剧 |
+
+**关系**
+
+| 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
+| :--- | :--- | :--- | :--- |
+| N:1（无外键） | `animes`（同库 `yozora_anime`） | `anime_external_mappings.anime_id` → `animes.id` | 番剧逻辑删除时通过同事务事件同步清理关联映射以释放外部 ID |
+
+**建表 SQL**
+
+```sql
+CREATE TABLE anime_external_mappings (
+    id BIGINT PRIMARY KEY,
+    anime_id BIGINT NOT NULL,
+    source VARCHAR(32) NOT NULL,
+    external_id VARCHAR(64) NOT NULL,
+    external_url VARCHAR(512),
+    auto_sync_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    last_sync_status VARCHAR(32),
+    last_sync_error VARCHAR(500),
+    last_synced_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_anime_external_source_id UNIQUE (source, external_id),
+    CONSTRAINT uk_anime_external_anime_source UNIQUE (anime_id, source)
+);
+
+CREATE INDEX idx_anime_external_auto_sync
+    ON anime_external_mappings (source, auto_sync_enabled, last_synced_at ASC NULLS FIRST, id ASC);
+
+COMMENT ON TABLE anime_external_mappings IS '番剧外部数据源映射表';
+COMMENT ON COLUMN anime_external_mappings.id IS '主键 ID (雪花算法)';
+COMMENT ON COLUMN anime_external_mappings.anime_id IS '本站番剧 ID';
+COMMENT ON COLUMN anime_external_mappings.source IS '外部数据源标识';
+COMMENT ON COLUMN anime_external_mappings.external_id IS '外部源条目 ID';
+COMMENT ON COLUMN anime_external_mappings.external_url IS '外部源详情页链接';
+COMMENT ON COLUMN anime_external_mappings.auto_sync_enabled IS '是否允许定时自动追更';
+COMMENT ON COLUMN anime_external_mappings.last_sync_status IS '最近一次同步结果状态';
+COMMENT ON COLUMN anime_external_mappings.last_sync_error IS '最近一次同步失败原因';
+COMMENT ON COLUMN anime_external_mappings.last_synced_at IS '最近一次同步时间 (UTC)';
+COMMENT ON COLUMN anime_external_mappings.created_at IS '创建时间 (UTC)';
+COMMENT ON COLUMN anime_external_mappings.updated_at IS '更新时间 (UTC)';
+```
+
+---
+
+## episode_external_mappings 表
+
+存储本站分集与外部源分集 ID 的精确映射，避免外部源分集重命名或重新排序后产生重复分集。
+
+**字段**
+
+| 字段名 | 类型 | 约束 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | `PK` | 主键 ID（应用层雪花算法生成） |
+| `anime_id` | `BIGINT` | `NOT NULL` | 所属本站番剧 ID |
+| `episode_id` | `BIGINT` | `NOT NULL` | 本站分集 ID（逻辑关联 `episodes.id`） |
+| `source` | `VARCHAR(32)` | `NOT NULL` | 外部数据源标识：`BANGUMI` |
+| `external_episode_id` | `VARCHAR(64)` | `NOT NULL` | 外部源分集 ID |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 更新时间（UTC） |
+
+**索引**
+
+| 索引名 | 类型 | 字段 | 理由 |
+| :--- | :--- | :--- | :--- |
+| `uk_episode_external_source_id` | 唯一约束 | `(source, external_episode_id)` | 保证同一外部源分集不重复映射到本地多条分集 |
+| `uk_episode_external_episode_source` | 唯一约束 | `(episode_id, source)` | 保证单集在同数据源下映射唯一 |
+| `idx_episode_external_anime_source` | 普通索引 | `(anime_id, source)` | 支撑单番增量同步时一次性批量加载该番全部已有分集映射 |
+
+**关系**
+
+| 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
+| :--- | :--- | :--- | :--- |
+| N:1（无外键） | `episodes`（同库 `yozora_anime`） | `episode_external_mappings.episode_id` → `episodes.id` | 番剧或分集逻辑删除及换绑外部条目时同步清理关联分集映射 |
+
+**建表 SQL**
+
+```sql
+CREATE TABLE episode_external_mappings (
+    id BIGINT PRIMARY KEY,
+    anime_id BIGINT NOT NULL,
+    episode_id BIGINT NOT NULL,
+    source VARCHAR(32) NOT NULL,
+    external_episode_id VARCHAR(64) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_episode_external_source_id UNIQUE (source, external_episode_id),
+    CONSTRAINT uk_episode_external_episode_source UNIQUE (episode_id, source)
+);
+
+CREATE INDEX idx_episode_external_anime_source
+    ON episode_external_mappings (anime_id, source);
+
+COMMENT ON TABLE episode_external_mappings IS '分集外部数据源映射表';
+COMMENT ON COLUMN episode_external_mappings.id IS '主键 ID (雪花算法)';
+COMMENT ON COLUMN episode_external_mappings.anime_id IS '所属本站番剧 ID';
+COMMENT ON COLUMN episode_external_mappings.episode_id IS '本站分集 ID';
+COMMENT ON COLUMN episode_external_mappings.source IS '外部数据源标识';
+COMMENT ON COLUMN episode_external_mappings.external_episode_id IS '外部源分集 ID';
+COMMENT ON COLUMN episode_external_mappings.created_at IS '创建时间 (UTC)';
+COMMENT ON COLUMN episode_external_mappings.updated_at IS '更新时间 (UTC)';
+```
+
+---
+
+## anime_sync_jobs 表
+
+记录批量导入、批量增量同步与定时自动追更任务的执行进度、统计计数与逐条结果明细。
+
+**字段**
+
+| 字段名 | 类型 | 约束 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | `PK` | 主键 ID（应用层雪花算法生成） |
+| `job_type` | `VARCHAR(32)` | `NOT NULL` | 任务类型：`BATCH_IMPORT`=批量导入，`BATCH_SYNC`=批量同步，`SCHEDULED_SYNC`=定时追更 |
+| `source` | `VARCHAR(32)` | `NOT NULL` | 外部数据源标识：`BANGUMI` |
+| `trigger_source` | `VARCHAR(32)` | `NOT NULL` | 触发来源：`MANUAL`=人工触发，`SCHEDULED`=定时调度 |
+| `sync_mode` | `VARCHAR(32)` | `NOT NULL` | 字段合并策略：`FILL_MISSING`=仅补缺，`OVERWRITE_METADATA`=覆写元数据 |
+| `status` | `VARCHAR(32)` | `NOT NULL` | 执行状态：`PENDING`=待执行，`RUNNING`=执行中，`SUCCEEDED`=全部成功，`PARTIAL_FAILED`=部分失败，`FAILED`=全部失败 |
+| `total_count` | `INTEGER` | `NOT NULL, DEFAULT 0` | 计划处理总条目数 |
+| `processed_count` | `INTEGER` | `NOT NULL, DEFAULT 0` | 已处理条目数 |
+| `succeeded_count` | `INTEGER` | `NOT NULL, DEFAULT 0` | 成功条目数 |
+| `failed_count` | `INTEGER` | `NOT NULL, DEFAULT 0` | 失败条目数 |
+| `skipped_count` | `INTEGER` | `NOT NULL, DEFAULT 0` | 跳过条目数（如已导入或未绑定映射） |
+| `results` | `JSONB` | `NOT NULL, DEFAULT '[]'::jsonb` | 逐条执行明细列表（`List<AnimeSyncJobItemResult>`） |
+| `error_message` | `VARCHAR(500)` | | 任务级错误摘要 |
+| `operator_id` | `BIGINT` | | 触发任务的管理员 ID（定时任务为空） |
+| `started_at` | `TIMESTAMPTZ` | | 任务开始时间（UTC） |
+| `finished_at` | `TIMESTAMPTZ` | | 任务结束时间（UTC） |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 更新时间（UTC） |
+
+**索引**
+
+| 索引名 | 类型 | 字段 | 理由 |
+| :--- | :--- | :--- | :--- |
+| `idx_anime_sync_jobs_query` | 普通索引 | `(job_type, status, created_at DESC, id DESC)` | 支撑管理端按任务类型与状态筛选并按创建时间倒序分页检索 |
+| `idx_anime_sync_jobs_created` | 普通索引 | `(created_at DESC, id DESC)` | 支撑管理端默认倒序分页查看全部同步任务历史 |
+
+**关系**
+
+| 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
+| :--- | :--- | :--- | :--- |
+| 逻辑关联（无外键） | `yozora_user.user_accounts` | `operator_id` | 标识触发批量任务的管理员账号（定时任务为空） |
+
+**建表 SQL**
+
+```sql
+CREATE TABLE anime_sync_jobs (
+    id BIGINT PRIMARY KEY,
+    job_type VARCHAR(32) NOT NULL,
+    source VARCHAR(32) NOT NULL,
+    trigger_source VARCHAR(32) NOT NULL,
+    sync_mode VARCHAR(32) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    total_count INTEGER NOT NULL DEFAULT 0,
+    processed_count INTEGER NOT NULL DEFAULT 0,
+    succeeded_count INTEGER NOT NULL DEFAULT 0,
+    failed_count INTEGER NOT NULL DEFAULT 0,
+    skipped_count INTEGER NOT NULL DEFAULT 0,
+    results JSONB NOT NULL DEFAULT '[]'::jsonb,
+    error_message VARCHAR(500),
+    operator_id BIGINT,
+    started_at TIMESTAMPTZ,
+    finished_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_anime_sync_jobs_query
+    ON anime_sync_jobs (job_type, status, created_at DESC, id DESC);
+CREATE INDEX idx_anime_sync_jobs_created
+    ON anime_sync_jobs (created_at DESC, id DESC);
+
+COMMENT ON TABLE anime_sync_jobs IS '番剧批量导入与同步任务表';
+COMMENT ON COLUMN anime_sync_jobs.id IS '主键 ID (雪花算法)';
+COMMENT ON COLUMN anime_sync_jobs.job_type IS '同步任务类型';
+COMMENT ON COLUMN anime_sync_jobs.source IS '外部数据源标识';
+COMMENT ON COLUMN anime_sync_jobs.trigger_source IS '任务触发来源';
+COMMENT ON COLUMN anime_sync_jobs.sync_mode IS '字段合并策略';
+COMMENT ON COLUMN anime_sync_jobs.status IS '任务执行状态';
+COMMENT ON COLUMN anime_sync_jobs.total_count IS '计划处理总条目数';
+COMMENT ON COLUMN anime_sync_jobs.processed_count IS '已处理条目数';
+COMMENT ON COLUMN anime_sync_jobs.succeeded_count IS '成功条目数';
+COMMENT ON COLUMN anime_sync_jobs.failed_count IS '失败条目数';
+COMMENT ON COLUMN anime_sync_jobs.skipped_count IS '跳过条目数';
+COMMENT ON COLUMN anime_sync_jobs.results IS '逐条执行明细结果列表';
+COMMENT ON COLUMN anime_sync_jobs.error_message IS '任务级错误摘要';
+COMMENT ON COLUMN anime_sync_jobs.operator_id IS '触发任务的管理员 ID (定时任务为空)';
+COMMENT ON COLUMN anime_sync_jobs.started_at IS '任务开始时间 (UTC)';
+COMMENT ON COLUMN anime_sync_jobs.finished_at IS '任务结束时间 (UTC)';
+COMMENT ON COLUMN anime_sync_jobs.created_at IS '创建时间 (UTC)';
+COMMENT ON COLUMN anime_sync_jobs.updated_at IS '更新时间 (UTC)';
+```
