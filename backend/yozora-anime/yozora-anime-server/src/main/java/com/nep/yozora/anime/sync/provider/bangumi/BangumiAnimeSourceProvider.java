@@ -2,6 +2,7 @@ package com.nep.yozora.anime.sync.provider.bangumi;
 
 import java.io.IOException;
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,10 @@ import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.core5.http.HttpHost;
 import org.apache.hc.core5.util.Timeout;
+import org.redisson.api.RRateLimiter;
+import org.redisson.api.RateType;
+import org.redisson.api.RedissonClient;
+import org.redisson.client.RedisException;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -30,6 +35,7 @@ import org.springframework.web.client.RestClientResponseException;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
 import com.nep.yozora.anime.api.model.enums.BroadcastStatus;
 import com.nep.yozora.anime.common.config.properties.AnimeSyncProperties;
+import com.nep.yozora.anime.sync.constants.SyncRedisConstants;
 import com.nep.yozora.anime.sync.model.enums.ExternalSource;
 import com.nep.yozora.anime.sync.provider.AnimeSourceProvider;
 import com.nep.yozora.anime.sync.provider.bangumi.model.BangumiCalendarPayload;
@@ -44,14 +50,11 @@ import com.nep.yozora.anime.sync.provider.model.ExternalSearchResult;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.ApiCode;
 
-import io.github.resilience4j.ratelimiter.RateLimiter;
-import io.github.resilience4j.ratelimiter.RateLimiterConfig;
-import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Bangumi 官方公开 API v0 数据源适配器（基于 Apache HttpClient 5 与 Resilience4j 限流）
+ * Bangumi 官方公开 API v0 数据源适配器（基于 Apache HttpClient 5 与 Redisson 分布式限流）
  */
 @Slf4j
 @Component
@@ -59,12 +62,17 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
 
     private static final int SUBJECT_TYPE_ANIME = 2;
     private static final int EPISODE_PAGE_LIMIT = 100;
+    private static final Duration MIN_RATE_LIMIT_KEEP_ALIVE = Duration.ofHours(1);
 
     private final CloseableHttpClient httpClient;
     private final RestClient restClient;
-    private final RateLimiter rateLimiter;
+    private final RedissonClient redissonClient;
+    private final String rateLimitKey;
+    private final Duration requestInterval;
+    private final Duration rateLimitKeepAlive;
+    private final Duration rateLimitAcquireTimeout;
 
-    public BangumiAnimeSourceProvider(AnimeSyncProperties properties) {
+    public BangumiAnimeSourceProvider(AnimeSyncProperties properties, RedissonClient redissonClient) {
         AnimeSyncProperties.Bangumi bgm = properties.bangumi();
         Timeout connectTimeout = Timeout.of(bgm.connectTimeout().toMillis(), TimeUnit.MILLISECONDS);
         Timeout readTimeout = Timeout.of(bgm.readTimeout().toMillis(), TimeUnit.MILLISECONDS);
@@ -96,11 +104,13 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
             clientBuilder.defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + bgm.accessToken());
         }
         this.restClient = clientBuilder.build();
-        this.rateLimiter = RateLimiter.of("bangumi-api", RateLimiterConfig.custom()
-                .limitForPeriod(1)
-                .limitRefreshPeriod(properties.requestInterval())
-                .timeoutDuration(bgm.readTimeout())
-                .build());
+        this.redissonClient = redissonClient;
+        this.requestInterval = properties.requestInterval();
+        this.rateLimitKey = SyncRedisConstants.bangumiRateLimitKey(this.requestInterval.toMillis());
+        this.rateLimitKeepAlive = this.requestInterval.compareTo(MIN_RATE_LIMIT_KEEP_ALIVE) > 0
+                ? this.requestInterval
+                : MIN_RATE_LIMIT_KEEP_ALIVE;
+        this.rateLimitAcquireTimeout = bgm.readTimeout();
     }
 
     @PreDestroy
@@ -277,10 +287,31 @@ public class BangumiAnimeSourceProvider implements AnimeSourceProvider {
     }
 
     private <T> T executeRateLimited(Supplier<T> call) {
+        if (!acquireRateLimitPermit()) {
+            throw new BusinessException(AnimeApiCode.EXTERNAL_SOURCE_UNAVAILABLE, "外部数据源请求过于频繁，请稍后重试");
+        }
+        return call.get();
+    }
+
+    private boolean acquireRateLimitPermit() {
+        RRateLimiter limiter = redissonClient.getRateLimiter(rateLimitKey);
         try {
-            return RateLimiter.decorateSupplier(rateLimiter, call).get();
-        } catch (RequestNotPermitted ex) {
-            throw new BusinessException(AnimeApiCode.EXTERNAL_SOURCE_UNAVAILABLE, "外部数据源请求过于频繁，请稍后重试", ex);
+            limiter.trySetRate(RateType.OVERALL, 1, requestInterval, rateLimitKeepAlive);
+            return limiter.tryAcquire(1, rateLimitAcquireTimeout);
+        } catch (RedisException ex) {
+            if (ex.getMessage() != null && ex.getMessage().contains("not initialized")) {
+                try {
+                    limiter.trySetRate(RateType.OVERALL, 1, requestInterval, rateLimitKeepAlive);
+                    return limiter.tryAcquire(1, rateLimitAcquireTimeout);
+                } catch (RedisException retryEx) {
+                    log.warn("Bangumi 分布式限流重试失败: key={}, reason={}", rateLimitKey, retryEx.getMessage());
+                    throw new BusinessException(AnimeApiCode.EXTERNAL_SOURCE_UNAVAILABLE,
+                            "外部数据源限流服务暂不可用，请稍后重试", retryEx);
+                }
+            }
+            log.warn("Bangumi 分布式限流执行异常: key={}, reason={}", rateLimitKey, ex.getMessage());
+            throw new BusinessException(AnimeApiCode.EXTERNAL_SOURCE_UNAVAILABLE,
+                    "外部数据源限流服务暂不可用，请稍后重试", ex);
         }
     }
 
