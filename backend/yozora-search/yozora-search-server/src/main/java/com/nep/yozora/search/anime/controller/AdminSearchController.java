@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.nep.yozora.common.core.context.AuthContext;
 import com.nep.yozora.common.core.response.ApiResponse;
 import com.nep.yozora.search.anime.model.dto.ManualSyncAnimesRequest;
 import com.nep.yozora.search.anime.model.vo.ManualSyncResultVO;
@@ -36,18 +37,21 @@ public class AdminSearchController {
     @PostMapping("/reindex")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ApiResponse<ReindexTriggerVO> triggerReindex() {
+        AuthContext.requireAdmin();
         return ApiResponse.success(animeReindexService.triggerReindex());
     }
 
     @Operation(summary = "查询番剧搜索索引状态与最近全量重建进度")
     @GetMapping("/status")
     public ApiResponse<SearchIndexStatusVO> getIndexStatus() {
+        AuthContext.requireAdmin();
         return ApiResponse.success(animeReindexService.getIndexStatus());
     }
 
     @Operation(summary = "手动批量同步指定番剧搜索索引")
     @PostMapping("/sync")
     public ApiResponse<ManualSyncResultVO> syncAnimes(@Valid @RequestBody ManualSyncAnimesRequest request) {
+        AuthContext.requireAdmin();
         return ApiResponse.success(animeIndexSyncService.syncAnimes(request.animeIds()));
     }
 }

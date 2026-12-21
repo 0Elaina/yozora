@@ -7,6 +7,7 @@ import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.server.PathContainer;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -30,6 +31,7 @@ import reactor.core.publisher.Mono;
 public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
     public static final String ATTR_AUTH_ACCOUNT = "yozora.gateway.authAccount";
     private static final String BEARER_PREFIX = "Bearer ";
+    private static final String ADMIN_PATH_ROOT = "/api/v1/admin";
     private static final String ADMIN_PATH_PREFIX = "/api/v1/admin/";
     private static final Set<String> SKIP_AUTH_PATHS = Set.of(
             "/api/v1/auth/register",
@@ -54,7 +56,7 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         // 清理上下文中可能残留的认证属性
         exchange.getAttributes().remove(ATTR_AUTH_ACCOUNT);
 
-        String path = exchange.getRequest().getURI().getRawPath();
+        String path = resolveNormalizedPath(exchange.getRequest());
 
         // 预检请求与免认证路径直接放行，同时剥离外部伪造的内部认证头
         if (HttpMethod.OPTIONS.equals(exchange.getRequest().getMethod()) || SKIP_AUTH_PATHS.contains(path)) {
@@ -83,7 +85,7 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         }
 
         // 管理端路径强制要求已认证且为管理员账户类型
-        if (path.startsWith(ADMIN_PATH_PREFIX)) {
+        if (ADMIN_PATH_ROOT.equals(path) || path.startsWith(ADMIN_PATH_PREFIX)) {
             if (payload == null) {
                 return Mono.error(new BusinessException(ApiCode.UNAUTHORIZED));
             }
@@ -135,6 +137,22 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
                 headers.set(AuthHeaders.SESSION_ID, String.valueOf(payload.sessionId()));
             }
         }).build();
+    }
+
+    /**
+     * 基于 Spring PathContainer 解析解码并去除矩阵参数后的规范化应用内路径，确保与网关路由匹配语义一致
+     *
+     * @param request 原始请求对象
+     * @return 规范化后的解码路径
+     */
+    private String resolveNormalizedPath(ServerHttpRequest request) {
+        StringBuilder normalized = new StringBuilder();
+        for (PathContainer.Element element : request.getPath().pathWithinApplication().elements()) {
+            if (element instanceof PathContainer.PathSegment segment) {
+                normalized.append('/').append(segment.valueToMatch());
+            }
+        }
+        return normalized.isEmpty() ? "/" : normalized.toString();
     }
 
 }
