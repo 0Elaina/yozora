@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -32,6 +34,7 @@ import com.nep.yozora.search.anime.model.vo.ManualSyncResultVO;
 import com.nep.yozora.search.anime.model.vo.ReindexTriggerVO;
 import com.nep.yozora.search.anime.service.AnimeIndexSyncService;
 import com.nep.yozora.search.anime.support.AnimeIndexManager;
+import com.nep.yozora.search.anime.support.AnimeIndexWriteCoordinator;
 import com.nep.yozora.search.anime.support.ReindexWindowBuffer;
 import com.nep.yozora.search.api.constants.SearchApiCode;
 import com.nep.yozora.search.common.constants.SearchRedisConstants;
@@ -67,6 +70,7 @@ class AnimeReindexServiceImplTest {
                 animeIndexSyncService,
                 animeIndexManager,
                 reindexWindowBuffer,
+                new AnimeIndexWriteCoordinator(),
                 redisHelper,
                 indexProps,
                 directExecutor);
@@ -84,25 +88,31 @@ class AnimeReindexServiceImplTest {
     }
 
     @Test
-    void triggerReindexSwitchesAliasReplaysWindowAndReleasesLock() {
+    void triggerReindexReplaysWindowToNewIndexBeforeSwitchingAliasAndCleaningOldIndices() {
         when(redisHelper.setIfAbsent(eq(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY), any(), any()))
                 .thenReturn(true);
-        when(animeIndexManager.createPhysicalIndex()).thenReturn("yozora_animes_20261221");
+        when(animeIndexManager.createPhysicalIndex()).thenReturn("yozora_animes_new");
         AnimeIndexDocumentDTO doc = AnimeIndexDocumentDTO.builder().id(101L).title("测试番剧").build();
         when(animeInternalClient.scanPublishedSearchDocuments(new AnimeIndexScanRequest(null, 10)))
                 .thenReturn(ApiResponse.success(List.of(doc)));
-        when(animeIndexSyncService.bulkIndexBatch("yozora_animes_20261221", List.of(doc))).thenReturn(1);
-        when(reindexWindowBuffer.drain()).thenReturn(Set.of(202L));
-        when(animeIndexSyncService.replayWindowAnimes(Set.of(202L)))
+        when(animeIndexSyncService.bulkIndexBatch("yozora_animes_new", List.of(doc))).thenReturn(1);
+        when(reindexWindowBuffer.drain()).thenReturn(Set.of(202L), Set.of(303L));
+        when(animeIndexSyncService.syncAnimesToIndex("yozora_animes_new", Set.of(202L)))
                 .thenReturn(new ManualSyncResultVO(1, 1, 0));
+        when(animeIndexSyncService.syncAnimesToIndex("yozora_animes_new", Set.of(303L)))
+                .thenReturn(new ManualSyncResultVO(1, 0, 1));
+        when(animeIndexManager.switchAlias("yozora_animes_new")).thenReturn(List.of("yozora_animes_old"));
 
         ReindexTriggerVO triggerVO = reindexService.triggerReindex();
 
         assertThat(triggerVO.status()).isEqualTo(ReindexTaskStatus.RUNNING);
-        verify(animeIndexManager).refreshIndex("yozora_animes_20261221");
-        verify(animeIndexManager).switchAliasAndCleanup("yozora_animes_20261221");
-        verify(animeIndexSyncService).replayWindowAnimes(Set.of(202L));
-        verify(animeIndexManager).refreshIndex("yozora_animes");
+        InOrder order = inOrder(animeIndexSyncService, animeIndexManager);
+        order.verify(animeIndexSyncService).syncAnimesToIndex("yozora_animes_new", Set.of(202L));
+        order.verify(animeIndexSyncService).syncAnimesToIndex("yozora_animes_new", Set.of(303L));
+        order.verify(animeIndexManager).refreshIndex("yozora_animes_new");
+        order.verify(animeIndexManager).switchAlias("yozora_animes_new");
+        order.verify(animeIndexManager).cleanupOldIndices(List.of("yozora_animes_old"));
+
         verify(redisHelper).deleteIfEquals(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY, triggerVO.taskId());
 
         ArgumentCaptor<Object> stateCaptor = ArgumentCaptor.forClass(Object.class);
@@ -111,21 +121,24 @@ class AnimeReindexServiceImplTest {
         ReindexTaskState finalState = (ReindexTaskState) stateCaptor.getValue();
         assertThat(finalState.status()).isEqualTo(ReindexTaskStatus.SUCCEEDED);
         assertThat(finalState.indexedCount()).isEqualTo(1L);
-        assertThat(finalState.windowReplayedCount()).isEqualTo(1L);
+        assertThat(finalState.windowReplayedCount()).isEqualTo(2L);
     }
 
     @Test
-    void triggerReindexCleansUpNewIndexAndReleasesLockOnFailure() {
+    void triggerReindexPreservesOldIndexAndDeletesNewIndexWhenWindowReplayFails() {
         when(redisHelper.setIfAbsent(eq(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY), any(), any()))
                 .thenReturn(true);
         when(animeIndexManager.createPhysicalIndex()).thenReturn("yozora_animes_failed");
-        when(animeInternalClient.scanPublishedSearchDocuments(any()))
-                .thenThrow(new RuntimeException("上游不可用"));
+        when(animeInternalClient.scanPublishedSearchDocuments(any())).thenReturn(ApiResponse.success(List.of()));
+        when(reindexWindowBuffer.drain()).thenReturn(Set.of(202L));
+        when(animeIndexSyncService.syncAnimesToIndex("yozora_animes_failed", Set.of(202L)))
+                .thenThrow(new RuntimeException("补刷下游超时"));
 
         ReindexTriggerVO triggerVO = reindexService.triggerReindex();
 
         verify(animeIndexManager).deletePhysicalIndexQuietly("yozora_animes_failed");
-        verify(animeIndexManager, never()).switchAliasAndCleanup(any());
+        verify(animeIndexManager, never()).switchAlias(any());
+        verify(animeIndexManager, never()).cleanupOldIndices(any());
         verify(redisHelper).deleteIfEquals(SearchRedisConstants.ANIME_REINDEX_LOCK_KEY, triggerVO.taskId());
     }
 }

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -27,6 +28,7 @@ import com.nep.yozora.search.anime.service.AnimeIndexSyncService;
 import com.nep.yozora.search.anime.service.AnimeReindexService;
 import com.nep.yozora.search.anime.support.AnimeIndexManager;
 import com.nep.yozora.search.anime.support.AnimeIndexSnapshot;
+import com.nep.yozora.search.anime.support.AnimeIndexWriteCoordinator;
 import com.nep.yozora.search.anime.support.ReindexWindowBuffer;
 import com.nep.yozora.search.api.constants.SearchApiCode;
 import com.nep.yozora.search.common.constants.SearchRedisConstants;
@@ -45,6 +47,7 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
     private final AnimeIndexSyncService animeIndexSyncService;
     private final AnimeIndexManager animeIndexManager;
     private final ReindexWindowBuffer reindexWindowBuffer;
+    private final AnimeIndexWriteCoordinator writeCoordinator;
     private final RedisHelper redisHelper;
     private final SearchIndexProperties indexProperties;
     private final Executor reindexExecutor;
@@ -54,6 +57,7 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
             AnimeIndexSyncService animeIndexSyncService,
             AnimeIndexManager animeIndexManager,
             ReindexWindowBuffer reindexWindowBuffer,
+            AnimeIndexWriteCoordinator writeCoordinator,
             RedisHelper redisHelper,
             SearchIndexProperties indexProperties,
             @Qualifier(SearchAsyncConfig.REINDEX_EXECUTOR) Executor reindexExecutor) {
@@ -61,6 +65,7 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
         this.animeIndexSyncService = animeIndexSyncService;
         this.animeIndexManager = animeIndexManager;
         this.reindexWindowBuffer = reindexWindowBuffer;
+        this.writeCoordinator = writeCoordinator;
         this.redisHelper = redisHelper;
         this.indexProperties = indexProperties;
         this.reindexExecutor = reindexExecutor;
@@ -128,7 +133,7 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
 
         String newIndex = null;
         long indexedCount = 0L;
-        long replayedCount = 0L;
+        AtomicLong replayedCount = new AtomicLong(0L);
         boolean aliasSwitched = false;
         try {
             newIndex = animeIndexManager.createPhysicalIndex();
@@ -166,29 +171,40 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
                 }
             }
 
-            animeIndexManager.refreshIndex(newIndex);
-            animeIndexManager.switchAliasAndCleanup(newIndex);
+            // 切别名前先在锁外消化扫描窗口期内积压的变更，压缩最终切换临界区耗时
+            Set<Long> preSwitchIds = reindexWindowBuffer.drain();
+            if (!preSwitchIds.isEmpty()) {
+                animeIndexSyncService.syncAnimesToIndex(newIndex, preSwitchIds);
+                replayedCount.addAndGet(preSwitchIds.size());
+            }
+
+            // 在统一写入协调锁内完成最终一次窗口期补刷、刷新与原子切别名，确保新索引 100% 最新后再对外暴露
+            final String targetIndex = newIndex;
+            List<String> oldIndices = writeCoordinator.execute(() -> {
+                Set<Long> finalWindowIds = reindexWindowBuffer.drain();
+                if (!finalWindowIds.isEmpty()) {
+                    animeIndexSyncService.syncAnimesToIndex(targetIndex, finalWindowIds);
+                    replayedCount.addAndGet(finalWindowIds.size());
+                }
+                animeIndexManager.refreshIndex(targetIndex);
+                return animeIndexManager.switchAlias(targetIndex);
+            });
             aliasSwitched = true;
 
-            // 切别名后原子提取并补刷窗口期内抵达的并发变更，避免切换瞬间丢更新
-            Set<Long> windowIds = reindexWindowBuffer.drain();
-            if (!windowIds.isEmpty()) {
-                animeIndexSyncService.replayWindowAnimes(windowIds);
-                animeIndexManager.refreshIndex(indexProperties.animeAlias());
-                replayedCount = windowIds.size();
-            }
+            // 确认别名已成功切换至新物理索引后，再独立回收旧物理索引
+            animeIndexManager.cleanupOldIndices(oldIndices);
 
             saveTaskState(ReindexTaskState.builder()
                     .taskId(taskId)
                     .status(ReindexTaskStatus.SUCCEEDED)
                     .targetIndex(newIndex)
                     .indexedCount(indexedCount)
-                    .windowReplayedCount(replayedCount)
+                    .windowReplayedCount(replayedCount.get())
                     .startedAt(startedAt)
                     .finishedAt(TimeUtils.utcNow())
                     .build());
             log.info("番剧 ES 零停机全量重建完成: taskId={}, targetIndex={}, indexedCount={}, windowReplayed={}",
-                    taskId, newIndex, indexedCount, replayedCount);
+                    taskId, newIndex, indexedCount, replayedCount.get());
         } catch (RuntimeException ex) {
             log.error("番剧 ES 零停机全量重建失败: taskId={}, targetIndex={}", taskId, newIndex, ex);
             if (newIndex != null && !aliasSwitched) {
@@ -199,7 +215,7 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
                     .status(ReindexTaskStatus.FAILED)
                     .targetIndex(newIndex)
                     .indexedCount(indexedCount)
-                    .windowReplayedCount(replayedCount)
+                    .windowReplayedCount(replayedCount.get())
                     .startedAt(startedAt)
                     .finishedAt(TimeUtils.utcNow())
                     .errorMessage(truncateError(ex.getMessage()))

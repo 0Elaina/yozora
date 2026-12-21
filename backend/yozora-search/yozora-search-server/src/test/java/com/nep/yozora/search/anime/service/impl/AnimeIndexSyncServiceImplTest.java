@@ -25,6 +25,7 @@ import com.nep.yozora.interaction.api.model.dto.AnimeStatsInternalDTO;
 import com.nep.yozora.search.anime.model.vo.ManualSyncResultVO;
 import com.nep.yozora.search.anime.support.AnimeDocumentAssembler;
 import com.nep.yozora.search.anime.support.AnimeIndexManager;
+import com.nep.yozora.search.anime.support.AnimeIndexWriteCoordinator;
 import com.nep.yozora.search.anime.support.ReindexWindowBuffer;
 import com.nep.yozora.search.api.constants.SearchApiCode;
 import com.nep.yozora.search.config.properties.SearchIndexProperties;
@@ -70,6 +71,7 @@ class AnimeIndexSyncServiceImplTest {
                 assembler,
                 indexManager,
                 windowBuffer,
+                new AnimeIndexWriteCoordinator(),
                 indexProps);
     }
 
@@ -100,9 +102,9 @@ class AnimeIndexSyncServiceImplTest {
     }
 
     @Test
-    void syncStatsIgnores404AndThrowsOnServerError() throws Exception {
+    void syncStatsIgnoresDocumentMissing404ButFailsOnIndexNotFound404() throws Exception {
         when(interactionInternalClient.batchGetAnimeStats(any())).thenReturn(ApiResponse.success(List.of()));
-        BulkResponse notFoundResponse = BulkResponse.of(b -> b
+        BulkResponse docMissingResponse = BulkResponse.of(b -> b
                 .took(2L)
                 .errors(true)
                 .items(List.of(BulkResponseItem.of(i -> i
@@ -111,20 +113,20 @@ class AnimeIndexSyncServiceImplTest {
                         .id("99")
                         .status(404)
                         .error(ErrorCause.of(e -> e.type("document_missing_exception").reason("missing")))))));
-        when(elasticsearchClient.bulk(any(BulkRequest.class))).thenReturn(notFoundResponse);
+        when(elasticsearchClient.bulk(any(BulkRequest.class))).thenReturn(docMissingResponse);
 
         syncService.syncStats(List.of(99L));
 
-        BulkResponse failureResponse = BulkResponse.of(b -> b
+        BulkResponse indexNotFoundResponse = BulkResponse.of(b -> b
                 .took(2L)
                 .errors(true)
                 .items(List.of(BulkResponseItem.of(i -> i
                         .operationType(OperationType.Update)
                         .index("yozora_animes")
                         .id("99")
-                        .status(500)
-                        .error(ErrorCause.of(e -> e.type("internal_error").reason("boom")))))));
-        when(elasticsearchClient.bulk(any(BulkRequest.class))).thenReturn(failureResponse);
+                        .status(404)
+                        .error(ErrorCause.of(e -> e.type("index_not_found_exception").reason("no such index")))))));
+        when(elasticsearchClient.bulk(any(BulkRequest.class))).thenReturn(indexNotFoundResponse);
 
         assertThatThrownBy(() -> syncService.syncStats(List.of(99L)))
                 .isInstanceOf(BusinessException.class)
