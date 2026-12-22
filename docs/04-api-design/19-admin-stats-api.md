@@ -1,0 +1,167 @@
+# 管理端概览统计接口
+
+通用错误码与统一响应结构参见 [00-error-codes.md](00-error-codes.md)。以下接口均归属各自领域服务维护（无跨服务聚合依赖），均须携带管理员 `Authorization: Bearer <accessToken>`，前端管理台并发拉取；按日趋势接口均采用 UTC 自然日分桶并在服务端补零。
+
+---
+
+## GET /api/v1/admin/users/stats
+
+查询 C 端普通用户（`account_type = USER`）总量、状态分布及近 N 天每日注册趋势。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `days` | `integer` | `query` | ❌ | 趋势统计天数，默认 `7`，范围 `1~30` |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "totalUsers": 120,
+    "activeUsers": 110,
+    "bannedUsers": 7,
+    "disabledUsers": 3,
+    "todayNewUsers": 5,
+    "rangeNewUsers": 18,
+    "days": 7,
+    "dailyRegistrations": [
+      { "date": "2026-12-16", "count": 2 },
+      { "date": "2026-12-17", "count": 0 },
+      { "date": "2026-12-22", "count": 5 }
+    ]
+  }
+}
+```
+
+**业务码**
+
+| 状态码 | 业务码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` |
+
+---
+
+## GET /api/v1/admin/animes/stats
+
+查询番剧目录、分集可播性、分类标签及外部数据源同步异常概览统计。
+
+**请求参数**
+
+无请求参数
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "totalAnimes": 100,
+    "publishedAnimes": 80,
+    "draftAnimes": 12,
+    "offlineAnimes": 8,
+    "airingAnimes": 25,
+    "totalEpisodes": 1200,
+    "publishedEpisodes": 1100,
+    "playableEpisodes": 950,
+    "totalCategories": 5,
+    "totalTags": 48,
+    "linkedExternalAnimes": 60,
+    "failedExternalSyncs": 2
+  }
+}
+```
+
+**业务码**
+
+| 状态码 | 业务码 |
+| :--- | :--- |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` |
+
+---
+
+## GET /api/v1/admin/files/stats
+
+查询可用文件资产数量、总占用空间及异步转码任务各状态分布统计。
+
+**请求参数**
+
+无请求参数
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "availableFiles": 50,
+    "boundFiles": 42,
+    "imageFiles": 35,
+    "videoFiles": 15,
+    "totalAvailableBytes": 104857600,
+    "totalBoundBytes": 94371840,
+    "pendingJobs": 2,
+    "processingJobs": 1,
+    "succeededJobs": 30,
+    "failedJobs": 3
+  }
+}
+```
+
+**业务码**
+
+| 状态码 | 业务码 |
+| :--- | :--- |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` |
+
+---
+
+## GET /api/v1/admin/interactions/stats
+
+查询全站收藏、弹幕、评价、评论总量与治理状态分布及近 N 天每日互动新增趋势。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `days` | `integer` | `query` | ❌ | 趋势统计天数，默认 `7`，范围 `1~30` |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "totalFavorites": 88,
+    "normalDanmakus": 500,
+    "hiddenDanmakus": 12,
+    "normalReviews": 45,
+    "blockedReviews": 3,
+    "normalComments": 210,
+    "blockedComments": 9,
+    "days": 7,
+    "dailyTrends": [
+      { "date": "2026-12-16", "danmakuCount": 20, "reviewCount": 2, "commentCount": 8 },
+      { "date": "2026-12-22", "danmakuCount": 35, "reviewCount": 4, "commentCount": 11 }
+    ]
+  }
+}
+```
+
+**业务码**
+
+| 状态码 | 业务码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` |

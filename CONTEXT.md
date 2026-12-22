@@ -44,6 +44,7 @@ Yozora 是基于 Spring Boot + Spring Cloud 的二次元在线番剧播放与追
 - [docs/04-api-design/16-search-api.md](docs/04-api-design/16-search-api.md)：番剧全文搜索、标题联想与管理端 ES 索引零停机重建/手动同步接口
 - [docs/04-api-design/17-ranking-api.md](docs/04-api-design/17-ranking-api.md)：番剧多维度排行榜查询与管理端缓存刷新接口
 - [docs/04-api-design/18-anime-sync-api.md](docs/04-api-design/18-anime-sync-api.md)：管理端外部番剧源检索预览、单部导入、外源映射管理与单部增量同步接口
+- [docs/04-api-design/19-admin-stats-api.md](docs/04-api-design/19-admin-stats-api.md)：管理端用户、番剧、文件转码与社区互动领域概览及趋势统计接口
 
 ## 长期架构约定
 
