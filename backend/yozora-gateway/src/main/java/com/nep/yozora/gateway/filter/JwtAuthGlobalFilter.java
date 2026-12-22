@@ -121,11 +121,12 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
      */
     private ServerHttpRequest mutateAuthHeaders(ServerHttpRequest request, JwtAccessPayload payload) {
         return request.mutate().headers(headers -> {
-            // 先移除所有内部认证头，防止客户端伪造身份信息
+            // 先移除所有内部认证与服务间鉴权头，防止客户端伪造身份信息
             headers.remove(AuthHeaders.ACCOUNT_ID);
             headers.remove(AuthHeaders.ACCOUNT_TYPE);
             headers.remove(AuthHeaders.ACCOUNT_ROLE);
             headers.remove(AuthHeaders.SESSION_ID);
+            headers.remove(AuthHeaders.INTERNAL_TOKEN);
 
             // 验签通过后注入网关解析出的可信身份请求头
             if (payload != null) {

@@ -4,10 +4,12 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.cloud.openfeign.FeignAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 
+import com.nep.yozora.common.core.properties.InternalAuthProperties;
 import com.nep.yozora.common.feign.decoder.FeignErrorDecoder;
 import com.nep.yozora.common.feign.interceptor.FeignHeaderRelayInterceptor;
 
@@ -21,17 +23,19 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @AutoConfiguration(after = JacksonAutoConfiguration.class, before = FeignAutoConfiguration.class)
 @ConditionalOnClass({ RequestInterceptor.class, ErrorDecoder.class, JsonMapper.class })
+@EnableConfigurationProperties(InternalAuthProperties.class)
 public class CommonFeignAutoConfiguration {
 
     /**
      * 注册 Feign 请求头透传拦截器
      *
+     * @param internalAuthProperties 内部接口共享密钥配置
      * @return 请求头透传拦截器实例
      */
     @Bean
     @ConditionalOnMissingBean
-    RequestInterceptor feignHeaderRelayInterceptor() {
-        return new FeignHeaderRelayInterceptor();
+    RequestInterceptor feignHeaderRelayInterceptor(InternalAuthProperties internalAuthProperties) {
+        return new FeignHeaderRelayInterceptor(internalAuthProperties);
     }
 
     /**
