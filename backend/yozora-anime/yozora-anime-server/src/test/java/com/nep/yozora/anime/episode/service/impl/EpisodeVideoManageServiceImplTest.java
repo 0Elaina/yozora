@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
@@ -22,6 +23,7 @@ import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
 import com.nep.yozora.anime.catalog.mapper.AnimeMapper;
@@ -146,7 +148,26 @@ class EpisodeVideoManageServiceImplTest {
 
         service.activateVideo(10L, 501L);
 
-        verify(episodeMapper).update(eq(null), any());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<EpisodeVideo>> videoUpdateCaptor =
+                ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(episodeVideoMapper, org.mockito.Mockito.times(2)).update(eq(null), videoUpdateCaptor.capture());
+        List<LambdaUpdateWrapper<EpisodeVideo>> videoUpdates = videoUpdateCaptor.getAllValues();
+        assertThat(videoUpdates.get(0).getSqlSet()).contains("replaced_at");
+        assertThat(videoUpdates.get(0).getSqlSegment()).contains("id", "status");
+        assertThat(videoUpdates.get(0).getParamNameValuePairs().values()).contains(501L, EpisodeVideoStatus.READY);
+        assertThat(videoUpdates.get(0).getParamNameValuePairs().values()).containsNull();
+        assertThat(videoUpdates.get(1).getSqlSet()).contains("replaced_at");
+        assertThat(videoUpdates.get(1).getSqlSegment()).contains("id");
+        assertThat(videoUpdates.get(1).getParamNameValuePairs().values()).contains(500L).doesNotContainNull();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<Episode>> episodeUpdateCaptor =
+                ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(episodeMapper).update(eq(null), episodeUpdateCaptor.capture());
+        assertThat(episodeUpdateCaptor.getValue().getSqlSet()).contains("active_video_id");
+        assertThat(episodeUpdateCaptor.getValue().getSqlSegment()).contains("id");
+        assertThat(episodeUpdateCaptor.getValue().getParamNameValuePairs().values()).contains(10L, 501L);
         verify(episodeCacheHelper).evictByAnime(1L, List.of(10L), false);
     }
 

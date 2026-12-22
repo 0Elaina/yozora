@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
@@ -29,9 +30,12 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.file.api.constants.FileApiCode;
 import com.nep.yozora.file.api.model.dto.CreateFileJobRequest;
+import com.nep.yozora.file.api.model.dto.FileClaimItem;
 import com.nep.yozora.file.api.model.dto.FileJobDTO;
+import com.nep.yozora.file.api.model.enums.FileCategory;
 import com.nep.yozora.file.api.model.enums.FileJobStatus;
 import com.nep.yozora.file.api.model.enums.FileJobType;
+import com.nep.yozora.file.api.model.enums.FileVisibility;
 import com.nep.yozora.file.asset.mapper.FileObjectMapper;
 import com.nep.yozora.file.asset.model.entity.FileObject;
 import com.nep.yozora.file.asset.service.FileAssetService;
@@ -166,7 +170,11 @@ class FileJobCommandServiceTest {
 
         assertThat(result.id()).isEqualTo(8002L);
         assertThat(result.status()).isEqualTo(FileJobStatus.PENDING);
-        verify(fileAssetService).batchClaimFiles(any());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<FileClaimItem>> claimCaptor = ArgumentCaptor.forClass(List.class);
+        verify(fileAssetService).batchClaimFiles(claimCaptor.capture());
+        assertThat(claimCaptor.getValue()).containsExactly(
+                new FileClaimItem(100L, FileCategory.VIDEO, FileVisibility.PRIVATE, null, null));
         verify(fileProcessJobMapper).insert(any(FileProcessJob.class));
         verify(fileJobSupport).dispatchQuietly(8002L, FileJobType.VIDEO_HLS);
     }

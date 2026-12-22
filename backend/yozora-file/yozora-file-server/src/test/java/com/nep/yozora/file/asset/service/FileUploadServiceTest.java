@@ -18,11 +18,13 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.util.unit.DataSize;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.incrementer.IdentifierGenerator;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.nep.yozora.common.core.context.AccountType;
@@ -118,7 +120,15 @@ class FileUploadServiceTest {
         PresignUploadVO vo = fileUploadService.presignUpload(request, user);
 
         assertThat(vo.fileId()).isEqualTo("5001");
-        verify(fileObjectMapper).insert(any(FileObject.class));
+        ArgumentCaptor<String> stagingKeyCaptor = ArgumentCaptor.forClass(String.class);
+        verify(objectStorageService).presignPutObject(
+                eq("yozora-private"), stagingKeyCaptor.capture(), eq("image/png"), eq(1024L));
+        ArgumentCaptor<FileObject> fileCaptor = ArgumentCaptor.forClass(FileObject.class);
+        verify(fileObjectMapper).insert(fileCaptor.capture());
+        FileObject inserted = fileCaptor.getValue();
+        assertThat(inserted.getStatus()).isEqualTo(FileStatus.UPLOADING);
+        assertThat(inserted.getBucket()).isEqualTo("yozora-public");
+        assertThat(stagingKeyCaptor.getValue()).isEqualTo("staging/" + inserted.getObjectKey());
     }
 
     @Test
@@ -137,7 +147,14 @@ class FileUploadServiceTest {
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(FileApiCode.FILE_CONTENT_INVALID);
         verify(objectStorageService, never()).copyObject(any(), any(), any(), any(), any(), any());
-        verify(fileObjectMapper).update(eq(null), any());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<FileObject>> updateCaptor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(fileObjectMapper).update(eq(null), updateCaptor.capture());
+        LambdaUpdateWrapper<FileObject> updateWrapper = updateCaptor.getValue();
+        assertThat(updateWrapper.getSqlSet()).contains("status");
+        assertThat(updateWrapper.getSqlSegment()).contains("id", "status");
+        assertThat(updateWrapper.getParamNameValuePairs().values())
+                .contains(5001L, FileStatus.UPLOADING, FileStatus.FAILED);
     }
 
     @Test

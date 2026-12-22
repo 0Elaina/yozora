@@ -55,13 +55,17 @@ class FileAssetServiceTest {
     }
 
     @Test
-    void batchClaimFilesRejectsWhenAnyFileDoesNotMatchClaimCondition() {
-        FileObject videoFile = buildFile(200L, FileCategory.VIDEO, FileVisibility.PRIVATE, FileStatus.AVAILABLE, 1L, AccountType.ADMIN);
-        when(fileObjectMapper.selectByIdsForUpdate(List.of(200L))).thenReturn(List.of(videoFile));
+    void batchClaimFilesRejectsEntireBatchWhenValidFileMixedWithWrongOwner() {
+        FileObject validFile = buildFile(199L, FileCategory.IMAGE, FileVisibility.PUBLIC, FileStatus.AVAILABLE, 1L, AccountType.ADMIN);
+        FileObject wrongOwnerFile = buildFile(200L, FileCategory.IMAGE, FileVisibility.PUBLIC, FileStatus.AVAILABLE, 2L, AccountType.USER);
+        when(fileObjectMapper.selectByIdsForUpdate(List.of(199L, 200L)))
+                .thenReturn(List.of(validFile, wrongOwnerFile));
 
-        FileClaimItem imageExpectation = new FileClaimItem(200L, FileCategory.IMAGE, FileVisibility.PUBLIC, 1L, AccountType.ADMIN);
+        List<FileClaimItem> batch = List.of(
+                new FileClaimItem(200L, FileCategory.IMAGE, FileVisibility.PUBLIC, 1L, AccountType.ADMIN),
+                new FileClaimItem(199L, FileCategory.IMAGE, FileVisibility.PUBLIC, 1L, AccountType.ADMIN));
 
-        assertThatThrownBy(() -> fileAssetService.batchClaimFiles(List.of(imageExpectation)))
+        assertThatThrownBy(() -> fileAssetService.batchClaimFiles(batch))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(FileApiCode.FILE_INVALID_STATUS);

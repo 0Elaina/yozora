@@ -14,12 +14,14 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.nep.yozora.anime.catalog.mapper.AnimeMapper;
 import com.nep.yozora.anime.catalog.model.entity.Anime;
@@ -28,6 +30,7 @@ import com.nep.yozora.anime.episode.mapper.EpisodeVideoMapper;
 import com.nep.yozora.anime.episode.model.entity.Episode;
 import com.nep.yozora.anime.episode.model.entity.EpisodeVideo;
 import com.nep.yozora.anime.episode.model.enums.EpisodePublishStatus;
+import com.nep.yozora.anime.episode.model.enums.EpisodeVideoStatus;
 import com.nep.yozora.anime.episode.support.EpisodeCacheHelper;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.file.api.model.dto.VideoHlsResultDTO;
@@ -106,7 +109,26 @@ class EpisodeVideoSyncServiceImplTest {
         int updated = syncService.syncJobResults(List.of(event));
 
         assertThat(updated).isEqualTo(1);
-        verify(episodeMapper).update(eq(null), any());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<EpisodeVideo>> videoUpdateCaptor =
+                ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(episodeVideoMapper, org.mockito.Mockito.times(2)).update(eq(null), videoUpdateCaptor.capture());
+        List<LambdaUpdateWrapper<EpisodeVideo>> videoUpdates = videoUpdateCaptor.getAllValues();
+        assertThat(videoUpdates.get(0).getSqlSet()).contains("status", "master_playlist_key", "replaced_at");
+        assertThat(videoUpdates.get(0).getSqlSegment()).contains("id");
+        assertThat(videoUpdates.get(0).getParamNameValuePairs().values())
+                .contains(501L, EpisodeVideoStatus.READY, "hls/701/master.m3u8");
+        assertThat(videoUpdates.get(1).getSqlSet()).contains("replaced_at");
+        assertThat(videoUpdates.get(1).getSqlSegment()).contains("id");
+        assertThat(videoUpdates.get(1).getParamNameValuePairs().values()).contains(500L).doesNotContainNull();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<Episode>> episodeUpdateCaptor =
+                ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(episodeMapper).update(eq(null), episodeUpdateCaptor.capture());
+        assertThat(episodeUpdateCaptor.getValue().getSqlSet()).contains("active_video_id");
+        assertThat(episodeUpdateCaptor.getValue().getSqlSegment()).contains("id");
+        assertThat(episodeUpdateCaptor.getValue().getParamNameValuePairs().values()).contains(10L, 501L);
         verify(episodeCacheHelper).evictByAnimes(any(), any(), eq(false));
     }
 

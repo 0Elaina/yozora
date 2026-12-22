@@ -15,12 +15,14 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 
 import com.nep.yozora.common.core.context.AccountType;
@@ -156,6 +158,27 @@ class AuthSessionServiceImplTest {
 
         assertThat(result.accessToken()).isEqualTo("new-at");
         assertThat(result.refreshToken()).isEqualTo("new-rt");
+
+        ArgumentCaptor<String> redisJtiCaptor = ArgumentCaptor.forClass(String.class);
+        verify(redisHelper).setIfAbsent(
+                eq(UserRedisConstants.refreshGraceKey("jti-old")),
+                redisJtiCaptor.capture(),
+                eq(Duration.ofSeconds(10)));
+        String expectedNewJti = redisJtiCaptor.getValue();
+        assertThat(expectedNewJti).isNotBlank().isNotEqualTo("jti-old");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<AuthSession>> updateCaptor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(authSessionMapper).update(eq(null), updateCaptor.capture());
+        assertThat(updateCaptor.getValue().getSqlSet()).contains("refresh_jti");
+        assertThat(updateCaptor.getValue().getSqlSegment()).contains("refresh_jti", "revoked_at");
+        assertThat(updateCaptor.getValue().getParamNameValuePairs().values())
+                .contains("jti-old", expectedNewJti);
+
+        ArgumentCaptor<String> issuedJtiCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jwtTokenCodec).issueRefreshToken(
+                eq(10L), eq(AccountType.USER), eq(20L), issuedJtiCaptor.capture(), any());
+        assertThat(issuedJtiCaptor.getValue()).isEqualTo(expectedNewJti);
     }
 
     private static AuthSession buildSession(
