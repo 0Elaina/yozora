@@ -1,0 +1,62 @@
+# Nacos 番剧服务配置模板（Namespace: yozora-dev, Group: DEFAULT_GROUP, Data ID: yozora-anime.yaml）
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/yozora_anime
+    username: postgres
+    driver-class-name: org.postgresql.Driver
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  task:
+    scheduling:
+      pool:
+        size: 3
+  cloud:
+    openfeign:
+      client:
+        config:
+          fileInternalClient:
+            connect-timeout: 3000
+            read-timeout: 15000
+
+yozora:
+  mybatis:
+    worker-id: 2
+  anime:
+    cache:
+      taxonomy-ttl: 30m
+      calendar-ttl: 30m
+      detail-ttl: 15m
+    video:
+      sync:
+        enabled: true
+        cron: "0 0/5 * * * ?"
+        processing-sync-timeout: 30m
+        batch-size: 50
+      cleanup:
+        enabled: true
+        cron: "0 0/15 * * * ?"
+        replace-grace-period: 24h
+        failed-retention-period: 7d
+        batch-size: 50
+    sync:
+      max-episodes-per-anime: 2000
+      preview-max-episodes: 200
+      max-auto-create-tags: 8
+      request-interval: 400ms
+      default-category-code: tv
+      platform-category-map:
+        tv: tv
+        剧场版: movie
+        ova: ova
+        web: web
+      bangumi:
+        base-url: https://api.bgm.tv
+        user-agent: yozora/1.0 (https://github.com/0Elaina/yozora)
+        connect-timeout: 5s
+        read-timeout: 15s
+      scheduled:
+        enabled: true
+        cron: "0 0 4 * * ?"
+        batch-size: 30

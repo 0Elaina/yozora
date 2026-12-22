@@ -1,0 +1,28 @@
+# Nacos 搜索服务配置模板（Namespace: yozora-dev, Group: DEFAULT_GROUP, Data ID: yozora-search.yaml）
+
+spring:
+  elasticsearch:
+    uris: http://localhost:9200
+    connection-timeout: 5s
+    socket-timeout: 15s
+
+yozora:
+  search:
+    index:
+      anime-alias: yozora_animes
+      scan-batch-size: 100
+      write-lock-wait-timeout: 30s
+      reindex-status-ttl: 7d
+      window-buffer-ttl: 1h
+    scoring:
+      favorite-weight: 5.0
+      rating-count-weight: 3.0
+      comment-count-weight: 2.0
+      danmaku-weight: 0.5
+      min-rating-count: 3
+    ranking:
+      cache-ttl: 5m
+      empty-cache-ttl: 1m
+      version-ttl: 30d
+      max-limit: 100
+      default-limit: 20

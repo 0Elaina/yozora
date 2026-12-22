@@ -1,0 +1,39 @@
+# Nacos 全服务基础共享配置模板（Namespace: yozora-dev, Group: DEFAULT_GROUP, Data ID: shared-common.yaml）
+
+server:
+  shutdown: graceful
+
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+logging:
+  level:
+    root: INFO
+    com.nep.yozora: INFO
+  file:
+    name: logs/${spring.application.name}.log
+  logback:
+    rollingpolicy:
+      file-name-pattern: logs/${spring.application.name}.%d{yyyy-MM-dd}.%i.log.gz
+      max-file-size: 50MB
+      max-history: 14
+      total-size-cap: 1GB
+  pattern:
+    console: "%clr(%d{yyyy-MM-dd HH:mm:ss.SSS}){faint} %clr(%5p) %clr([${spring.application.name:-},%X{requestId:-}]){magenta} %clr([%15.15t]){faint} %clr(%-40.40logger{39}){cyan} %clr(:){faint} %m%n%wEx"
+    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} %5p [${spring.application.name:-},%X{requestId:-}] [%t] %-40.40logger{39} : %m%n%wEx"
+
+yozora:
+  file:
+    storage:
+      public-base-url: http://localhost:9000/yozora-public

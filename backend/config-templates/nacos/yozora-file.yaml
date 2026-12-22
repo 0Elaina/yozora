@@ -1,0 +1,88 @@
+# Nacos 文件服务配置模板（Namespace: yozora-dev, Group: DEFAULT_GROUP, Data ID: yozora-file.yaml）
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/yozora_file
+    username: postgres
+    driver-class-name: org.postgresql.Driver
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  task:
+    scheduling:
+      pool:
+        size: 2
+
+yozora:
+  mybatis:
+    worker-id: 3
+  file:
+    storage:
+      endpoint: http://localhost:9000
+      region: us-east-1
+      public-bucket: yozora-public
+      private-bucket: yozora-private
+      path-style-access: true
+      auto-init-buckets: true
+      cors-allowed-origins:
+        - http://localhost:5173
+        - http://localhost:5174
+      upload-url-expire: 15m
+      download-url-expire: 15m
+      upload-concurrency: 4
+    upload:
+      user-max-size: 5MB
+      admin-max-size: 10MB
+    remote-import:
+      allowed-hosts:
+        - lain.bgm.tv
+      connect-timeout: 3s
+      read-timeout: 10s
+      max-size: 10MB
+      max-redirects: 3
+      user-agent: yozora-file/1.0
+    cleanup:
+      enabled: true
+      cron: "0 0/30 * * * ?"
+      delete-grace-period: 24h
+      unbound-expire: 24h
+      batch-size: 100
+    multipart:
+      max-file-size: 5GB
+      default-part-size: 10MB
+      max-parts: 10000
+      max-presign-parts-per-request: 100
+      session-expire: 24h
+      part-url-expire: 15m
+    job:
+      transcode:
+        profile: hls-abr-v1
+        ffmpeg-path: ffmpeg
+        ffprobe-path: ffprobe
+        work-dir: ${java.io.tmpdir}/yozora-transcode
+        concurrency: 1
+        probe-timeout: 60s
+        process-timeout: 60m
+        segment-duration-seconds: 6
+        preset: veryfast
+        crf: 23
+        renditions:
+          - label: 1080P
+            height: 1080
+            video-bitrate-kbps: 5000
+            audio-bitrate-kbps: 192
+          - label: 720P
+            height: 720
+            video-bitrate-kbps: 2800
+            audio-bitrate-kbps: 128
+          - label: 480P
+            height: 480
+            video-bitrate-kbps: 1400
+            audio-bitrate-kbps: 96
+      cleanup:
+        enabled: true
+        cron: "0 0/15 * * * ?"
+        pending-dispatch-timeout: 30m
+        stale-processing-timeout: 90m
+        delete-grace-period: 24h
+        batch-size: 50

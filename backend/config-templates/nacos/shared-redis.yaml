@@ -1,0 +1,10 @@
+# Nacos Redis 共享配置模板（Namespace: yozora-dev, Group: DEFAULT_GROUP, Data ID: shared-redis.yaml）
+# 仅使用 Redis 的服务按需导入（密码统一放 backend/config/application-common-dev.yml）
+
+spring:
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      database: 0
+      timeout: 3s

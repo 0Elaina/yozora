@@ -1,0 +1,22 @@
+# Nacos RabbitMQ 共享配置模板（Namespace: yozora-dev, Group: DEFAULT_GROUP, Data ID: shared-mq.yaml）
+# 仅使用 RabbitMQ 的服务按需导入（密码统一放 backend/config/application-common-dev.yml）
+
+spring:
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: <RABBITMQ_USERNAME>
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        default-requeue-rejected: false
+        prefetch: 10
+        retry:
+          enabled: true
+          max-retries: 2
+          initial-interval: 1s
+          multiplier: 2.0
+          max-interval: 10s

@@ -1,0 +1,19 @@
+# Nacos 互动服务配置模板（Namespace: yozora-dev, Group: DEFAULT_GROUP, Data ID: yozora-interaction.yaml）
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/yozora_interaction
+    username: postgres
+    driver-class-name: org.postgresql.Driver
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+yozora:
+  mybatis:
+    worker-id: 4
+  interaction:
+    watch:
+      completion-threshold-percent: 90
+    danmaku:
+      max-fetch-size: 3000

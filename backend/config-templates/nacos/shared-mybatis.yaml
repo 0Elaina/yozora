@@ -1,0 +1,15 @@
+# Nacos MyBatis-Plus 共享配置模板（Namespace: yozora-dev, Group: DEFAULT_GROUP, Data ID: shared-mybatis.yaml）
+# 仅带 PostgreSQL 数据库的业务服务按需导入
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  global-config:
+    banner: false
+
+yozora:
+  mybatis:
+    max-page-size: 200
+    datacenter-id: 1
