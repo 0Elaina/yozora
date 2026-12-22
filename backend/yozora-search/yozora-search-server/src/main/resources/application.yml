@@ -1,9 +1,12 @@
 server:
   port: 8085
+  shutdown: graceful
 
 spring:
   application:
     name: yozora-search
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
   cloud:

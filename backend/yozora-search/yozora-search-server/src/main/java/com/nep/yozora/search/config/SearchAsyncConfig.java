@@ -14,6 +14,8 @@ public class SearchAsyncConfig {
 
     public static final String REINDEX_EXECUTOR = "searchReindexExecutor";
 
+    private static final int AWAIT_TERMINATION_SECONDS = 30;
+
     @Bean(name = REINDEX_EXECUTOR)
     Executor searchReindexExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
@@ -22,6 +24,8 @@ public class SearchAsyncConfig {
         // 禁止任务排队：单线程重建运行中时新提交立即拒绝，避免超时被拒的重复请求事后延迟执行
         executor.setQueueCapacity(0);
         executor.setThreadNamePrefix("search-reindex-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(AWAIT_TERMINATION_SECONDS);
         executor.initialize();
         return executor;
     }
