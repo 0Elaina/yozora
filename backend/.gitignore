@@ -37,6 +37,7 @@ build/
 **/config/
 !**/src/main/**/config/
 !**/src/test/**/config/
+scripts/dev-seed/.env.local
 
 ### Logs ###
 logs/

@@ -1,0 +1,19 @@
+# 复制为 backend/config/application-common-dev.yml 并填入本机敏感凭证（**/config/ 已忽略）
+
+spring:
+  datasource:
+    password: <CHANGE_ME_PG_PASSWORD>
+  data:
+    redis:
+      password: <CHANGE_ME_REDIS_PASSWORD>
+  rabbitmq:
+    password: <CHANGE_ME_RABBITMQ_PASSWORD>
+
+yozora:
+  jwt:
+    # 至少 32 字节 Base64 随机密钥（例如 openssl rand -base64 32）
+    secret: "<CHANGE_ME_JWT_BASE64_SECRET>"
+  internal:
+    auth:
+      # 跨服务 /internal/** 共享鉴权密钥，未配置时内部接口默认拒绝访问
+      token: "<CHANGE_ME_INTERNAL_API_TOKEN>"

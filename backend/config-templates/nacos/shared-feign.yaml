@@ -1,0 +1,12 @@
+# Nacos OpenFeign 共享配置模板（Namespace: yozora-dev, Group: DEFAULT_GROUP, Data ID: shared-feign.yaml）
+# 发起跨服务 RPC 的业务服务按需导入（内部共享密钥统一放 backend/config/application-common-dev.yml）
+
+spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 3000
+            read-timeout: 5000
+            logger-level: basic

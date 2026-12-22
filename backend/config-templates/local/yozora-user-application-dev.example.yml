@@ -1,0 +1,9 @@
+# 复制为 backend/yozora-user/yozora-user-server/config/application-dev.yml（**/config/ 已忽略）
+
+yozora:
+  auth:
+    bootstrap-admin:
+      enabled: true
+      username: admin
+      password: <CHANGE_ME_ADMIN_PASSWORD>
+      nickname: 超级管理员

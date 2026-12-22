@@ -85,6 +85,7 @@ class JwtAuthGlobalFilterTest {
                 .post("/api/v1/admin/search/animes/reindex")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
                 .header(AuthHeaders.ACCOUNT_ID, "spoofed")
+                .header(AuthHeaders.INTERNAL_TOKEN, "spoofed-internal-secret")
                 .build();
         MockServerWebExchange exchange = MockServerWebExchange.from(request);
 
@@ -100,5 +101,6 @@ class JwtAuthGlobalFilterTest {
         assertThat(forwarded[0].getRequest().getHeaders().getFirst(AuthHeaders.ACCOUNT_ID)).isEqualTo("2001");
         assertThat(forwarded[0].getRequest().getHeaders().getFirst(AuthHeaders.ACCOUNT_TYPE)).isEqualTo("ADMIN");
         assertThat(forwarded[0].getRequest().getHeaders().getFirst(AuthHeaders.ACCOUNT_ROLE)).isEqualTo("SUPER_ADMIN");
+        assertThat(forwarded[0].getRequest().getHeaders().getFirst(AuthHeaders.INTERNAL_TOKEN)).isNull();
     }
 }

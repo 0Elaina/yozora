@@ -1,0 +1,159 @@
+# Nacos 网关配置模板（Namespace: yozora-dev, Group: DEFAULT_GROUP, Data ID: yozora-gateway.yaml）
+
+spring:
+  cloud:
+    gateway:
+      server:
+        webflux:
+          trusted-proxies: '(?!)'
+          x-forwarded:
+            for-append: false
+          filter:
+            request-rate-limiter:
+              throw-on-limit: true
+          globalcors:
+            add-to-simple-url-handler-mapping: true
+            cors-configurations:
+              "[/**]":
+                allowed-origins:
+                  - http://localhost:5173
+                  - http://localhost:5174
+                allowed-methods:
+                  - GET
+                  - POST
+                  - PUT
+                  - PATCH
+                  - DELETE
+                  - OPTIONS
+                allowed-headers: "*"
+                exposed-headers:
+                  - X-Request-Id
+                allow-credentials: true
+                max-age: 3600
+          routes:
+            - id: yozora-auth
+              uri: lb://yozora-user
+              predicates:
+                - Path=/api/v1/auth/**,/api/v1/admin/auth/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@ipKeyResolver}"
+                    redis-rate-limiter.replenishRate: 5
+                    redis-rate-limiter.burstCapacity: 10
+            - id: yozora-user
+              uri: lb://yozora-user
+              predicates:
+                - Path=/api/v1/users/**,/api/v1/admin/users/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrIpKeyResolver}"
+                    redis-rate-limiter.replenishRate: 20
+                    redis-rate-limiter.burstCapacity: 40
+            - id: yozora-file
+              uri: lb://yozora-file
+              predicates:
+                - Path=/api/v1/files/**,/api/v1/admin/files/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrIpKeyResolver}"
+                    redis-rate-limiter.replenishRate: 20
+                    redis-rate-limiter.burstCapacity: 40
+            - id: yozora-anime
+              uri: lb://yozora-anime
+              predicates:
+                - Path=/api/v1/categories/**,/api/v1/tags/**,/api/v1/animes/**,/api/v1/episodes/**,/api/v1/admin/categories/**,/api/v1/admin/tags/**,/api/v1/admin/animes/**,/api/v1/admin/episodes/**,/api/v1/admin/anime-sync/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrIpKeyResolver}"
+                    redis-rate-limiter.replenishRate: 20
+                    redis-rate-limiter.burstCapacity: 40
+            - id: yozora-danmaku-write
+              uri: lb://yozora-interaction
+              predicates:
+                - Path=/api/v1/danmakus/**
+                - Method=POST
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrIpKeyResolver}"
+                    redis-rate-limiter.replenishRate: 1
+                    redis-rate-limiter.burstCapacity: 3
+            - id: yozora-comment-write
+              uri: lb://yozora-interaction
+              predicates:
+                - Path=/api/v1/comments/**
+                - Method=POST
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrIpKeyResolver}"
+                    redis-rate-limiter.replenishRate: 1
+                    redis-rate-limiter.burstCapacity: 3
+            - id: yozora-interaction
+              uri: lb://yozora-interaction
+              predicates:
+                - Path=/api/v1/favorites/**,/api/v1/interactions/**,/api/v1/admin/interactions/**,/api/v1/watch-histories/**,/api/v1/watch-progress/**,/api/v1/danmakus/**,/api/v1/admin/danmakus/**,/api/v1/reviews/**,/api/v1/admin/reviews/**,/api/v1/comments/**,/api/v1/admin/comments/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrIpKeyResolver}"
+                    redis-rate-limiter.replenishRate: 20
+                    redis-rate-limiter.burstCapacity: 40
+            - id: yozora-search
+              uri: lb://yozora-search
+              predicates:
+                - Path=/api/v1/search/**,/api/v1/admin/search/**,/api/v1/rankings/**,/api/v1/admin/rankings/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrIpKeyResolver}"
+                    redis-rate-limiter.replenishRate: 20
+                    redis-rate-limiter.burstCapacity: 40
+            - id: yozora-user-docs
+              uri: lb://yozora-user
+              predicates:
+                - Path=/v3/api-docs/yozora-user
+              filters:
+                - RewritePath=/v3/api-docs/yozora-user, /v3/api-docs
+            - id: yozora-file-docs
+              uri: lb://yozora-file
+              predicates:
+                - Path=/v3/api-docs/yozora-file
+              filters:
+                - RewritePath=/v3/api-docs/yozora-file, /v3/api-docs
+            - id: yozora-anime-docs
+              uri: lb://yozora-anime
+              predicates:
+                - Path=/v3/api-docs/yozora-anime
+              filters:
+                - RewritePath=/v3/api-docs/yozora-anime, /v3/api-docs
+            - id: yozora-interaction-docs
+              uri: lb://yozora-interaction
+              predicates:
+                - Path=/v3/api-docs/yozora-interaction
+              filters:
+                - RewritePath=/v3/api-docs/yozora-interaction, /v3/api-docs
+            - id: yozora-search-docs
+              uri: lb://yozora-search
+              predicates:
+                - Path=/v3/api-docs/yozora-search
+              filters:
+                - RewritePath=/v3/api-docs/yozora-search, /v3/api-docs
+
+springdoc:
+  swagger-ui:
+    urls:
+      - name: yozora-user
+        url: /v3/api-docs/yozora-user
+      - name: yozora-file
+        url: /v3/api-docs/yozora-file
+      - name: yozora-anime
+        url: /v3/api-docs/yozora-anime
+      - name: yozora-interaction
+        url: /v3/api-docs/yozora-interaction
+      - name: yozora-search
+        url: /v3/api-docs/yozora-search

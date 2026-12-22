@@ -194,4 +194,26 @@ class AnimeReindexServiceImplTest {
         verify(redisHelper, never()).setJson(eq(SearchRedisConstants.ANIME_REINDEX_STATUS_KEY), any(), any());
         verify(animeIndexManager, never()).createPhysicalIndex();
     }
+
+    @Test
+    void runReindexTaskCleansUpTempIndexAndMarksFailedWhenInterruptedDuringShutdown() throws Exception {
+        CompletableFuture<Boolean> acceptanceFuture = new CompletableFuture<>();
+        when(reindexLock.tryLock(0, TimeUnit.SECONDS)).thenReturn(true);
+        when(animeIndexManager.createPhysicalIndex()).thenAnswer(invocation -> {
+            // 模拟建完临时索引后容器停机向工作线程发送中断信号
+            Thread.currentThread().interrupt();
+            return "yozora_animes_temp_interrupted";
+        });
+
+        try {
+            reindexService.runReindexTask("task-interrupted", OffsetDateTime.now(), null, acceptanceFuture);
+
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+            verify(animeIndexManager).deleteUnaliasedIndexQuietly("yozora_animes_temp_interrupted");
+            verify(animeInternalClient, never()).scanPublishedSearchDocuments(any());
+            verify(reindexLock).unlock();
+        } finally {
+            Thread.interrupted();
+        }
+    }
 }

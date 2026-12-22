@@ -1,9 +1,13 @@
 server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
   port: 8081
+  shutdown: graceful
 
 spring:
   application:
     name: yozora-user
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
   cloud:
@@ -11,6 +15,7 @@ spring:
       server-addr: ${NACOS_ADDR:localhost:8848}
       discovery:
         namespace: ${NACOS_NAMESPACE:yozora-dev}
+        ip: ${NACOS_DISCOVERY_IP:127.0.0.1}
       config:
         namespace: ${NACOS_NAMESPACE:yozora-dev}
   config:

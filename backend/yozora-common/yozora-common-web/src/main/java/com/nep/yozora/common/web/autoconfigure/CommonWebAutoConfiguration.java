@@ -10,10 +10,12 @@ import org.springframework.core.Ordered;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import com.nep.yozora.common.core.properties.InternalAuthProperties;
 import com.nep.yozora.common.web.exception.GlobalExceptionHandler;
+import com.nep.yozora.common.web.file.FileUrlResolver;
 import com.nep.yozora.common.web.filter.RequestIdFilter;
 import com.nep.yozora.common.web.interceptor.AuthContextInterceptor;
-import com.nep.yozora.common.web.file.FileUrlResolver;
+import com.nep.yozora.common.web.interceptor.InternalApiAuthInterceptor;
 import com.nep.yozora.common.web.properties.YozoraFileProperties;
 
 /**
@@ -22,7 +24,7 @@ import com.nep.yozora.common.web.properties.YozoraFileProperties;
  */
 @AutoConfiguration
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-@EnableConfigurationProperties(YozoraFileProperties.class)
+@EnableConfigurationProperties({ YozoraFileProperties.class, InternalAuthProperties.class })
 public class CommonWebAutoConfiguration {
 
     /**
@@ -50,13 +52,28 @@ public class CommonWebAutoConfiguration {
     }
 
     /**
-     * 配置认证上下文拦截器的注册规则与执行优先级
+     * 注册内部 RPC 接口共享密钥拦截器
      *
-     * @param authContextInterceptor 认证上下文拦截器实例
+     * @param internalAuthProperties 内部接口共享密钥配置
+     * @return 内部接口鉴权拦截器实例
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    InternalApiAuthInterceptor internalApiAuthInterceptor(InternalAuthProperties internalAuthProperties) {
+        return new InternalApiAuthInterceptor(internalAuthProperties);
+    }
+
+    /**
+     * 配置认证上下文与内部接口鉴权拦截器的注册规则与执行优先级
+     *
+     * @param authContextInterceptor     认证上下文拦截器实例
+     * @param internalApiAuthInterceptor 内部接口鉴权拦截器实例
      * @return Web MVC 配置器实例
      */
     @Bean
-    WebMvcConfigurer authContextWebMvcConfigurer(AuthContextInterceptor authContextInterceptor) {
+    WebMvcConfigurer authContextWebMvcConfigurer(
+            AuthContextInterceptor authContextInterceptor,
+            InternalApiAuthInterceptor internalApiAuthInterceptor) {
         return new WebMvcConfigurer() {
 
             @Override
@@ -65,6 +82,10 @@ public class CommonWebAutoConfiguration {
                 registry.addInterceptor(authContextInterceptor)
                         .addPathPatterns("/**")
                         .order(Ordered.HIGHEST_PRECEDENCE);
+                // 保护所有 /internal/** 内部 RPC 路径
+                registry.addInterceptor(internalApiAuthInterceptor)
+                        .addPathPatterns("/internal/**")
+                        .order(Ordered.HIGHEST_PRECEDENCE + 10);
             }
 
         };
