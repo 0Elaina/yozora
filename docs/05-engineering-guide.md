@@ -76,11 +76,13 @@
 - **Nacos 命名规范**：在 Nacos 控制台创建独立命名空间，**命名空间 ID 与名称均固定为 `yozora-dev`**（切勿留空生成随机 UUID），Group 使用 `DEFAULT_GROUP`；Data ID 采用无环境后缀命名，公共配置按能力拆分为 `shared-common.yaml`、`shared-mybatis.yaml`、`shared-redis.yaml`、`shared-mq.yaml`、`shared-feign.yaml`（各服务按需导入），单服务动态配置命名为 `<service-name>.yaml`（如网关路由、CORS 与 Swagger UI 聚合配置；聚合文档统一访问 `http://localhost:8080/swagger-ui.html`）。
 - **配置加载优先级（后者覆盖前者）**：`src/main/resources/application.yml`（入 Git） → `Nacos: shared-*.yaml`（按需） → `Nacos: <service-name>.yaml` → `backend/config/application-common-dev.yml`（跨服务共享本地敏感配置） → `<service>/config/application-dev.yml`（单服务独有私有配置与最高优先级覆盖）。
 - **本地私有配置与 Nacos 镜像目录**：
-  - 跨服务共享的本地中间件密码（PG / Redis / RabbitMQ 等）统一维护在唯一一份 `backend/config/application-common-dev.yml`，避免在多个服务间重复配置。
-  - 各服务独有的敏感凭证（如 RustFS AK/SK、JWT 密钥）与单服务临时调试覆盖存放在 `<service>/config/application-dev.yml`，由 `application.yml` 通过 `spring.config.import` 显式导入（兼容从 `backend/` 根目录与服务子目录启动）。
-  - 便于同步维护的 Nacos 配置镜像放在各服务的 `config/nacos/`（公共镜像在 `backend/config/nacos/`，其中 `shared-common.yaml` 统一托管 Actuator 暴露与 Spring Boot 原生 Logback 滚动日志策略：`logs/<service>.log`，单文件 50MB、保留 14 天、总上限 1GB），避免命名冲突被 Spring Boot 自动误加载。
+  - 仓库在 `backend/config-templates/` 下维护全套脱敏配置模板（`nacos/` 包含全部公共与单服务 Nacos 配置模板，`local/` 包含 `application-common-dev.example.yml` 及单服务私有凭证样例），新环境可据此一键还原配置。
+  - 跨服务共享的本地中间件密码、JWT 密钥与跨服务 `/internal/**` 共享鉴权密钥（`yozora.internal.auth.token`，未配置时内部接口默认 fail-closed 拒绝）统一维护在唯一一份 `backend/config/application-common-dev.yml`，避免在多个服务间重复配置。
+  - 各服务独有的敏感凭证（如 RustFS AK/SK、初始管理员账密）与单服务临时调试覆盖存放在 `<service>/config/application-dev.yml`，由 `application.yml` 通过 `spring.config.import` 显式导入（兼容从 `backend/` 根目录与服务子目录启动）。
+  - 便于同步维护的 Nacos 配置镜像放在各服务的 `config/nacos/`（公共镜像在 `backend/config/nacos/`，其中 `shared-common.yaml` 统一托管优雅停机 `server.shutdown: graceful`、Actuator `liveness`/`readiness` 探针暴露与 Spring Boot 原生 Logback 滚动日志策略：`logs/<service>.log`，单文件 50MB、保留 14 天、总上限 1GB），避免命名冲突被 Spring Boot 自动误加载。
   - 所有 `**/config/` 与 `logs/` 目录均由 `backend/.gitignore` 忽略，不提交至 Git 仓库。
 - **本地启动顺序**：`dev-infra` 基础设施（含 `--profile microservice`） → 业务微服务（`user` / `anime` / `file` / `interaction` / `search`） → `yozora-gateway` → 前端应用。
+- **开发环境可重置演示数据**：执行 `./backend/scripts/dev-seed/reset-dev-data.sh --yes`（追加 `--with-media` 可在服务在线时通过 `ffmpeg` 自动生成占位封面与 5 秒测试视频并走正式接口入 RustFS 与触发 HLS 转码），脚本内置仅允许本机 `localhost`/`127.0.0.1` 的安全护栏，重置 4 个逻辑库业务数据（保留管理员账号）、按 `SCAN yozora:*` 清理 Redis 缓存并自动触发 ES 索引重建。
 
 ---
 
