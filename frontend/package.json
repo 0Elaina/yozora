@@ -1,0 +1,28 @@
+{
+  "name": "yozora-frontend",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.11.2",
+  "engines": {
+    "node": ">=24.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev:web": "pnpm --filter @yozora/web dev",
+    "dev:admin": "pnpm --filter @yozora/admin dev",
+    "build": "pnpm -r --filter './apps/*' build",
+    "build:web": "pnpm --filter @yozora/web build",
+    "build:admin": "pnpm --filter @yozora/admin build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "typescript": "~7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

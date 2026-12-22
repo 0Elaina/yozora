@@ -33,12 +33,14 @@ Yozora 是一个面向二次元番剧的在线点播与追番平台，提供**�
 
 | 类别 | 选型 | 说明 |
 | :--- | :--- | :--- |
-| 工程组织 | pnpm workspace | 用户端与管理端独立应用，共享基础包 |
-| 框架与语言 | React + TypeScript | 双端统一技术栈 |
-| 样式 | Tailwind CSS | — |
-| 请求与数据管理 | Axios + TanStack | 接口请求、服务端状态与路由管理 |
-| 校验与本地状态 | Zod + Zustand | 表单/数据校验与轻量客户端状态 |
-| 视频播放 | `hls.js` | 多清晰度 HLS 点播播放 |
+| 工程组织 | pnpm workspace | `apps/web`（用户端）、`apps/admin`（管理端）、`packages/ui` 与 `packages/shared` |
+| 框架与构建 | React 19 + TypeScript 7 + Vite 8 | 双端统一 SPA 工程与构建基线 |
+| 样式与组件 | Tailwind CSS v4 + shadcn/ui (Radix UI) + Lucide Icons | 双端统一设计令牌与无头源码原语，管理端搭配 TanStack Table |
+| 动效与可视化 | Motion + Embla Carousel + Sonner + Recharts | 页面/微交互动效、番剧轮播、Toast 与管理端仪表盘图表 |
+| 路由与服务端状态 | React Router + Axios + TanStack Query | 客户端路由、统一 HTTP 通信与服务端状态缓存 |
+| 表单、校验与工具 | React Hook Form + Zod + Zustand + dayjs | 表单校验、轻量客户端状态与 UTC 时间格式化 |
+| 视频播放与弹幕 | ArtPlayer + `artplayer-plugin-danmuku` + `artplayer-plugin-hls-control` + `hls.js` | 多清晰度 HLS 点播播放与点播时间轴弹幕渲染 |
+| 规范与测试 | Biome + Vitest | 一体化代码检查格式化与轻量核心逻辑单元测试 |
 
 ---
 
@@ -88,7 +90,7 @@ flowchart TB
 
 ### 仓库与模块边界
 
-- 采用**单仓库**组织：后端为扁平式 Maven 多模块工程（`yozora-parent` 下包含 `yozora-common`、`yozora-gateway` 与各业务服务聚合模块，业务服务内部自拆 `-api` 契约模块与 `-server` 实现模块），前端为 `pnpm workspace`（用户端应用、管理端应用与共享基础包）。
+- 采用**单仓库**组织：后端为扁平式 Maven 多模块工程（`yozora-parent` 下包含 `yozora-common`、`yozora-gateway` 与各业务服务聚合模块，业务服务内部自拆 `-api` 契约模块与 `-server` 实现模块），前端为 `pnpm workspace`（`apps/web`、`apps/admin`、`packages/ui` 与 `packages/shared`，严格保持应用层到共享包的单向依赖）。
 - `yozora-common` 按技术栈边界拆分为 7 个公共子模块：`yozora-common-core`、`yozora-common-web`、`yozora-common-mybatis`、`yozora-common-redis`、`yozora-common-mq`、`yozora-common-feign`、`yozora-common-jwt`（均通过 Spring Boot 4 `AutoConfiguration.imports` 按需自动装配）；WebFlux 网关严禁引入 Servlet 专属的 `yozora-common-web` 与持久层模块，仅按需引入 `core` 与 `jwt`。
 - 跨服务同步调用仅通过提供方暴露的 `-api` 契约模块（依赖 `yozora-common-feign`，自动完成 `X-Request-Id` 与 `X-Account-*` 透传及下游 `ApiResponse` 错误还原为 `BusinessException`）进行，禁止直接依赖其他业务服务的 `-server` 实现。
 

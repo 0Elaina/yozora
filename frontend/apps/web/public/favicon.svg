@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <title>Yozora</title>
+  <rect width="32" height="32" rx="8" fill="#18182b" />
+  <path
+    d="M16 5.5L18.6 13.4L26.5 16L18.6 18.6L16 26.5L13.4 18.6L5.5 16L13.4 13.4L16 5.5Z"
+    fill="#8b7cf6"
+  />
+  <circle cx="23.5" cy="8.5" r="1.5" fill="#c4b5fd" />
+</svg>

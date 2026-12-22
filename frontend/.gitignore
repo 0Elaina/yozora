@@ -1,0 +1,20 @@
+# 依赖与缓存目录
+node_modules/
+.pnpm-store/
+
+# 构建与类型检查产物
+dist/
+build/
+*.tsbuildinfo
+
+# 本地环境变量文件
+.env.local
+.env.*.local
+
+# 调试日志与测试覆盖率
+logs/
+*.log
+coverage/
+
+# Vite 与编辑器临时目录
+.vite/
