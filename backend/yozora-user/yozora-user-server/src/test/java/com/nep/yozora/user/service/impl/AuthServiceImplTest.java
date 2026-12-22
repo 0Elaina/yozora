@@ -17,6 +17,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -24,6 +25,8 @@ import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 
 import com.nep.yozora.common.core.context.AccountType;
@@ -191,7 +194,47 @@ class AuthServiceImplTest {
         AuthTokenVO result = authService.login(request, AccountType.ADMIN, client);
 
         assertThat(result).isSameAs(expectedToken);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaQueryWrapper<UserAccount>> queryCaptor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(userAccountMapper).selectOne(queryCaptor.capture());
+        assertThat(queryCaptor.getValue().getSqlSegment()).contains("account_type", "username");
+        assertThat(queryCaptor.getValue().getParamNameValuePairs().values())
+                .contains(AccountType.ADMIN, "admin");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<UserAccount>> updateCaptor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(userAccountMapper).update(eq(null), updateCaptor.capture());
+        LambdaUpdateWrapper<UserAccount> updateWrapper = updateCaptor.getValue();
+        assertThat(updateWrapper.getSqlSet()).contains("last_login_at", "updated_at");
+        assertThat(updateWrapper.getSqlSegment()).contains("id", "password_hash", "status");
+        assertThat(updateWrapper.getParamNameValuePairs().values())
+                .contains(103L, "encoded", AccountStatus.ACTIVE);
         verify(loginGuardService).clearFailures(AccountType.ADMIN, "admin", "127.0.0.1");
+    }
+
+    @Test
+    void loginRejectsWithoutCreatingSessionWhenBannedConcurrentlyBeforeUpdate() {
+        UserAccount activeBeforeTx = buildAccount(104L, AccountType.USER, AccountStatus.ACTIVE, "encoded");
+        UserAccount bannedInTx = buildAccount(104L, AccountType.USER, AccountStatus.BANNED, "encoded");
+        LoginRequest request = new LoginRequest("demo", "User@123456", RefreshTokenMode.COOKIE);
+        ClientMetadata client = new ClientMetadata("127.0.0.1", "JUnit");
+
+        when(userAccountMapper.selectOne(any())).thenReturn(activeBeforeTx);
+        when(passwordEncoder.matches("User@123456", "encoded")).thenReturn(true);
+        when(transactionTemplate.execute(any())).thenAnswer(invocation -> {
+            @SuppressWarnings("unchecked")
+            TransactionCallback<AuthTokenVO> callback = invocation.getArgument(0);
+            return callback.doInTransaction(null);
+        });
+        when(userAccountMapper.update(eq(null), any())).thenReturn(0);
+        when(userAccountMapper.selectById(104L)).thenReturn(bannedInTx);
+
+        assertThatThrownBy(() -> authService.login(request, AccountType.USER, client))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(UserApiCode.ACCOUNT_BANNED);
+        verify(authSessionService, never()).create(any(), any());
+        verify(loginGuardService, never()).clearFailures(any(), any(), any());
     }
 
     @Test

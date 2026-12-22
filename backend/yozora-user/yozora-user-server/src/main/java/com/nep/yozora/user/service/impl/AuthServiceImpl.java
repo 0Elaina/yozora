@@ -126,16 +126,21 @@ public class AuthServiceImpl implements AuthService {
 
         // 在事务中更新登录时间并创建会话签发令牌
         AuthTokenVO tokenVO = transactionTemplate.execute(status -> {
-            // 获取当前 UTC 时间并以密码哈希作条件更新最后登录时间，防止并发改密后登录生效
+            // 获取当前 UTC 时间并以密码哈希与 ACTIVE 状态作条件更新，防止并发改密或封禁后登录仍创建会话
             OffsetDateTime now = TimeUtils.utcNow();
             int updated = userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
                     .eq(UserAccount::getId, account.getId())
                     .eq(UserAccount::getPasswordHash, account.getPasswordHash())
+                    .eq(UserAccount::getStatus, AccountStatus.ACTIVE)
                     .set(UserAccount::getLastLoginAt, now)
                     .set(UserAccount::getUpdatedAt, now));
 
-            // 更新行数为 0 说明期间凭证已变更，抛出凭证无效异常
+            // 更新行数为 0 说明期间凭证或账号状态已变更，回查区分异常原因
             if (updated == 0) {
+                UserAccount latest = userAccountMapper.selectById(account.getId());
+                if (latest != null && latest.getStatus() != AccountStatus.ACTIVE) {
+                    assertAccountActive(latest);
+                }
                 throw new BusinessException(UserApiCode.INVALID_CREDENTIALS);
             }
 
