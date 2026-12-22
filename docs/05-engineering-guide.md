@@ -81,8 +81,11 @@
   - 各服务独有的敏感凭证（如 RustFS AK/SK、初始管理员账密）与单服务临时调试覆盖存放在 `<service>/config/application-dev.yml`，由 `application.yml` 通过 `spring.config.import` 显式导入（兼容从 `backend/` 根目录与服务子目录启动）。
   - 便于同步维护的 Nacos 配置镜像放在各服务的 `config/nacos/`（公共镜像在 `backend/config/nacos/`，其中 `shared-common.yaml` 统一托管优雅停机 `server.shutdown: graceful`、Actuator `liveness`/`readiness` 探针暴露与 Spring Boot 原生 Logback 滚动日志策略：`logs/<service>.log`，单文件 50MB、保留 14 天、总上限 1GB），避免命名冲突被 Spring Boot 自动误加载。
   - 所有 `**/config/` 与 `logs/` 目录均由 `backend/.gitignore` 忽略，不提交至 Git 仓库。
+- **网络信任边界与端口绑定**：`yozora-gateway`（`8080`）为唯一对外 HTTP 入口；5 个业务服务（`8081`~`8085`）信任网关验签后透传的 `X-Account-*` 身份头，本地开发默认在 `application.yml` 绑定 `server.address: ${SERVER_ADDRESS:127.0.0.1}` 与 `spring.cloud.nacos.discovery.ip: ${NACOS_DISCOVERY_IP:127.0.0.1}` 防止局域网绕过网关直连；容器或服务器部署时按需通过环境变量切换绑定地址并由内网/安全组严格限制仅允许网关与同网段微服务访问业务端口。
 - **本地启动顺序**：`dev-infra` 基础设施（含 `--profile microservice`） → 业务微服务（`user` / `anime` / `file` / `interaction` / `search`） → `yozora-gateway` → 前端应用。
-- **开发环境可重置演示数据**：执行 `./backend/scripts/dev-seed/reset-dev-data.sh --yes`（追加 `--with-media` 可在服务在线时通过 `ffmpeg` 自动生成占位封面与 5 秒测试视频并走正式接口入 RustFS 与触发 HLS 转码），脚本内置仅允许本机 `localhost`/`127.0.0.1` 的安全护栏，重置 4 个逻辑库业务数据（保留管理员账号）、按 `SCAN yozora:*` 清理 Redis 缓存并自动触发 ES 索引重建。
+- **开发环境可重置演示数据（两阶段）**：
+  1. **阶段 1（离线重置）**：先停止全部后端服务（`8080`~`8085`），执行 `./backend/scripts/dev-seed/reset-dev-data.sh --yes`。脚本强制校验 `PG_HOST`/`REDIS_HOST` 为本机、确认 6 服务均已停机并前置校验 PG/Redis 鉴权连通后，重置 4 个逻辑库（保留管理员账号与头像引用，旧文件与转码任务标记为已过宽限期软删待 `yozora-file` 启动后自动物理回收 RustFS 资产）并清理 `yozora:*` 缓存。
+  2. **阶段 2（在线灌入与重建）**：启动后端服务与网关后，执行 `./backend/scripts/dev-seed/seed-media.sh`（仅限本机 `GATEWAY_URL`），自动通过 `ffmpeg` 生成占位封面与 5 秒测试视频走正式接口入 RustFS 并触发 HLS 转码，随后触发 ES 全量重建与排行榜刷新（传 `--reindex-only` 可仅触发索引重建）。
 
 ---
 

@@ -127,9 +127,9 @@ INSERT INTO anime_external_mappings (
     id, anime_id, source, external_id, external_url, auto_sync_enabled,
     last_sync_status, last_sync_error, last_synced_at, created_at, updated_at
 ) VALUES
-    (900000000000005001, 900000000000003001, 'BANGUMI', '990001', 'https://bgm.tv/subject/990001', TRUE,
+    (900000000000005001, 900000000000003001, 'BANGUMI', '990001', 'https://bgm.tv/subject/990001', FALSE,
      'SUCCEEDED', NULL, CURRENT_TIMESTAMP - INTERVAL '6 hours', CURRENT_TIMESTAMP - INTERVAL '14 days', CURRENT_TIMESTAMP - INTERVAL '6 hours'),
-    (900000000000005002, 900000000000003003, 'BANGUMI', '990003', 'https://bgm.tv/subject/990003', TRUE,
+    (900000000000005002, 900000000000003003, 'BANGUMI', '990003', 'https://bgm.tv/subject/990003', FALSE,
      'FAILED', '模拟演示：外部数据源临时响应超时', CURRENT_TIMESTAMP - INTERVAL '3 hours', CURRENT_TIMESTAMP - INTERVAL '11 days', CURRENT_TIMESTAMP - INTERVAL '3 hours');
 
 COMMIT;
