@@ -66,8 +66,10 @@
 
 | 应用 | 默认开发端口 | 说明 |
 | :--- | :--- | :--- |
-| 用户端（web） | `5173` | 面向普通用户的追番与播放站 |
-| 管理端（admin） | `5174` | 面向管理员的资料、视频与内容治理后台 |
+| 用户端（`@yozora/web`） | `5173` | 面向普通用户的追番与播放站（`frontend/` 下执行 `pnpm dev:web`） |
+| 管理端（`@yozora/admin`） | `5174` | 面向管理员的资料、视频与内容治理后台（`frontend/` 下执行 `pnpm dev:admin`） |
+
+双端 Vite 开发服务默认将 `/api` 代理至本地网关 `http://localhost:8080`（可通过各应用 `.env.local` 中的 `VITE_API_PROXY_TARGET` 覆盖），使双端刷新令牌 `HttpOnly` Cookie 在本地开发保持同源；在 `frontend/` 根目录可统一执行 `pnpm typecheck`、`pnpm lint`、`pnpm test` 与 `pnpm build`。
 
 ---
 
@@ -91,6 +93,8 @@
 
 ## 6. 持续集成（CI）与 Git 规范
 
-- **GitHub Actions CI**：工作流位于 `.github/workflows/ci.yml`，在 `push` / `pull_request` 至 `next` 分支且改动命中 `backend/**` 或工作流文件时触发（支持 `workflow_dispatch` 手动触发，同分支并发任务自动取消旧运行）；在 `ubuntu-latest` + Temurin JDK 21 环境（开启 `backend/**/pom.xml` 粒度 Maven 缓存）执行 `./mvnw -B -ntp clean package`，校验全模块编译、轻量单元测试与 Spring Boot 打包完整性（后续初始化 `frontend/` 后补充前端构建任务）。
+- **GitHub Actions CI**：前后端按目录路径拆分独立工作流（均支持 `push` / `pull_request` 至 `next` 与 `workflow_dispatch` 手动触发，同分支并发任务自动取消旧运行）：
+  - 后端（`.github/workflows/ci.yml`）：命中 `backend/**` 或工作流文件时在 `ubuntu-latest` + Temurin JDK 21 环境执行 `./mvnw -B -ntp clean package`，校验全模块编译、轻量单元测试与打包完整性。
+  - 前端（`.github/workflows/frontend-ci.yml`）：命中 `frontend/**` 或工作流文件时在 `ubuntu-latest` + Node.js 24 + pnpm 12 环境执行 `pnpm install --frozen-lockfile`、`pnpm typecheck`、`pnpm lint`、`pnpm test` 与 `pnpm build`。
 - **分支模型**：采用 GitHub Flow，以 `next` 作为当前长期演进主干（原 `main` 并行保留），主干始终保持可编译打包；按功能或修复从 `next` 切短生命周期分支（`feat/<名称>` / `fix/<名称>`），推送远端向 `next` 发起 PR 并经 CI 与评审合入后清理已完成分支。
 - **提交信息格式**：采用 Conventional Commits 英文前缀 + 中文摘要，格式为 `type(scope): 中文简短摘要`（常用类型：`feat`、`fix`、`docs`、`refactor`、`ci`、`chore`、`perf`、`style`，无特定模块范围时可省略 `(scope)`）。

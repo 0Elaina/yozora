@@ -8,7 +8,7 @@ Yozora 是基于 Spring Boot + Spring Cloud 的二次元在线番剧播放与追
 
 - **后端**：Java 21、Maven 多模块（`com.nep.yozora`）、Spring Boot 4.0.10、Spring Cloud 2025.1.5、Spring Cloud Alibaba 2025.1.0.0（Nacos + Gateway + OpenFeign + Jackson 3）、MyBatis-Plus 3.5.18.1（Boot 4 Starter）、Flyway、SpringDoc OpenAPI 3.2.1、AWS SDK v2、FFmpeg
 - **中间件（复用 `/home/nepgear/001-Own/01-Dev/dev-infra`）**：PostgreSQL 17、Redis 7、RabbitMQ 4、RustFS (S3)、Elasticsearch 9.2.2 (IK)；Nacos 3.3.1（`profiles: ["microservice"]`，端口 `8848`/`9848`/`8880`，Client API 免鉴权）按需启停
-- **前端**：pnpm workspace（用户端 + 管理端 + 共享包）、React、TypeScript、Tailwind CSS、Axios、TanStack、Zod、Zustand、`hls.js`
+- **前端**：pnpm workspace（`apps/web` 用户端 + `apps/admin` 管理端 + `packages/ui` + `packages/shared`）、React 19、TypeScript 7、Vite 8、Tailwind CSS v4、shadcn/ui（Radix UI + Lucide Icons）、React Router、Axios、TanStack Query / Table、React Hook Form、Zod、Zustand、dayjs、Motion、Embla Carousel、Sonner、Recharts、ArtPlayer（含弹幕与 HLS 插件）+ `hls.js`、Biome、Vitest
 
 ## 文档索引
 
