@@ -1,6 +1,8 @@
 package com.nep.yozora.anime.stats.service.impl;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.nep.yozora.anime.stats.mapper.AnimeStatsMapper;
 import com.nep.yozora.anime.stats.model.dto.AnimeAuxStatsSummary;
@@ -18,6 +20,7 @@ public class AnimeStatsServiceImpl implements AnimeStatsService {
     private final AnimeStatsMapper animeStatsMapper;
 
     @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public AnimeStatsVO getAnimeStats() {
         AnimeCatalogStatsSummary catalog = animeStatsMapper.selectCatalogStats();
         AnimeEpisodeStatsSummary episodes = animeStatsMapper.selectEpisodeStats();

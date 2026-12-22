@@ -6,7 +6,7 @@
 
 ## GET /api/v1/admin/users/stats
 
-查询 C 端普通用户（`account_type = USER`）总量、状态分布及近 N 天每日注册趋势。
+查询 C 端普通用户（`account_type = USER`）总量、状态分布及近 N 天每日注册趋势。`todayNewUsers` 与 `rangeNewUsers` 直接由 `dailyRegistrations` 推导，且总量与趋势在同一只读快照内查询。
 
 **请求参数**
 
@@ -26,11 +26,11 @@
     "bannedUsers": 7,
     "disabledUsers": 3,
     "todayNewUsers": 5,
-    "rangeNewUsers": 18,
-    "days": 7,
+    "rangeNewUsers": 7,
+    "days": 3,
     "dailyRegistrations": [
-      { "date": "2026-12-16", "count": 2 },
-      { "date": "2026-12-17", "count": 0 },
+      { "date": "2026-12-20", "count": 2 },
+      { "date": "2026-12-21", "count": 0 },
       { "date": "2026-12-22", "count": 5 }
     ]
   }
@@ -49,7 +49,7 @@
 
 ## GET /api/v1/admin/animes/stats
 
-查询番剧目录、分集可播性、分类标签及外部数据源同步异常概览统计。
+查询番剧目录、分集可播性、分类标签及外部数据源同步异常概览统计。其中 `playableEpisodes` 与公开播放接口保持一致，仅统计所属番剧已上架、分集已上架且当前生效视频就绪（`READY`、未删除、存在主播放清单）的记录。
 
 **请求参数**
 
@@ -127,7 +127,7 @@
 
 ## GET /api/v1/admin/interactions/stats
 
-查询全站收藏、弹幕、评价、评论总量与治理状态分布及近 N 天每日互动新增趋势。
+查询全站收藏、弹幕、评价、评论总量与治理状态分布，以及近 N 天未删除互动内容（含正常及隐藏/屏蔽状态，排除 `DELETED`）按 UTC 创建自然日分布趋势。
 
 **请求参数**
 

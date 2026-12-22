@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.interaction.stats.mapper.InteractionOverviewStatsMapper;
@@ -23,6 +25,7 @@ public class InteractionStatsServiceImpl implements InteractionStatsService {
     private final InteractionOverviewStatsMapper statsMapper;
 
     @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public InteractionStatsVO getInteractionStats(int days) {
         List<LocalDate> dates = TimeUtils.recentUtcDates(days);
         LocalDate today = dates.getLast();

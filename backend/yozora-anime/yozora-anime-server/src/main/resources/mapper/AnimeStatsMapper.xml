@@ -15,9 +15,18 @@
     <select id="selectEpisodeStats" resultType="com.nep.yozora.anime.stats.model.dto.AnimeEpisodeStatsSummary">
         SELECT COUNT(*) AS total_episodes,
                COUNT(*) FILTER (WHERE e.publish_status = 'PUBLISHED') AS published_episodes,
-               COUNT(*) FILTER (WHERE e.publish_status = 'PUBLISHED' AND e.active_video_id IS NOT NULL) AS playable_episodes
+               COUNT(*) FILTER (
+                   WHERE a.publish_status = 'PUBLISHED'
+                     AND e.publish_status = 'PUBLISHED'
+                     AND v.id IS NOT NULL
+               ) AS playable_episodes
         FROM episodes e
         INNER JOIN animes a ON a.id = e.anime_id AND a.deleted_at IS NULL
+        LEFT JOIN episode_videos v ON v.id = e.active_video_id
+            AND v.episode_id = e.id
+            AND v.status = 'READY'
+            AND v.deleted_at IS NULL
+            AND NULLIF(BTRIM(v.master_playlist_key), '') IS NOT NULL
         WHERE e.deleted_at IS NULL
     </select>
 

@@ -6,9 +6,7 @@
         SELECT COUNT(*) AS total_users,
                COUNT(*) FILTER (WHERE status = 'ACTIVE') AS active_users,
                COUNT(*) FILTER (WHERE status = 'BANNED') AS banned_users,
-               COUNT(*) FILTER (WHERE status = 'DISABLED') AS disabled_users,
-               COUNT(*) FILTER (WHERE created_at &gt;= #{todayStart} AND created_at &lt; #{rangeEnd}) AS today_new_users,
-               COUNT(*) FILTER (WHERE created_at &gt;= #{rangeStart} AND created_at &lt; #{rangeEnd}) AS range_new_users
+               COUNT(*) FILTER (WHERE status = 'DISABLED') AS disabled_users
         FROM user_accounts
         WHERE account_type = 'USER'
     </select>

@@ -1,6 +1,8 @@
 package com.nep.yozora.file.stats.service.impl;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.nep.yozora.file.stats.mapper.FileStatsMapper;
 import com.nep.yozora.file.stats.model.dto.FileAssetStatsSummary;
@@ -17,6 +19,7 @@ public class FileStatsServiceImpl implements FileStatsService {
     private final FileStatsMapper fileStatsMapper;
 
     @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public FileStatsVO getFileStats() {
         FileAssetStatsSummary files = fileStatsMapper.selectAvailableFileStats();
         FileJobStatsSummary jobs = fileStatsMapper.selectJobStats();

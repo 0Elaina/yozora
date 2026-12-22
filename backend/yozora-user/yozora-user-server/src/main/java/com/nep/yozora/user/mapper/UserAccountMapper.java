@@ -15,12 +15,9 @@ import com.nep.yozora.user.model.entity.UserAccount;
 public interface UserAccountMapper extends BaseMapper<UserAccount> {
 
     /**
-     * 聚合统计普通用户总量、各状态数量及今日/统计窗口内新增人数
+     * 聚合统计普通用户总量与各状态数量
      */
-    UserStatsSummary selectUserStatsSummary(
-            @Param("todayStart") OffsetDateTime todayStart,
-            @Param("rangeStart") OffsetDateTime rangeStart,
-            @Param("rangeEnd") OffsetDateTime rangeEnd);
+    UserStatsSummary selectUserStatsSummary();
 
     /**
      * 按 UTC 自然日统计窗口内每日普通用户新增注册人数
