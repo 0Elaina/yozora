@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nep.yozora.file.stats.mapper.FileStatsMapper">
+
+    <select id="selectAvailableFileStats" resultType="com.nep.yozora.file.stats.model.dto.FileAssetStatsSummary">
+        SELECT COUNT(*) AS available_files,
+               COUNT(*) FILTER (WHERE bound_at IS NOT NULL) AS bound_files,
+               COUNT(*) FILTER (WHERE category = 'IMAGE') AS image_files,
+               COUNT(*) FILTER (WHERE category = 'VIDEO') AS video_files,
+               CAST(COALESCE(SUM(file_size), 0) AS BIGINT) AS total_available_bytes,
+               CAST(COALESCE(SUM(file_size) FILTER (WHERE bound_at IS NOT NULL), 0) AS BIGINT) AS total_bound_bytes
+        FROM file_objects
+        WHERE status = 'AVAILABLE'
+    </select>
+
+    <select id="selectJobStats" resultType="com.nep.yozora.file.stats.model.dto.FileJobStatsSummary">
+        SELECT COUNT(*) FILTER (WHERE status = 'PENDING') AS pending_jobs,
+               COUNT(*) FILTER (WHERE status = 'PROCESSING') AS processing_jobs,
+               COUNT(*) FILTER (WHERE status = 'SUCCEEDED') AS succeeded_jobs,
+               COUNT(*) FILTER (WHERE status = 'FAILED') AS failed_jobs
+        FROM file_process_jobs
+        WHERE deleted_at IS NULL
+    </select>
+
+</mapper>
