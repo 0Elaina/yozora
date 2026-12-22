@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nep.yozora.anime.stats.mapper.AnimeStatsMapper">
+
+    <select id="selectCatalogStats" resultType="com.nep.yozora.anime.stats.model.dto.AnimeCatalogStatsSummary">
+        SELECT COUNT(*) AS total_animes,
+               COUNT(*) FILTER (WHERE publish_status = 'PUBLISHED') AS published_animes,
+               COUNT(*) FILTER (WHERE publish_status = 'DRAFT') AS draft_animes,
+               COUNT(*) FILTER (WHERE publish_status = 'OFFLINE') AS offline_animes,
+               COUNT(*) FILTER (WHERE broadcast_status = 'AIRING') AS airing_animes
+        FROM animes
+        WHERE deleted_at IS NULL
+    </select>
+
+    <select id="selectEpisodeStats" resultType="com.nep.yozora.anime.stats.model.dto.AnimeEpisodeStatsSummary">
+        SELECT COUNT(*) AS total_episodes,
+               COUNT(*) FILTER (WHERE e.publish_status = 'PUBLISHED') AS published_episodes,
+               COUNT(*) FILTER (
+                   WHERE a.publish_status = 'PUBLISHED'
+                     AND e.publish_status = 'PUBLISHED'
+                     AND v.id IS NOT NULL
+               ) AS playable_episodes
+        FROM episodes e
+        INNER JOIN animes a ON a.id = e.anime_id AND a.deleted_at IS NULL
+        LEFT JOIN episode_videos v ON v.id = e.active_video_id
+            AND v.episode_id = e.id
+            AND v.status = 'READY'
+            AND v.deleted_at IS NULL
+            AND NULLIF(BTRIM(v.master_playlist_key), '') IS NOT NULL
+        WHERE e.deleted_at IS NULL
+    </select>
+
+    <select id="selectAuxStats" resultType="com.nep.yozora.anime.stats.model.dto.AnimeAuxStatsSummary">
+        SELECT (SELECT COUNT(*) FROM categories) AS total_categories,
+               (SELECT COUNT(*) FROM tags) AS total_tags,
+               COUNT(DISTINCT m.anime_id) AS linked_external_animes,
+               COUNT(*) FILTER (WHERE m.last_sync_status = 'FAILED') AS failed_external_syncs
+        FROM anime_external_mappings m
+        INNER JOIN animes a ON a.id = m.anime_id AND a.deleted_at IS NULL
+    </select>
+
+</mapper>

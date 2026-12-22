@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nep.yozora.user.mapper.UserAccountMapper">
+
+    <select id="selectUserStatsSummary" resultType="com.nep.yozora.user.model.dto.UserStatsSummary">
+        SELECT COUNT(*) AS total_users,
+               COUNT(*) FILTER (WHERE status = 'ACTIVE') AS active_users,
+               COUNT(*) FILTER (WHERE status = 'BANNED') AS banned_users,
+               COUNT(*) FILTER (WHERE status = 'DISABLED') AS disabled_users
+        FROM user_accounts
+        WHERE account_type = 'USER'
+    </select>
+
+    <select id="selectDailyRegistrations" resultType="com.nep.yozora.common.core.response.DailyCountItem">
+        SELECT CAST(DATE_TRUNC('day', created_at AT TIME ZONE 'UTC') AS DATE) AS date,
+               COUNT(*) AS count
+        FROM user_accounts
+        WHERE account_type = 'USER'
+          AND created_at &gt;= #{rangeStart}
+          AND created_at &lt; #{rangeEnd}
+        GROUP BY CAST(DATE_TRUNC('day', created_at AT TIME ZONE 'UTC') AS DATE)
+        ORDER BY date ASC
+    </select>
+
+</mapper>
