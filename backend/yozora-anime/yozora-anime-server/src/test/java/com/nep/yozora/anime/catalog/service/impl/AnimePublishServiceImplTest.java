@@ -1,0 +1,105 @@
+package com.nep.yozora.anime.catalog.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.nep.yozora.anime.api.constants.AnimeApiCode;
+import com.nep.yozora.anime.catalog.mapper.AnimeMapper;
+import com.nep.yozora.anime.catalog.model.dto.UpdateAnimePublishStatusRequest;
+import com.nep.yozora.anime.catalog.model.entity.Anime;
+import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
+import com.nep.yozora.anime.common.mq.AnimeEventPublisher;
+import com.nep.yozora.anime.episode.service.EpisodeLifecycleService;
+import com.nep.yozora.common.core.exception.BusinessException;
+import com.nep.yozora.common.redis.helper.RedisHelper;
+
+@ExtendWith(MockitoExtension.class)
+class AnimePublishServiceImplTest {
+
+    @Mock
+    private AnimeMapper animeMapper;
+    @Mock
+    private RedisHelper redisHelper;
+    @Mock
+    private EpisodeLifecycleService episodeLifecycleService;
+    @Mock
+    private AnimeEventPublisher animeEventPublisher;
+
+    private AnimePublishServiceImpl animePublishService;
+
+    @BeforeAll
+    static void initTableInfo() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Anime.class);
+    }
+
+    @BeforeEach
+    void setUp() {
+        animePublishService = new AnimePublishServiceImpl(
+                animeMapper, redisHelper, episodeLifecycleService, animeEventPublisher);
+    }
+
+    @Test
+    void publishRejectsDraftTargetStatus() {
+        assertThatThrownBy(() -> animePublishService.updatePublishStatus(
+                100L, new UpdateAnimePublishStatusRequest(PublishStatus.DRAFT)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(AnimeApiCode.ANIME_PUBLISH_STATUS_INVALID);
+        verify(animeMapper, never()).update(eq(null), any());
+    }
+
+    @Test
+    void publishRequiresCoverBeforeGoingOnline() {
+        when(animeMapper.exists(any())).thenReturn(true, true);
+
+        assertThatThrownBy(() -> animePublishService.updatePublishStatus(
+                100L, new UpdateAnimePublishStatusRequest(PublishStatus.PUBLISHED)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(AnimeApiCode.ANIME_COVER_REQUIRED);
+        verify(animeMapper, never()).update(eq(null), any());
+        verify(animeEventPublisher, never()).publishAnimeChangedQuietly(any());
+    }
+
+    @Test
+    void offlineStillPublishesEventWhenCacheEvictionFails() {
+        when(animeMapper.exists(any())).thenReturn(true);
+        when(animeMapper.update(eq(null), any())).thenReturn(1);
+        doThrow(new RuntimeException("redis down")).when(redisHelper).delete(any(List.class));
+
+        assertThatThrownBy(() -> animePublishService.updatePublishStatus(
+                100L, new UpdateAnimePublishStatusRequest(PublishStatus.OFFLINE)))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessage("redis down");
+        verify(animeEventPublisher).publishAnimeChangedQuietly(List.of(100L));
+    }
+
+    @Test
+    void offlineEvictsEpisodeCachesAndPublishesChangeEvent() {
+        when(animeMapper.exists(any())).thenReturn(true);
+        when(animeMapper.update(eq(null), any())).thenReturn(1);
+
+        animePublishService.updatePublishStatus(
+                100L, new UpdateAnimePublishStatusRequest(PublishStatus.OFFLINE));
+
+        verify(episodeLifecycleService).evictPublicCachesForOfflineAnimes(List.of(100L));
+        verify(animeEventPublisher).publishAnimeChangedQuietly(List.of(100L));
+    }
+}
