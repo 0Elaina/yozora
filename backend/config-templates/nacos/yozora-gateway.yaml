@@ -14,10 +14,40 @@ spring:
           globalcors:
             add-to-simple-url-handler-mapping: true
             cors-configurations:
+              "[/api/v1/admin/**]":
+                allowed-origins:
+                  - http://127.0.0.1:5174
+                allowed-methods:
+                  - GET
+                  - POST
+                  - PUT
+                  - PATCH
+                  - DELETE
+                  - OPTIONS
+                allowed-headers: "*"
+                exposed-headers:
+                  - X-Request-Id
+                allow-credentials: true
+                max-age: 3600
+              "[/api/v1/auth/**]":
+                allowed-origins:
+                  - http://localhost:5173
+                allowed-methods:
+                  - GET
+                  - POST
+                  - PUT
+                  - PATCH
+                  - DELETE
+                  - OPTIONS
+                allowed-headers: "*"
+                exposed-headers:
+                  - X-Request-Id
+                allow-credentials: true
+                max-age: 3600
               "[/**]":
                 allowed-origins:
                   - http://localhost:5173
-                  - http://localhost:5174
+                  - http://127.0.0.1:5174
                 allowed-methods:
                   - GET
                   - POST

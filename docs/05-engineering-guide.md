@@ -64,12 +64,12 @@
 
 ### 前端应用
 
-| 应用 | 默认开发端口 | 说明 |
+| 应用 | 默认开发地址 | 说明 |
 | :--- | :--- | :--- |
-| 用户端（`@yozora/web`） | `5173` | 面向普通用户的追番与播放站（`frontend/` 下执行 `pnpm dev:web`） |
-| 管理端（`@yozora/admin`） | `5174` | 面向管理员的资料、视频与内容治理后台（`frontend/` 下执行 `pnpm dev:admin`） |
+| 用户端（`@yozora/web`） | `http://localhost:5173` | 面向普通用户的追番与播放站（`frontend/` 下执行 `pnpm dev:web`） |
+| 管理端（`@yozora/admin`） | `http://127.0.0.1:5174` | 面向管理员的资料、视频与内容治理后台（`frontend/` 下执行 `pnpm dev:admin`） |
 
-双端 Vite 开发服务默认将 `/api` 代理至本地网关 `http://localhost:8080`（可通过各应用 `.env.local` 中的 `VITE_API_PROXY_TARGET` 覆盖），其中用户端开发代理显式拦截 `/api/v1/admin/**` 不予转发；生产部署时用户端与管理端须使用独立子域（如 `www.` 与 `admin.`）配合 host-only Cookie 彻底隔离会话。在 `frontend/` 根目录可统一执行 `pnpm typecheck`、`pnpm lint`、`pnpm test` 与 `pnpm build`。
+双端本地采用不同主机名（`localhost` 与 `127.0.0.1`）以配合 host-only Cookie 及 `SameSite=Lax` 实现严格跨站会话隔离（生产部署须分别使用独立子域如 `www.` 与 `admin.`）；双端 Vite 开发服务默认将 `/api` 代理至本地网关 `http://localhost:8080`（可通过各应用 `.env.local` 中的 `VITE_API_PROXY_TARGET` 覆盖），同时用户端代理拦截 `/api/v1/admin/**`、管理端代理拦截 `/api/v1/auth/**`。在 `frontend/` 根目录可统一执行 `pnpm typecheck`、`pnpm lint`、`pnpm test` 与 `pnpm build`。
 
 ---
 
