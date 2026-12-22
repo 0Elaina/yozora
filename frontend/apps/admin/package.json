@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --noEmit",
-    "preview": "vite preview --host 127.0.0.1 --port 5174"
+    "preview": "vite preview --host admin.localhost --port 5174"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.24",

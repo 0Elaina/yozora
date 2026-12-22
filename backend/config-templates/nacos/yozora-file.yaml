@@ -25,8 +25,8 @@ yozora:
       path-style-access: true
       auto-init-buckets: true
       cors-allowed-origins:
-        - http://localhost:5173
-        - http://127.0.0.1:5174
+        - http://web.localhost:5173
+        - http://admin.localhost:5174
       upload-url-expire: 15m
       download-url-expire: 15m
       upload-concurrency: 4
