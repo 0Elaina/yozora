@@ -6,7 +6,9 @@ set -euo pipefail
 # 最后触发 ES 全量重建与排行榜缓存刷新。
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BACKEND_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+
+# shellcheck source=common.sh
+source "${SCRIPT_DIR}/common.sh"
 
 REINDEX_ONLY=false
 
@@ -22,7 +24,7 @@ usage() {
   --reindex-only  跳过测试封面与视频上传，仅登录管理员触发 ES 全量重建与排行榜刷新
   -h, --help      显示帮助信息
 
-常用环境变量（缺省自动读取本机 yozora-user/config/application-dev.yml）:
+凭证来源（优先级：命令行环境变量 > .env.local，参考 .env.example）:
   GATEWAY_URL (默认 http://localhost:8080)
   ADMIN_USERNAME / ADMIN_PASSWORD
 EOF
@@ -37,61 +39,25 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 
-read_yaml_value() {
-    local file="$1"
-    local section="$2"
-    local key="$3"
-    [[ -f "$file" ]] || return 0
-    awk -v sec="$section" -v k="$key" '
-        /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
-        {
-            match($0, /^[[:space:]]*/)
-            indent = RLENGTH
-        }
-        in_sec && indent <= sec_indent { in_sec=0 }
-        !in_sec && $0 ~ "^[[:space:]]*" sec ":[[:space:]]*$" {
-            in_sec=1
-            sec_indent=indent
-            next
-        }
-        in_sec && $0 ~ "^[[:space:]]*" k ":[[:space:]]*" {
-            sub("^[[:space:]]*" k ":[[:space:]]*", "")
-            sub(/[[:space:]]+#.*$/, "")
-            gsub(/^[[:space:]]+|[[:space:]]+$/, "")
-            gsub(/^["'\'']|["'\'']$/, "")
-            print
-            exit
-        }
-    ' "$file"
-}
+load_dev_seed_env "${SCRIPT_DIR}"
 
-USER_DEV_YML="${BACKEND_DIR}/yozora-user/yozora-user-server/config/application-dev.yml"
 GATEWAY_URL="${GATEWAY_URL:-http://localhost:8080}"
 GATEWAY_URL="${GATEWAY_URL%/}"
-ADMIN_USERNAME="${ADMIN_USERNAME:-$(read_yaml_value "${USER_DEV_YML}" "bootstrap-admin" "username")}"
-ADMIN_PASSWORD="${ADMIN_PASSWORD:-$(read_yaml_value "${USER_DEV_YML}" "bootstrap-admin" "password")}"
 ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 
-# 安全护栏：校验 GATEWAY_URL 仅允许指向本机回环地址，防止向远程环境发送管理员凭证与写入
-gateway_host="$(python3 -c 'import sys, urllib.parse; u = urllib.parse.urlparse(sys.argv[1]); print(u.hostname or "")' "${GATEWAY_URL}")"
-if [[ "${gateway_host}" != "localhost" && "${gateway_host}" != "127.0.0.1" ]]; then
-    echo "[ERROR] 安全拦截：seed-media.sh 仅允许指向 localhost / 127.0.0.1，当前 GATEWAY_URL=${GATEWAY_URL}" >&2
-    exit 1
-fi
-
-required_cmds=(curl jq python3)
+required_cmds=(curl jq python3 mktemp)
 if [[ "${REINDEX_ONLY}" != "true" ]]; then
     required_cmds+=(ffmpeg stat)
 fi
-for cmd in "${required_cmds[@]}"; do
-    if ! command -v "${cmd}" >/dev/null 2>&1; then
-        echo "[ERROR] seed-media.sh 缺少依赖命令: ${cmd}" >&2
-        exit 1
-    fi
-done
+require_commands "${required_cmds[@]}"
+
+# 安全护栏：校验 GATEWAY_URL 仅允许指向本机回环地址，防止向远程环境发送管理员凭证与写入
+gateway_host="$(python3 -c 'import sys, urllib.parse; u = urllib.parse.urlparse(sys.argv[1]); print(u.hostname or "")' "${GATEWAY_URL}")"
+assert_local_host "GATEWAY_URL" "${gateway_host}"
 
 if [[ -z "${ADMIN_PASSWORD}" ]]; then
-    echo "[ERROR] 未读取到管理员密码，请通过 ADMIN_PASSWORD 环境变量指定。" >&2
+    echo "[ERROR] 未提供管理员密码，请在 .env.local 中配置或通过 ADMIN_PASSWORD 环境变量指定。" >&2
     exit 1
 fi
 

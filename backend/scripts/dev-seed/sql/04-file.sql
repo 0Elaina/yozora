@@ -19,8 +19,9 @@ SET status = CASE WHEN status IN ('PENDING', 'PROCESSING') THEN 'FAILED' ELSE st
     updated_at = CURRENT_TIMESTAMP
 WHERE purged_at IS NULL;
 
+-- 保持 INITIATED 状态并提前 expires_at，交由 MultipartSessionCleanupTask 主动中止远端分片上传后再转 EXPIRED
 UPDATE file_upload_sessions
-SET status = 'EXPIRED',
+SET expires_at = LEAST(expires_at, CURRENT_TIMESTAMP - INTERVAL '1 hour'),
     updated_at = CURRENT_TIMESTAMP
 WHERE status = 'INITIATED';
 

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Yozora 开发环境离线重置演示数据脚本（阶段 1：停服后重置 4 个本地开发库与 Redis 缓存）
+# Yozora 开发环境离线重置演示数据脚本（阶段 1：确认全部后端进程退出后重置 4 库与 Redis 缓存）
 # 重置完成并重新启动后端服务后，可执行 ./seed-media.sh 进行在线媒体灌入与 ES 重建。
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BACKEND_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 SQL_DIR="${SCRIPT_DIR}/sql"
+
+# shellcheck source=common.sh
+source "${SCRIPT_DIR}/common.sh"
 
 AUTO_CONFIRM=false
 KEEP_FILES=false
@@ -16,7 +18,7 @@ usage() {
 用法: ./reset-dev-data.sh --yes [选项]
 
 说明:
-  本脚本为【阶段 1：离线数据重置】，要求先停止全部后端服务（8080~8085）再执行，
+  本脚本为【阶段 1：离线数据重置】，要求先确保全部后端服务进程已完全退出（含优雅停机完成）再执行，
   避免破坏运行中的转码、搜索重建及分布式锁。重置完成后启动后端服务，再运行
   ./seed-media.sh 完成封面/测试视频上传与 ES 索引重建。
 
@@ -25,7 +27,7 @@ usage() {
   --keep-files   保留 yozora_file 库现有记录，不标记旧文件/转码任务进入自动回收
   -h, --help     显示帮助信息
 
-常用环境变量（缺省自动读取本机 backend/config 私有配置）:
+凭证来源（优先级：命令行环境变量 > .env.local，参考 .env.example）:
   PG_HOST / PG_PORT / PG_USER / PG_PASSWORD / PG_CONTAINER
   REDIS_HOST / REDIS_PORT / REDIS_PASSWORD / REDIS_CONTAINER
 EOF
@@ -46,55 +48,72 @@ if [[ "${AUTO_CONFIRM}" != "true" ]]; then
     exit 1
 fi
 
-read_yaml_value() {
-    local file="$1"
-    local section="$2"
-    local key="$3"
-    [[ -f "$file" ]] || return 0
-    awk -v sec="$section" -v k="$key" '
-        /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
-        {
-            match($0, /^[[:space:]]*/)
-            indent = RLENGTH
-        }
-        in_sec && indent <= sec_indent { in_sec=0 }
-        !in_sec && $0 ~ "^[[:space:]]*" sec ":[[:space:]]*$" {
-            in_sec=1
-            sec_indent=indent
-            next
-        }
-        in_sec && $0 ~ "^[[:space:]]*" k ":[[:space:]]*" {
-            sub("^[[:space:]]*" k ":[[:space:]]*", "")
-            sub(/[[:space:]]+#.*$/, "")
-            gsub(/^[[:space:]]+|[[:space:]]+$/, "")
-            gsub(/^["'\'']|["'\'']$/, "")
-            print
-            exit
-        }
-    ' "$file"
-}
+load_dev_seed_env "${SCRIPT_DIR}"
+require_commands ps python3 mktemp
 
-assert_local_host() {
-    local label="$1"
-    local host="$2"
-    if [[ "${host}" != "localhost" && "${host}" != "127.0.0.1" ]]; then
-        echo "[ERROR] 安全拦截：${label} 仅允许指向 localhost / 127.0.0.1，当前值=${host}" >&2
+PG_HOST="${PG_HOST:-localhost}"
+PG_PORT="${PG_PORT:-5432}"
+PG_USER="${PG_USER:-postgres}"
+PG_PASSWORD="${PG_PASSWORD:-}"
+REDIS_HOST="${REDIS_HOST:-localhost}"
+REDIS_PORT="${REDIS_PORT:-6379}"
+REDIS_PASSWORD="${REDIS_PASSWORD:-}"
+
+assert_services_stopped() {
+    # 1. 进程级检查：确保没有任何处于运行中或优雅停机收尾中的 Yozora 后端 JVM 进程
+    local running_procs
+    running_procs="$(ps -eo pid=,comm=,args= | awk '
+        $2 == "java" && ($0 ~ /com\.nep\.yozora\./ || $0 ~ /yozora-(gateway|user|anime|file|interaction|search)/) {
+            print "  PID=" $1 " " $0
+        }
+    ')"
+    if [[ -n "${running_procs}" ]]; then
+        echo "[ERROR] 检测到本地 Yozora 后端 Java 进程尚未完全退出（可能仍在优雅停机收尾中）：" >&2
+        printf '%s\n' "${running_procs}" >&2
+        echo "[ERROR] 请等待全部后端服务进程彻底退出后再执行离线重置。" >&2
+        exit 1
+    fi
+
+    # 2. 端口级复核：防止容器或非 java 启动方式仍占用后端服务端口
+    local active_ports
+    active_ports="$(python3 - <<'PY'
+import socket
+
+active = []
+for port in (8080, 8081, 8082, 8083, 8084, 8085):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.3)
+        if s.connect_ex(("127.0.0.1", port)) == 0:
+            active.append(str(port))
+print(" ".join(active))
+PY
+)"
+    if [[ -n "${active_ports}" ]]; then
+        echo "[ERROR] 检测到本地后端服务端口仍在监听（${active_ports}），请先停止全部后端服务。" >&2
         exit 1
     fi
 }
 
-assert_services_stopped() {
-    local ports=(8080 8081 8082 8083 8084 8085)
-    local active_ports=()
-    local port
-    for port in "${ports[@]}"; do
-        if python3 -c "import socket, sys; s=socket.socket(); s.settimeout(0.3); sys.exit(0 if s.connect_ex(('127.0.0.1', int(sys.argv[1]))) == 0 else 1)" "${port}" 2>/dev/null; then
-            active_ports+=("${port}")
-        fi
-    done
-    if [[ ${#active_ports[@]} -gt 0 ]]; then
-        echo "[ERROR] 检测到本地后端服务仍在运行（端口: ${active_ports[*]}）。" >&2
-        echo "[ERROR] 为避免破坏在途任务与分布式锁，请先停止全部后端服务后再执行离线重置。" >&2
+assert_local_docker_daemon() {
+    require_commands docker
+    if [[ -n "${DOCKER_HOST:-}" && "${DOCKER_HOST}" != unix://* ]]; then
+        echo "[ERROR] 安全拦截：Docker 回退模式仅允许本地 unix:// daemon，当前 DOCKER_HOST=${DOCKER_HOST}" >&2
+        exit 1
+    fi
+    local endpoint
+    endpoint="$(docker context inspect --format '{{.Endpoints.docker.Host}}')"
+    if [[ -z "${endpoint}" || "${endpoint}" != unix://* ]]; then
+        echo "[ERROR] 安全拦截：当前 Docker context 指向非本地 daemon（${endpoint:-unknown}），拒绝执行容器回退重置。" >&2
+        exit 1
+    fi
+}
+
+assert_dev_infra_container() {
+    local container="$1"
+    local networks
+    networks="$(docker inspect --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "${container}")"
+    if [[ " ${networks} " != *" dev_infra_network "* ]]; then
+        echo "[ERROR] 安全拦截：容器 ${container} 未接入本机 dev_infra_network（当前网络: ${networks:-none}），拒绝操作。" >&2
         exit 1
     fi
 }
@@ -103,41 +122,34 @@ detect_unique_container() {
     local label="$1"
     local explicit_name="$2"
     local pattern="$3"
+    assert_local_docker_daemon
     if [[ -n "${explicit_name}" ]]; then
         if ! docker inspect --format '{{.State.Running}}' "${explicit_name}" 2>/dev/null | grep -qx "true"; then
             echo "[ERROR] 指定的 ${label} 容器未运行或不存在: ${explicit_name}" >&2
             exit 1
         fi
+        assert_dev_infra_container "${explicit_name}"
         printf '%s' "${explicit_name}"
         return 0
     fi
-    mapfile -t matches < <(docker ps --format '{{.Names}}' 2>/dev/null | grep -Ei "${pattern}" || true)
+    mapfile -t matches < <(docker ps --filter "network=dev_infra_network" --format '{{.Names}}' | grep -Ei "${pattern}" || true)
     if [[ ${#matches[@]} -eq 0 ]]; then
-        echo "[ERROR] 未找到运行中的本机 ${label} 容器，请安装客户端或显式指定对应 *_CONTAINER 环境变量。" >&2
+        echo "[ERROR] 未在 dev_infra_network 中找到运行中的本机 ${label} 容器，请安装客户端或显式指定对应 *_CONTAINER。" >&2
         exit 1
     fi
     if [[ ${#matches[@]} -gt 1 ]]; then
-        echo "[ERROR] 检测到多个候选 ${label} 容器（${matches[*]}），为防误操作请显式指定对应 *_CONTAINER 环境变量。" >&2
+        echo "[ERROR] 在 dev_infra_network 中检测到多个候选 ${label} 容器（${matches[*]}），请显式指定对应 *_CONTAINER。" >&2
         exit 1
     fi
     printf '%s' "${matches[0]}"
 }
 
-COMMON_DEV_YML="${BACKEND_DIR}/config/application-common-dev.yml"
-PG_HOST="${PG_HOST:-localhost}"
-PG_PORT="${PG_PORT:-5432}"
-PG_USER="${PG_USER:-postgres}"
-PG_PASSWORD="${PG_PASSWORD:-$(read_yaml_value "${COMMON_DEV_YML}" "datasource" "password")}"
-REDIS_HOST="${REDIS_HOST:-localhost}"
-REDIS_PORT="${REDIS_PORT:-6379}"
-REDIS_PASSWORD="${REDIS_PASSWORD:-$(read_yaml_value "${COMMON_DEV_YML}" "redis" "password")}"
-
-# 1. 全量本地环境与停服安全前置校验
+# 1. 全量本地环境与彻底停服安全前置校验
 assert_local_host "PG_HOST" "${PG_HOST}"
 assert_local_host "REDIS_HOST" "${REDIS_HOST}"
 assert_services_stopped
 
-# 2. 解析并锁定 PostgreSQL 与 Redis 客户端命令
+# 2. 解析并锁定本地 PostgreSQL 与 Redis 客户端命令
 PG_EXEC_MODE=""
 PG_RESOLVED_CONTAINER=""
 if command -v psql >/dev/null 2>&1; then
@@ -145,7 +157,7 @@ if command -v psql >/dev/null 2>&1; then
 else
     PG_EXEC_MODE="docker"
     PG_RESOLVED_CONTAINER="$(detect_unique_container "PostgreSQL" "${PG_CONTAINER:-}" '(^|[-_])(postgres|postgresql|pg)($|[-_])')"
-    echo "[INFO] 使用本地开发容器 PostgreSQL: ${PG_RESOLVED_CONTAINER}"
+    echo "[INFO] 使用本机 dev_infra_network PostgreSQL 容器: ${PG_RESOLVED_CONTAINER}"
 fi
 
 REDIS_CMD=()
@@ -153,7 +165,7 @@ if command -v redis-cli >/dev/null 2>&1; then
     REDIS_CMD=(redis-cli -e -h "${REDIS_HOST}" -p "${REDIS_PORT}")
 else
     REDIS_RESOLVED_CONTAINER="$(detect_unique_container "Redis" "${REDIS_CONTAINER:-}" '(^|[-_])redis($|[-_])')"
-    echo "[INFO] 使用本地开发容器 Redis: ${REDIS_RESOLVED_CONTAINER}"
+    echo "[INFO] 使用本机 dev_infra_network Redis 容器: ${REDIS_RESOLVED_CONTAINER}"
     REDIS_CMD=(docker exec -i "${REDIS_RESOLVED_CONTAINER}" redis-cli -e)
 fi
 if [[ -n "${REDIS_PASSWORD}" ]]; then
@@ -204,7 +216,7 @@ if [[ ! "${admin_avatar_ids}" =~ ^[0-9]+(,[0-9]+)*$ ]]; then
     exit 1
 fi
 
-# 5. 执行 4 个逻辑库重置（yozora_file 走既有回收状态机，确保 RustFS 资产受控回收）
+# 5. 执行 4 个逻辑库重置（yozora_file 复用既有清理任务状态机，确保 RustFS 资产与分片受控回收）
 if [[ "${KEEP_FILES}" != "true" ]]; then
     run_psql_file "yozora_file" "${SQL_DIR}/04-file.sql" -v "admin_avatar_ids=${admin_avatar_ids}"
 fi
@@ -212,9 +224,13 @@ run_psql_file "yozora_user" "${SQL_DIR}/01-user.sql"
 run_psql_file "yozora_anime" "${SQL_DIR}/02-anime.sql"
 run_psql_file "yozora_interaction" "${SQL_DIR}/03-interaction.sql"
 
-# 6. 使用 redis-cli -e --scan 清理 yozora:* 缓存键，出错立即终止
+# 6. 显式捕获 redis-cli --scan 退出状态，避免进程替换吞掉扫描错误
 echo "[INFO] 正在清理 Redis yozora:* 缓存键（不影响共享 Redis 中其他项目数据）..."
-mapfile -t keys < <("${REDIS_CMD[@]}" --raw --scan --pattern "yozora:*")
+keys_tmp="$(mktemp)"
+trap 'rm -f "${keys_tmp}"' EXIT
+"${REDIS_CMD[@]}" --raw --scan --pattern "yozora:*" > "${keys_tmp}"
+mapfile -t keys < "${keys_tmp}"
+
 deleted=0
 if [[ ${#keys[@]} -gt 0 ]]; then
     batch_size=200
@@ -238,6 +254,6 @@ cat <<'EOF'
   - disabled_user  (DISABLED，治理样本)
 
 下一步（阶段 2：在线媒体灌入与索引重建）:
-  1. 启动后端微服务与网关（yozora-file 启动后会自动物理回收旧演示文件与转码产物）
+  1. 启动后端微服务与网关（yozora-file 启动后会自动物理回收旧文件、转码产物及过期分片上传会话）
   2. 执行 ./backend/scripts/dev-seed/seed-media.sh（或 --reindex-only 仅重建 ES 索引与排行榜）
 EOF
