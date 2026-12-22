@@ -57,13 +57,13 @@ class FileAssetServiceTest {
     @Test
     void batchClaimFilesRejectsEntireBatchWhenValidFileMixedWithWrongOwner() {
         FileObject validFile = buildFile(199L, FileCategory.IMAGE, FileVisibility.PUBLIC, FileStatus.AVAILABLE, 1L, AccountType.ADMIN);
-        FileObject wrongOwnerFile = buildFile(200L, FileCategory.IMAGE, FileVisibility.PUBLIC, FileStatus.AVAILABLE, 2L, AccountType.USER);
+        FileObject wrongOwnerFile = buildFile(200L, FileCategory.IMAGE, FileVisibility.PUBLIC, FileStatus.AVAILABLE, 2L, AccountType.ADMIN);
         when(fileObjectMapper.selectByIdsForUpdate(List.of(199L, 200L)))
                 .thenReturn(List.of(validFile, wrongOwnerFile));
 
         List<FileClaimItem> batch = List.of(
-                new FileClaimItem(200L, FileCategory.IMAGE, FileVisibility.PUBLIC, 1L, AccountType.ADMIN),
-                new FileClaimItem(199L, FileCategory.IMAGE, FileVisibility.PUBLIC, 1L, AccountType.ADMIN));
+                new FileClaimItem(199L, FileCategory.IMAGE, FileVisibility.PUBLIC, 1L, AccountType.ADMIN),
+                new FileClaimItem(200L, FileCategory.IMAGE, FileVisibility.PUBLIC, 1L, AccountType.ADMIN));
 
         assertThatThrownBy(() -> fileAssetService.batchClaimFiles(batch))
                 .isInstanceOf(BusinessException.class)

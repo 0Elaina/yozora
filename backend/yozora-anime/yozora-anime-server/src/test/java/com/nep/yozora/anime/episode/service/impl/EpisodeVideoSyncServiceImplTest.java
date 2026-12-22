@@ -8,6 +8,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
@@ -114,10 +116,15 @@ class EpisodeVideoSyncServiceImplTest {
                 ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
         verify(episodeVideoMapper, org.mockito.Mockito.times(2)).update(eq(null), videoUpdateCaptor.capture());
         List<LambdaUpdateWrapper<EpisodeVideo>> videoUpdates = videoUpdateCaptor.getAllValues();
-        assertThat(videoUpdates.get(0).getSqlSet()).contains("status", "master_playlist_key", "replaced_at");
+        String newVideoSqlSet = videoUpdates.get(0).getSqlSet();
+        assertThat(newVideoSqlSet).contains("status", "master_playlist_key", "replaced_at");
         assertThat(videoUpdates.get(0).getSqlSegment()).contains("id");
         assertThat(videoUpdates.get(0).getParamNameValuePairs().values())
                 .contains(501L, EpisodeVideoStatus.READY, "hls/701/master.m3u8");
+        Matcher replacedAtMatcher = Pattern.compile("replaced_at=#\\{ew\\.paramNameValuePairs\\.([^}]+)\\}")
+                .matcher(newVideoSqlSet);
+        assertThat(replacedAtMatcher.find()).isTrue();
+        assertThat(videoUpdates.get(0).getParamNameValuePairs().get(replacedAtMatcher.group(1))).isNull();
         assertThat(videoUpdates.get(1).getSqlSet()).contains("replaced_at");
         assertThat(videoUpdates.get(1).getSqlSegment()).contains("id");
         assertThat(videoUpdates.get(1).getParamNameValuePairs().values()).contains(500L).doesNotContainNull();
