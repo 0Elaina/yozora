@@ -14,6 +14,7 @@ import com.nep.yozora.common.core.context.TraceHeaders;
 import com.nep.yozora.common.core.properties.InternalAuthProperties;
 
 import feign.RequestTemplate;
+import feign.Target;
 
 class FeignHeaderRelayInterceptorTest {
 
@@ -21,6 +22,33 @@ class FeignHeaderRelayInterceptorTest {
     void tearDown() {
         AuthContext.clear();
         MDC.clear();
+    }
+
+    @Test
+    void applyInjectsInternalTokenWhenTargetDeclaresInternalBasePath() {
+        FeignHeaderRelayInterceptor interceptor = new FeignHeaderRelayInterceptor(
+                new InternalAuthProperties("shared-internal-secret"));
+
+        // 模拟真实 Spring Cloud OpenFeign：@FeignClient(path = "/internal/v1/files") + @PostMapping("/batch-claim")
+        RequestTemplate targetBackedTemplate = new RequestTemplate();
+        targetBackedTemplate.feignTarget(new Target.HardCodedTarget<>(
+                Object.class, "yozora-file", "http://yozora-file/internal/v1/files"));
+        targetBackedTemplate.uri("/batch-claim");
+
+        interceptor.apply(targetBackedTemplate);
+
+        assertThat(targetBackedTemplate.headers().get(AuthHeaders.INTERNAL_TOKEN))
+                .containsExactly("shared-internal-secret");
+
+        RequestTemplate externalTargetTemplate = new RequestTemplate();
+        externalTargetTemplate.feignTarget(new Target.HardCodedTarget<>(
+                Object.class, "external-api", "https://api.example.com/v1/animes"));
+        externalTargetTemplate.uri("/list");
+        externalTargetTemplate.header(AuthHeaders.INTERNAL_TOKEN, "spoofed");
+
+        interceptor.apply(externalTargetTemplate);
+
+        assertThat(externalTargetTemplate.headers()).doesNotContainKey(AuthHeaders.INTERNAL_TOKEN);
     }
 
     @Test

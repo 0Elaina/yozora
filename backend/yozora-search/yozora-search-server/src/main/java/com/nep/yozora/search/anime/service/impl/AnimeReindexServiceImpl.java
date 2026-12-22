@@ -4,6 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
@@ -175,6 +176,7 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
         long indexedCount = 0L;
         AtomicLong replayedCount = new AtomicLong(0L);
         boolean aliasSwitched = false;
+        boolean interruptedDuringRun = false;
         try {
             // 先完成唯一原子受理裁决再写入任何任务状态或清空缓冲，杜绝已超时取消的请求污染 RUNNING 状态
             if (!acceptanceFuture.complete(true)) {
@@ -202,11 +204,13 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
             int batchSize = indexProperties.resolvedScanBatchSize();
             Long afterId = null;
             while (true) {
+                checkReindexInterrupted();
                 List<AnimeIndexDocumentDTO> batch = ResponseUtils.getListData(
                         animeInternalClient.scanPublishedSearchDocuments(new AnimeIndexScanRequest(afterId, batchSize)));
                 if (batch.isEmpty()) {
                     break;
                 }
+                checkReindexInterrupted();
                 indexedCount += animeIndexSyncService.bulkIndexBatch(newIndex, batch);
                 afterId = batch.getLast().id();
 
@@ -225,6 +229,7 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
             }
 
             // 切别名前先在锁外消化扫描窗口期内积压的变更，压缩最终切换临界区耗时
+            checkReindexInterrupted();
             Set<Long> preSwitchIds = reindexWindowBuffer.drain();
             if (!preSwitchIds.isEmpty()) {
                 animeIndexSyncService.syncAnimesToIndex(newIndex, preSwitchIds);
@@ -232,6 +237,7 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
             }
 
             // 在统一写入协调锁内完成最终一次窗口期补刷、刷新与原子切别名，确保新索引 100% 最新后再对外暴露
+            checkReindexInterrupted();
             final String targetIndex = newIndex;
             List<String> oldIndices = writeCoordinator.executeInterruptibly(() -> {
                 Set<Long> finalWindowIds = reindexWindowBuffer.drain();
@@ -261,6 +267,12 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
             log.info("番剧 ES 零停机全量重建完成: taskId={}, targetIndex={}, indexedCount={}, windowReplayed={}",
                     taskId, newIndex, indexedCount, replayedCount.get());
         } catch (RuntimeException ex) {
+            if (Thread.interrupted()) {
+                interruptedDuringRun = true;
+            }
+            if (ex instanceof CancellationException) {
+                interruptedDuringRun = true;
+            }
             log.error("番剧 ES 零停机全量重建失败: taskId={}, targetIndex={}", taskId, newIndex, ex);
             if (newIndex != null && !aliasSwitched) {
                 animeIndexManager.deleteUnaliasedIndexQuietly(newIndex);
@@ -281,6 +293,9 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
                 MDC.put(TraceHeaders.MDC_KEY, previousRequestId);
             } else {
                 MDC.remove(TraceHeaders.MDC_KEY);
+            }
+            if (interruptedDuringRun) {
+                Thread.currentThread().interrupt();
             }
         }
     }
@@ -309,6 +324,12 @@ public class AnimeReindexServiceImpl implements AnimeReindexService {
             eventPublisher.publishEvent(new AnimeIndexRebuiltEvent(taskId, targetIndex, indexedCount, occurredAt));
         } catch (RuntimeException ex) {
             log.warn("发布番剧索引重建完成服务内事件失败: taskId={}, targetIndex={}", taskId, targetIndex, ex);
+        }
+    }
+
+    private void checkReindexInterrupted() {
+        if (Thread.interrupted()) {
+            throw new CancellationException("全量重建任务因服务停机被中断");
         }
     }
 

@@ -1,5 +1,7 @@
 package com.nep.yozora.common.feign.interceptor;
 
+import java.net.URI;
+
 import org.slf4j.MDC;
 import org.springframework.util.StringUtils;
 
@@ -10,6 +12,7 @@ import com.nep.yozora.common.core.context.TraceHeaders;
 import com.nep.yozora.common.core.properties.InternalAuthProperties;
 
 import feign.RequestTemplate;
+import feign.Target;
 
 /**
  * Feign 请求头透传拦截器
@@ -46,11 +49,10 @@ public class FeignHeaderRelayInterceptor implements feign.RequestInterceptor {
         template.removeHeader(AuthHeaders.ACCOUNT_ROLE);
         template.removeHeader(AuthHeaders.INTERNAL_TOKEN);
 
-        // 仅对内部接口路径注入服务间共享密钥，避免向非内部端点泄露
-        String path = template.path();
+        // OpenFeign 在 Target.apply 之前执行拦截器，需结合 Target 基础路径与方法路径判定是否命中 /internal/**
         if (internalAuthProperties != null
                 && internalAuthProperties.isConfigured()
-                && (INTERNAL_PATH_ROOT.equals(path) || (path != null && path.startsWith(INTERNAL_PATH_PREFIX)))) {
+                && isInternalRequest(template)) {
             template.header(AuthHeaders.INTERNAL_TOKEN, internalAuthProperties.token());
         }
 
@@ -62,6 +64,39 @@ public class FeignHeaderRelayInterceptor implements feign.RequestInterceptor {
             if (StringUtils.hasText(account.role())) {
                 template.header(AuthHeaders.ACCOUNT_ROLE, account.role());
             }
+        }
+    }
+
+    private static boolean isInternalRequest(RequestTemplate template) {
+        String effectivePath = resolveEffectivePath(template);
+        return INTERNAL_PATH_ROOT.equals(effectivePath) || effectivePath.startsWith(INTERNAL_PATH_PREFIX);
+    }
+
+    private static String resolveEffectivePath(RequestTemplate template) {
+        String targetPath = extractTargetPath(template.feignTarget());
+        String templatePath = template.path() == null ? "" : template.path().strip();
+        if (!StringUtils.hasText(targetPath)) {
+            return templatePath;
+        }
+        if (!StringUtils.hasText(templatePath) || "/".equals(templatePath)) {
+            return targetPath;
+        }
+        String normalizedTarget = targetPath.endsWith("/")
+                ? targetPath.substring(0, targetPath.length() - 1)
+                : targetPath;
+        String normalizedTemplate = templatePath.startsWith("/") ? templatePath : "/" + templatePath;
+        return normalizedTarget + normalizedTemplate;
+    }
+
+    private static String extractTargetPath(Target<?> target) {
+        if (target == null || !StringUtils.hasText(target.url())) {
+            return "";
+        }
+        try {
+            String path = URI.create(target.url().strip()).getPath();
+            return path != null ? path : "";
+        } catch (IllegalArgumentException ex) {
+            return "";
         }
     }
 
