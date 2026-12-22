@@ -1,0 +1,44 @@
+package com.nep.yozora.anime.stats.service.impl;
+
+import org.springframework.stereotype.Service;
+
+import com.nep.yozora.anime.stats.mapper.AnimeStatsMapper;
+import com.nep.yozora.anime.stats.model.dto.AnimeAuxStatsSummary;
+import com.nep.yozora.anime.stats.model.dto.AnimeCatalogStatsSummary;
+import com.nep.yozora.anime.stats.model.dto.AnimeEpisodeStatsSummary;
+import com.nep.yozora.anime.stats.model.vo.AnimeStatsVO;
+import com.nep.yozora.anime.stats.service.AnimeStatsService;
+
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class AnimeStatsServiceImpl implements AnimeStatsService {
+
+    private final AnimeStatsMapper animeStatsMapper;
+
+    @Override
+    public AnimeStatsVO getAnimeStats() {
+        AnimeCatalogStatsSummary catalog = animeStatsMapper.selectCatalogStats();
+        AnimeEpisodeStatsSummary episodes = animeStatsMapper.selectEpisodeStats();
+        AnimeAuxStatsSummary aux = animeStatsMapper.selectAuxStats();
+
+        AnimeCatalogStatsSummary safeCatalog = catalog != null ? catalog : AnimeCatalogStatsSummary.empty();
+        AnimeEpisodeStatsSummary safeEpisodes = episodes != null ? episodes : AnimeEpisodeStatsSummary.empty();
+        AnimeAuxStatsSummary safeAux = aux != null ? aux : AnimeAuxStatsSummary.empty();
+
+        return new AnimeStatsVO(
+                safeCatalog.totalAnimes(),
+                safeCatalog.publishedAnimes(),
+                safeCatalog.draftAnimes(),
+                safeCatalog.offlineAnimes(),
+                safeCatalog.airingAnimes(),
+                safeEpisodes.totalEpisodes(),
+                safeEpisodes.publishedEpisodes(),
+                safeEpisodes.playableEpisodes(),
+                safeAux.totalCategories(),
+                safeAux.totalTags(),
+                safeAux.linkedExternalAnimes(),
+                safeAux.failedExternalSyncs());
+    }
+}
