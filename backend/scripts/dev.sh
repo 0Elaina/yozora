@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Yozora 后端 6 个微服务本地一键启停管理脚本（Fat JAR + PID 管理 + Actuator 健康探活 + 优雅停机）
+# Yozora 后端 6 个微服务本地一键启停管理脚本（Fat JAR + 进程身份校验 + 启动回滚 + Actuator 健康探活 + 优雅停机）
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -89,6 +89,39 @@ console_log_of() {
   printf '%s/%s.console.log' "${LOG_DIR}" "$1"
 }
 
+# 读取 Linux /proc/<pid>/stat 第 22 列启动时钟，防 PID 复用误杀
+read_proc_start_ticks() {
+  local pid="$1"
+  local stat_file="/proc/${pid}/stat"
+  [[ -r "${stat_file}" ]] || return 1
+  local content
+  content="$(cat "${stat_file}" 2>/dev/null || true)"
+  [[ -n "${content}" ]] || return 1
+  local rest="${content##*) }"
+  local fields=()
+  read -r -a fields <<< "${rest}"
+  [[ -n "${fields[19]:-}" ]] || return 1
+  printf '%s' "${fields[19]}"
+}
+
+# 校验进程 argv 中是否包含目标可执行 JAR 绝对路径
+proc_matches_jar() {
+  local pid="$1"
+  local expected_jar="$2"
+  local cmdline_file="/proc/${pid}/cmdline"
+  [[ -r "${cmdline_file}" ]] || return 1
+  tr '\0' '\n' < "${cmdline_file}" 2>/dev/null | grep -Fqx -- "${expected_jar}"
+}
+
+write_pid_record() {
+  local svc="$1"
+  local pid="$2"
+  local jar="$3"
+  local start_ticks
+  start_ticks="$(read_proc_start_ticks "${pid}" || true)"
+  printf '%s|%s|%s\n' "${pid}" "${start_ticks}" "${jar}" > "$(pid_file_of "${svc}")"
+}
+
 read_live_pid() {
   local svc="$1"
   local pf
@@ -96,14 +129,29 @@ read_live_pid() {
   if [[ ! -f "${pf}" ]]; then
     return 1
   fi
-  local pid
-  pid="$(cat "${pf}" 2>/dev/null || true)"
-  if [[ -n "${pid}" ]] && kill -0 "${pid}" 2>/dev/null; then
-    printf '%s' "${pid}"
-    return 0
+
+  local pid="" expected_ticks="" expected_jar=""
+  IFS='|' read -r pid expected_ticks expected_jar < "${pf}" || true
+
+  if [[ -z "${pid}" || -z "${expected_ticks}" || -z "${expected_jar}" ]]; then
+    rm -f "${pf}"
+    return 1
   fi
-  rm -f "${pf}"
-  return 1
+
+  if ! kill -0 "${pid}" 2>/dev/null; then
+    rm -f "${pf}"
+    return 1
+  fi
+
+  local current_ticks=""
+  current_ticks="$(read_proc_start_ticks "${pid}" || true)"
+  if [[ "${current_ticks}" != "${expected_ticks}" ]] || ! proc_matches_jar "${pid}" "${expected_jar}"; then
+    rm -f "${pf}"
+    return 1
+  fi
+
+  printf '%s' "${pid}"
+  return 0
 }
 
 is_port_listening() {
@@ -158,14 +206,28 @@ start_services() {
   fi
 
   local started=()
+  local managed_targets=()
   local java_opts=()
   read -r -a java_opts <<< "${JAVA_OPTS_STR}"
+
+  rollback_started() {
+    if [[ ${#started[@]} -gt 0 ]]; then
+      echo "" >&2
+      echo "[WARN] 启动失败或被中断，正在回收本次拉起的服务: ${started[*]}" >&2
+      local to_rollback=("${started[@]}")
+      started=()
+      stop_services "${to_rollback[@]}" || true
+    fi
+  }
+
+  trap 'rollback_started; exit 130' INT TERM
 
   for svc in "${targets[@]}"; do
     local port="${SERVICE_PORTS[${svc}]}"
     local pid=""
     if pid="$(read_live_pid "${svc}")"; then
       echo "[SKIP] ${svc} 已在运行中 (PID=${pid}, port=${port})"
+      managed_targets+=("${svc}")
       continue
     fi
     if is_port_listening "${port}"; then
@@ -177,38 +239,50 @@ start_services() {
     jar="$(find_service_jar "${svc}")"
     if [[ -z "${jar}" ]]; then
       echo "[ERROR] 未找到 ${svc} 的可执行 JAR" >&2
+      rollback_started
+      trap - INT TERM
       exit 1
     fi
 
     local clog
     clog="$(console_log_of "${svc}")"
+    local launched_pid=""
     (
       cd "${BACKEND_DIR}"
       nohup java "${java_opts[@]}" -jar "${jar}" > "${clog}" 2>&1 < /dev/null &
-      echo $! > "$(pid_file_of "${svc}")"
+      write_pid_record "${svc}" "$!" "${jar}"
     )
+    launched_pid="$(cut -d'|' -f1 "$(pid_file_of "${svc}")" 2>/dev/null || true)"
     started+=("${svc}")
-    echo "[START] ${svc} (PID=$(cat "$(pid_file_of "${svc}")"), port=${port})"
+    managed_targets+=("${svc}")
+    echo "[START] ${svc} (PID=${launched_pid}, port=${port})"
   done
 
-  if [[ ${#started[@]} -eq 0 ]]; then
-    print_status
-    return 0
-  fi
-
-  echo "[INFO] 等待 ${#started[@]} 个服务就绪（超时 ${HEALTH_TIMEOUT_SECONDS}s）..."
+  echo "[INFO] 等待 ${#targets[@]} 个服务就绪（超时 ${HEALTH_TIMEOUT_SECONDS}s）..."
   local deadline=$((SECONDS + HEALTH_TIMEOUT_SECONDS))
-  local pending=("${started[@]}")
+  local pending=("${targets[@]}")
 
   while [[ ${#pending[@]} -gt 0 ]]; do
     local next_pending=()
     for svc in "${pending[@]}"; do
       local port="${SERVICE_PORTS[${svc}]}"
-      if ! read_live_pid "${svc}" >/dev/null; then
-        echo "[ERROR] ${svc} 启动失败并已退出，最近日志如下：" >&2
+      local is_managed="false"
+      local m
+      for m in "${managed_targets[@]}"; do
+        if [[ "${m}" == "${svc}" ]]; then
+          is_managed="true"
+          break
+        fi
+      done
+
+      if [[ "${is_managed}" == "true" ]] && ! read_live_pid "${svc}" >/dev/null; then
+        echo "[ERROR] ${svc} 启动失败或已异常退出，最近日志如下：" >&2
         tail -n 30 "$(console_log_of "${svc}")" >&2 || true
+        rollback_started
+        trap - INT TERM
         exit 1
       fi
+
       if check_health "${port}"; then
         echo "[READY] ${svc} (http://127.0.0.1:${port})"
       else
@@ -223,11 +297,14 @@ start_services() {
     if ((SECONDS >= deadline)); then
       echo "[ERROR] 以下服务在 ${HEALTH_TIMEOUT_SECONDS}s 内未就绪: ${pending[*]}" >&2
       echo "可使用 ./backend/scripts/dev.sh logs <服务名> 排查详情" >&2
+      rollback_started
+      trap - INT TERM
       exit 1
     fi
     sleep 1
   done
 
+  trap - INT TERM
   echo ""
   print_status
   echo "聚合文档: http://localhost:8080/swagger-ui.html"
@@ -257,7 +334,7 @@ stop_services() {
     local pid=""
     if pid="$(read_live_pid "${svc}")"; then
       kill -TERM "${pid}" 2>/dev/null || true
-      stopping+=("${svc}:${pid}")
+      stopping+=("${svc}")
       echo "[STOP] 正在优雅停止 ${svc} (PID=${pid})..."
     fi
   done
@@ -270,15 +347,11 @@ stop_services() {
   local deadline=$((SECONDS + 30))
   while [[ ${#stopping[@]} -gt 0 ]]; do
     local still=()
-    local entry
-    for entry in "${stopping[@]}"; do
-      local name="${entry%%:*}"
-      local pid="${entry##*:}"
-      if kill -0 "${pid}" 2>/dev/null; then
-        still+=("${entry}")
+    for svc in "${stopping[@]}"; do
+      if read_live_pid "${svc}" >/dev/null; then
+        still+=("${svc}")
       else
-        rm -f "$(pid_file_of "${name}")"
-        echo "[DOWN] ${name} 已停止"
+        echo "[DOWN] ${svc} 已停止"
       fi
     done
     stopping=("${still[@]}")
@@ -286,12 +359,13 @@ stop_services() {
       break
     fi
     if ((SECONDS >= deadline)); then
-      for entry in "${stopping[@]}"; do
-        local name="${entry%%:*}"
-        local pid="${entry##*:}"
-        echo "[WARN] ${name} (PID=${pid}) 优雅停机超时，强制终止"
-        kill -KILL "${pid}" 2>/dev/null || true
-        rm -f "$(pid_file_of "${name}")"
+      for svc in "${stopping[@]}"; do
+        local pid=""
+        if pid="$(read_live_pid "${svc}")"; then
+          echo "[WARN] ${svc} (PID=${pid}) 优雅停机超时，强制终止"
+          kill -KILL "${pid}" 2>/dev/null || true
+          rm -f "$(pid_file_of "${svc}")"
+        fi
       done
       break
     fi
