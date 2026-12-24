@@ -131,6 +131,43 @@ public class FileAssetHelper {
         return claimSingleAsset(FileClaimItem.privateAsset(fileId, category), invalidCode);
     }
 
+    /**
+     * 只读校验已认领的私有文件资产当前仍处于可用状态（用于重试等不重复认领场景）
+     *
+     * @param fileId      文件 ID
+     * @param category    期望的文件分类
+     * @param invalidCode 文件不存在或不可用时抛出的业务错误码
+     * @return 文件对象信息
+     */
+    public FileObjectDTO verifyAvailablePrivateAsset(Long fileId, FileCategory category, ApiCode invalidCode) {
+        if (fileId == null) {
+            throw new BusinessException(invalidCode);
+        }
+        ApiResponse<FileObjectDTO> response;
+        try {
+            response = fileInternalClient.getFile(fileId);
+        } catch (BusinessException ex) {
+            String code = ex.getApiCode().code();
+            if (FileApiCode.FILE_NOT_FOUND.code().equals(code)
+                    || FileApiCode.FILE_INVALID_STATUS.code().equals(code)) {
+                throw new BusinessException(invalidCode);
+            }
+            throw ex;
+        } catch (FeignException ex) {
+            throw new BusinessException(ApiCode.SERVICE_UNAVAILABLE, "文件服务暂不可用, 请稍后重试", ex);
+        }
+
+        FileObjectDTO file = response != null ? response.data() : null;
+        if (file == null
+                || !file.isAvailable()
+                || !file.isTargetCategory(category)
+                || file.visibility() != FileVisibility.PRIVATE
+                || !StringUtils.hasText(file.objectKey())) {
+            throw new BusinessException(invalidCode);
+        }
+        return file;
+    }
+
     private FileObjectDTO claimSingleAsset(FileClaimItem item, ApiCode invalidCode) {
         if (item.fileId() == null) {
             throw new BusinessException(invalidCode);

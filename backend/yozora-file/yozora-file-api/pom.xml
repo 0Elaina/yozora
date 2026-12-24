@@ -17,6 +17,11 @@
             <groupId>com.nep.yozora</groupId>
             <artifactId>yozora-common-feign</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.nep.yozora</groupId>
+            <artifactId>yozora-common-outbox</artifactId>
+            <optional>true</optional>
+        </dependency>
     </dependencies>
 
 </project>
