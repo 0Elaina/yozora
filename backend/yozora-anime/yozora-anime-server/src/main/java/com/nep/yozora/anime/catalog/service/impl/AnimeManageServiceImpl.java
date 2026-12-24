@@ -259,7 +259,7 @@ public class AnimeManageServiceImpl implements AnimeManageService {
                     return animeTag;
                 }).toList();
 
-        // 在事务内更新番剧并重建标签关联
+        // 在事务内更新番剧、重建标签关联，已上架番剧同事务写入变更 Outbox 事件
         transactionTemplate.executeWithoutResult(status -> {
             animeMapper.update(null, updateWrapper);
             animeTagMapper.delete(new LambdaQueryWrapper<AnimeTag>()
@@ -267,15 +267,14 @@ public class AnimeManageServiceImpl implements AnimeManageService {
             if (!animeTags.isEmpty()) {
                 animeTagMapper.insert(animeTags);
             }
+            if (existing.getPublishStatus() == PublishStatus.PUBLISHED) {
+                animeEventPublisher.publishAnimeChanged(List.of(animeId));
+            }
         });
 
-        // 已发布番剧同步刷新公开缓存（放送日历与详情）并解耦广播变更事件
+        // 事务提交后刷新已发布番剧的公开缓存（放送日历与详情）
         if (existing.getPublishStatus() == PublishStatus.PUBLISHED) {
-            try {
-                redisHelper.delete(CatalogRedisConstants.publicKeys(animeId));
-            } finally {
-                animeEventPublisher.publishAnimeChangedQuietly(List.of(animeId));
-            }
+            redisHelper.delete(CatalogRedisConstants.publicKeys(animeId));
         }
 
         // 收集被替换或清空的旧图片并静默清理未被其他番剧引用的文件

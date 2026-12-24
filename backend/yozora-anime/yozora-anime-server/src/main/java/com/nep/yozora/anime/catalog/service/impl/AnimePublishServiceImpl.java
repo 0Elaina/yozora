@@ -3,6 +3,7 @@ package com.nep.yozora.anime.catalog.service.impl;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -33,6 +34,7 @@ public class AnimePublishServiceImpl implements AnimePublishService {
     private final RedisHelper redisHelper;
     private final EpisodeLifecycleService episodeLifecycleService;
     private final AnimeEventPublisher animeEventPublisher;
+    private final TransactionTemplate transactionTemplate;
 
     /**
      * 更新单个番剧上下架状态
@@ -89,22 +91,25 @@ public class AnimePublishServiceImpl implements AnimePublishService {
             }
         }
 
-        // 更新发生状态变更的记录并在有实际变更时清理公开缓存
-        int updated = animeMapper.update(null, new LambdaUpdateWrapper<Anime>()
-                .in(Anime::getId, distinctIds)
-                .isNull(Anime::getDeletedAt)
-                .ne(Anime::getPublishStatus, targetStatus)
-                .set(Anime::getPublishStatus, targetStatus)
-                .set(Anime::getUpdatedAt, TimeUtils.utcNow()));
+        // 在事务内更新上下架状态并同步写入 Outbox 变更事件，提交后再清理公开缓存
+        Integer updatedResult = transactionTemplate.execute(status -> {
+            int count = animeMapper.update(null, new LambdaUpdateWrapper<Anime>()
+                    .in(Anime::getId, distinctIds)
+                    .isNull(Anime::getDeletedAt)
+                    .ne(Anime::getPublishStatus, targetStatus)
+                    .set(Anime::getPublishStatus, targetStatus)
+                    .set(Anime::getUpdatedAt, TimeUtils.utcNow()));
+            if (count > 0) {
+                animeEventPublisher.publishAnimeChanged(distinctIds);
+            }
+            return count;
+        });
+        int updated = updatedResult != null ? updatedResult : 0;
         if (updated > 0) {
-            try {
-                redisHelper.delete(CatalogRedisConstants.publicKeys(distinctIds));
-                // 番剧下架时同步清理关联剧集的公开缓存
-                if (targetStatus == PublishStatus.OFFLINE) {
-                    episodeLifecycleService.evictPublicCachesForOfflineAnimes(distinctIds);
-                }
-            } finally {
-                animeEventPublisher.publishAnimeChangedQuietly(distinctIds);
+            redisHelper.delete(CatalogRedisConstants.publicKeys(distinctIds));
+            // 番剧下架时同步清理关联剧集的公开缓存
+            if (targetStatus == PublishStatus.OFFLINE) {
+                episodeLifecycleService.evictPublicCachesForOfflineAnimes(distinctIds);
             }
         }
         log.info("管理端更新番剧上下架状态完成: operatorId={}, requestedCount={}, updatedCount={}, targetStatus={}",

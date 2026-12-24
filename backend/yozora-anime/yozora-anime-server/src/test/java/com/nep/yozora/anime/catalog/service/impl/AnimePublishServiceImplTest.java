@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,6 +18,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -41,6 +44,8 @@ class AnimePublishServiceImplTest {
     private EpisodeLifecycleService episodeLifecycleService;
     @Mock
     private AnimeEventPublisher animeEventPublisher;
+    @Mock
+    private TransactionTemplate transactionTemplate;
 
     private AnimePublishServiceImpl animePublishService;
 
@@ -50,9 +55,14 @@ class AnimePublishServiceImplTest {
     }
 
     @BeforeEach
+    @SuppressWarnings("unchecked")
     void setUp() {
         animePublishService = new AnimePublishServiceImpl(
-                animeMapper, redisHelper, episodeLifecycleService, animeEventPublisher);
+                animeMapper, redisHelper, episodeLifecycleService, animeEventPublisher, transactionTemplate);
+        lenient().when(transactionTemplate.execute(any())).thenAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.doInTransaction(null);
+        });
     }
 
     @Test
@@ -75,11 +85,11 @@ class AnimePublishServiceImplTest {
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(AnimeApiCode.ANIME_COVER_REQUIRED);
         verify(animeMapper, never()).update(eq(null), any());
-        verify(animeEventPublisher, never()).publishAnimeChangedQuietly(any());
+        verify(animeEventPublisher, never()).publishAnimeChanged(any());
     }
 
     @Test
-    void offlineStillPublishesEventWhenCacheEvictionFails() {
+    void offlinePublishesOutboxInTransactionBeforeCacheEviction() {
         when(animeMapper.exists(any())).thenReturn(true);
         when(animeMapper.update(eq(null), any())).thenReturn(1);
         doThrow(new RuntimeException("redis down")).when(redisHelper).delete(any(List.class));
@@ -88,7 +98,7 @@ class AnimePublishServiceImplTest {
                 100L, new UpdateAnimePublishStatusRequest(PublishStatus.OFFLINE)))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessage("redis down");
-        verify(animeEventPublisher).publishAnimeChangedQuietly(List.of(100L));
+        verify(animeEventPublisher).publishAnimeChanged(List.of(100L));
     }
 
     @Test
@@ -100,6 +110,6 @@ class AnimePublishServiceImplTest {
                 100L, new UpdateAnimePublishStatusRequest(PublishStatus.OFFLINE));
 
         verify(episodeLifecycleService).evictPublicCachesForOfflineAnimes(List.of(100L));
-        verify(animeEventPublisher).publishAnimeChangedQuietly(List.of(100L));
+        verify(animeEventPublisher).publishAnimeChanged(List.of(100L));
     }
 }

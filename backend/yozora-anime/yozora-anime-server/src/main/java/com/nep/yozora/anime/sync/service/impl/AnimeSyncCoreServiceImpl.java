@@ -300,6 +300,11 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
                         .set(AnimeExternalMapping::getLastSyncedAt, now)
                         .set(AnimeExternalMapping::getUpdatedAt, now));
 
+                boolean published = lockedAnime.getPublishStatus() == PublishStatus.PUBLISHED;
+                if (published && merged.changed()) {
+                    animeEventPublisher.publishAnimeChanged(List.of(animeId));
+                }
+
                 Long obsoleteCoverFileId = canApplyCover
                         && lockedAnime.getCoverFileId() != null
                         && !Objects.equals(lockedAnime.getCoverFileId(), fields.coverFileId())
@@ -309,7 +314,7 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
                 return new SyncApplyResult(
                         fields.title(),
                         merged.changed(),
-                        lockedAnime.getPublishStatus() == PublishStatus.PUBLISHED,
+                        published,
                         canApplyCover,
                         obsoleteCoverFileId,
                         epResult);
@@ -335,11 +340,7 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
 
         if (applyResult.published()) {
             if (applyResult.metadataChanged()) {
-                try {
-                    redisHelper.delete(CatalogRedisConstants.publicKeys(animeId));
-                } finally {
-                    animeEventPublisher.publishAnimeChangedQuietly(List.of(animeId));
-                }
+                redisHelper.delete(CatalogRedisConstants.publicKeys(animeId));
             }
             if (!safeOutcome.updatedPublishedEpisodeIds().isEmpty()) {
                 episodeCacheHelper.evictByAnime(animeId, safeOutcome.updatedPublishedEpisodeIds(), false);

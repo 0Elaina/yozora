@@ -192,36 +192,38 @@ public class EpisodeLifecycleServiceImpl implements EpisodeLifecycleService {
             return;
         }
 
-        // 筛选出当前状态与目标状态不一致的剧集并执行更新
+        // 筛选出当前状态与目标状态不一致的剧集，在事务内更新并同步写入正片数变更番剧的 Outbox 事件
         List<Episode> toChange = targets.stream().filter(ep -> ep.getPublishStatus() != targetStatus).toList();
         int updated = 0;
         if (!toChange.isEmpty()) {
             List<Long> changedIds = toChange.stream().map(Episode::getId).toList();
-            updated = episodeMapper.update(null, new LambdaUpdateWrapper<Episode>()
-                    .in(Episode::getId, changedIds)
-                    .isNull(Episode::getDeletedAt)
-                    .ne(Episode::getPublishStatus, targetStatus)
-                    .set(Episode::getPublishStatus, targetStatus)
-                    .set(Episode::getUpdatedAt, TimeUtils.utcNow()));
+            List<Long> affectedAnimeIds = toChange.stream().map(Episode::getAnimeId).distinct().toList();
+            boolean hasMainChanged = toChange.stream().anyMatch(ep -> ep.getEpisodeType() == EpisodeType.MAIN);
+            List<Long> mainAffectedAnimeIds = hasMainChanged
+                    ? toChange.stream()
+                            .filter(ep -> ep.getEpisodeType() == EpisodeType.MAIN)
+                            .map(Episode::getAnimeId)
+                            .distinct()
+                            .toList()
+                    : List.of();
 
-            // 更新成功后清理关联番剧及剧集缓存，并标记是否涉及正片数量变化
-            if (updated > 0) {
-                List<Long> affectedAnimeIds = toChange.stream().map(Episode::getAnimeId).distinct().toList();
-                boolean hasMainChanged = toChange.stream().anyMatch(ep -> ep.getEpisodeType() == EpisodeType.MAIN);
-                List<Long> mainAffectedAnimeIds = hasMainChanged
-                        ? toChange.stream()
-                                .filter(ep -> ep.getEpisodeType() == EpisodeType.MAIN)
-                                .map(Episode::getAnimeId)
-                                .distinct()
-                                .toList()
-                        : List.of();
-                try {
-                    episodeCacheHelper.evictByAnimes(affectedAnimeIds, changedIds, hasMainChanged);
-                } finally {
-                    if (!mainAffectedAnimeIds.isEmpty()) {
-                        animeEventPublisher.publishAnimeChangedQuietly(mainAffectedAnimeIds);
-                    }
+            Integer updatedResult = transactionTemplate.execute(status -> {
+                int count = episodeMapper.update(null, new LambdaUpdateWrapper<Episode>()
+                        .in(Episode::getId, changedIds)
+                        .isNull(Episode::getDeletedAt)
+                        .ne(Episode::getPublishStatus, targetStatus)
+                        .set(Episode::getPublishStatus, targetStatus)
+                        .set(Episode::getUpdatedAt, TimeUtils.utcNow()));
+                if (count > 0 && !mainAffectedAnimeIds.isEmpty()) {
+                    animeEventPublisher.publishAnimeChanged(mainAffectedAnimeIds);
                 }
+                return count;
+            });
+            updated = updatedResult != null ? updatedResult : 0;
+
+            // 事务提交后清理关联番剧及剧集公开缓存
+            if (updated > 0) {
+                episodeCacheHelper.evictByAnimes(affectedAnimeIds, changedIds, hasMainChanged);
             }
         }
 
