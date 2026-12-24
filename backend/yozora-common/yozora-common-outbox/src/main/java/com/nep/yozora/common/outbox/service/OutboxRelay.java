@@ -29,7 +29,7 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 通用 Outbox 中继执行器
- * 负责短事务租约抢占、事务外 RabbitMQ 发送与 Broker Confirm 校验、指数退避重试及历史记录清理
+ * 负责短事务租约抢占、事务外 RabbitMQ 发送与 Broker Confirm 校验、租约 CAS 回写、封顶指数退避自愈及历史清理
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -41,11 +41,6 @@ public class OutboxRelay {
     private final Executor fastDispatchExecutor;
     private final OutboxProperties properties;
 
-    /**
-     * 提交单条事件的异步快发任务（队列满时静默丢弃，交由定时轮询兜底）
-     *
-     * @param eventId Outbox 事件主键 ID
-     */
     public void dispatchAsync(Long eventId) {
         if (eventId == null) {
             return;
@@ -53,12 +48,6 @@ public class OutboxRelay {
         fastDispatchExecutor.execute(() -> dispatchById(eventId));
     }
 
-    /**
-     * 即时抢占并投递单条事件
-     *
-     * @param eventId Outbox 事件主键 ID
-     * @return 是否成功投递并获 Broker 确认
-     */
     public boolean dispatchById(Long eventId) {
         if (eventId == null) {
             return false;
@@ -74,11 +63,6 @@ public class OutboxRelay {
         return deliverClaimedEvent(claimed.get());
     }
 
-    /**
-     * 批量抢占并投递到期未发送事件
-     *
-     * @return 本轮成功投递确认的事件条数
-     */
     public int relayPendingBatch() {
         OffsetDateTime now = TimeUtils.utcNow();
         OffsetDateTime leaseUntil = now.plus(properties.leaseDuration());
@@ -90,23 +74,37 @@ public class OutboxRelay {
         }
 
         int sentCount = 0;
+        int failedCount = 0;
+        int consecutiveFailures = 0;
+        Duration leaseSafetyMargin = properties.confirmTimeout();
+
         for (OutboxEvent event : claimed) {
+            // 租约余量不足一次 Broker 确认超时时停止继续发送，避免租约过期与并发中继冲突
+            if (!TimeUtils.utcNow().plus(leaseSafetyMargin).isBefore(event.nextRetryAt())) {
+                log.warn("Outbox 本批剩余租约时间不足，提前结束本轮中继等待下轮续投: sent={}, remaining={}",
+                        sentCount, claimed.size() - sentCount - failedCount);
+                break;
+            }
             if (deliverClaimedEvent(event)) {
                 sentCount++;
+                consecutiveFailures = 0;
+            } else {
+                failedCount++;
+                consecutiveFailures++;
+                if (consecutiveFailures >= properties.maxConsecutiveFailures()) {
+                    log.warn("Outbox 连续投递失败达到熔断阈值，提前结束本轮中继: consecutiveFailures={}, sent={}",
+                            consecutiveFailures, sentCount);
+                    break;
+                }
             }
         }
-        if (sentCount > 0 || claimed.size() > sentCount) {
+        if (sentCount > 0 || failedCount > 0) {
             log.info("Outbox 批量中继完成: claimed={}, sent={}, failed={}",
-                    claimed.size(), sentCount, claimed.size() - sentCount);
+                    claimed.size(), sentCount, failedCount);
         }
         return sentCount;
     }
 
-    /**
-     * 清理超过保留期的已投递历史事件
-     *
-     * @return 本轮物理删除的记录条数
-     */
     public int cleanupSentEvents() {
         OffsetDateTime cutoff = TimeUtils.utcNow().minus(properties.retentionPeriod());
         int deleted = repository.deleteSentBefore(cutoff, properties.batchSize());
@@ -117,15 +115,19 @@ public class OutboxRelay {
     }
 
     private boolean deliverClaimedEvent(OutboxEvent event) {
+        OffsetDateTime expectedLeaseUntil = event.nextRetryAt();
         try {
             sendAndAwaitConfirm(event);
-            repository.markSent(event.id(), TimeUtils.utcNow());
+            int updated = repository.markSent(event.id(), expectedLeaseUntil, TimeUtils.utcNow());
+            if (updated == 0) {
+                log.warn("Outbox 事件标记 SENT 时租约已变更（可能已被其他线程接管）: eventId={}", event.id());
+            }
             return true;
         } catch (Exception ex) {
             if (ex instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            handleDeliveryFailure(event, ex);
+            handleDeliveryFailure(event, expectedLeaseUntil, ex);
             return false;
         }
     }
@@ -160,23 +162,26 @@ public class OutboxRelay {
         }
     }
 
-    private void handleDeliveryFailure(OutboxEvent event, Exception ex) {
+    private void handleDeliveryFailure(OutboxEvent event, OffsetDateTime expectedLeaseUntil, Exception ex) {
         int nextRetryCount = event.retryCount() + 1;
         String rawError = StringUtils.hasText(ex.getMessage()) ? ex.getMessage().strip() : ex.getClass().getSimpleName();
         String limitedError = StrUtils.limit(rawError, properties.maxErrorLength());
 
-        if (nextRetryCount >= properties.maxRetries()) {
-            repository.markDead(event.id(), nextRetryCount, limitedError);
-            log.error("Outbox 事件投递超过最大重试上限，已转入 DEAD: eventId={}, exchange={}, routingKey={}, eventType={}, retryCount={}",
-                    event.id(), event.exchange(), event.routingKey(), event.eventType(), nextRetryCount, ex);
+        Duration delay = resolveBackoffDelay(nextRetryCount);
+        OffsetDateTime nextRetryAt = TimeUtils.utcNow().plus(delay);
+        int updated = repository.markRetry(event.id(), expectedLeaseUntil, nextRetryCount, nextRetryAt, limitedError);
+        if (updated == 0) {
+            log.warn("Outbox 事件回写重试状态时租约已变更，跳过覆盖: eventId={}", event.id());
             return;
         }
 
-        Duration delay = resolveBackoffDelay(nextRetryCount);
-        OffsetDateTime nextRetryAt = TimeUtils.utcNow().plus(delay);
-        repository.markRetry(event.id(), nextRetryCount, nextRetryAt, limitedError);
-        log.warn("Outbox 事件投递失败，等待退避重试: eventId={}, exchange={}, routingKey={}, retryCount={}, nextRetryAt={}",
-                event.id(), event.exchange(), event.routingKey(), nextRetryCount, nextRetryAt, ex);
+        if (nextRetryCount >= properties.alertRetryThreshold()) {
+            log.error("Outbox 事件持续投递失败（保持封顶退避自愈重试）: eventId={}, exchange={}, routingKey={}, eventType={}, retryCount={}, nextRetryAt={}",
+                    event.id(), event.exchange(), event.routingKey(), event.eventType(), nextRetryCount, nextRetryAt, ex);
+        } else {
+            log.warn("Outbox 事件投递失败，等待退避重试: eventId={}, exchange={}, routingKey={}, retryCount={}, nextRetryAt={}",
+                    event.id(), event.exchange(), event.routingKey(), nextRetryCount, nextRetryAt, ex);
+        }
     }
 
     private Duration resolveBackoffDelay(int retryCount) {

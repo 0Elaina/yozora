@@ -9,12 +9,16 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
+import org.springframework.boot.jdbc.autoconfigure.JdbcTemplateAutoConfiguration;
+import org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -32,9 +36,16 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 通用 Transactional Outbox 自动配置类
- * 仅在同时具备 JDBC、事务模板、RabbitMQ 与启用开关时装配
+ * 显式排在 JDBC、事务、RabbitMQ、Jackson 与公共持久层/MQ 自动配置之后，确保前置基础 Bean 已注册再评估装配条件
  */
-@AutoConfiguration(after = { CommonMybatisAutoConfiguration.class, CommonMqAutoConfiguration.class })
+@AutoConfiguration(after = {
+        JacksonAutoConfiguration.class,
+        JdbcTemplateAutoConfiguration.class,
+        TransactionAutoConfiguration.class,
+        RabbitAutoConfiguration.class,
+        CommonMybatisAutoConfiguration.class,
+        CommonMqAutoConfiguration.class
+})
 @ConditionalOnClass({ JdbcTemplate.class, RabbitTemplate.class, JsonMapper.class })
 @ConditionalOnBean({ JdbcTemplate.class, TransactionTemplate.class, RabbitTemplate.class, IdentifierGenerator.class,
         JsonMapper.class })

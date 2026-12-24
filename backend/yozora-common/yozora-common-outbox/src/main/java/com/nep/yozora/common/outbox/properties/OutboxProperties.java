@@ -18,20 +18,22 @@ public record OutboxProperties(
         Duration maxRetryDelay,
         Duration retentionPeriod,
         Integer batchSize,
-        Integer maxRetries,
+        Integer alertRetryThreshold,
+        Integer maxConsecutiveFailures,
         Integer maxErrorLength) {
 
     public OutboxProperties {
         enabled = enabled == null ? Boolean.TRUE : enabled;
         pollInterval = pollInterval == null ? Duration.ofSeconds(5) : pollInterval;
         cleanupInterval = cleanupInterval == null ? Duration.ofHours(1) : cleanupInterval;
-        leaseDuration = leaseDuration == null ? Duration.ofSeconds(60) : leaseDuration;
+        leaseDuration = leaseDuration == null ? Duration.ofSeconds(120) : leaseDuration;
         confirmTimeout = confirmTimeout == null ? Duration.ofSeconds(5) : confirmTimeout;
         baseRetryDelay = baseRetryDelay == null ? Duration.ofSeconds(5) : baseRetryDelay;
         maxRetryDelay = maxRetryDelay == null ? Duration.ofMinutes(15) : maxRetryDelay;
         retentionPeriod = retentionPeriod == null ? Duration.ofDays(7) : retentionPeriod;
-        batchSize = batchSize == null ? 50 : batchSize;
-        maxRetries = maxRetries == null ? 8 : maxRetries;
+        batchSize = batchSize == null ? 20 : batchSize;
+        alertRetryThreshold = alertRetryThreshold == null ? 8 : alertRetryThreshold;
+        maxConsecutiveFailures = maxConsecutiveFailures == null ? 3 : maxConsecutiveFailures;
         maxErrorLength = maxErrorLength == null ? 500 : maxErrorLength;
 
         if (!pollInterval.isPositive()) {
@@ -55,8 +57,11 @@ public record OutboxProperties(
         if (batchSize <= 0) {
             throw new IllegalArgumentException("Outbox 单批处理条数必须大于 0");
         }
-        if (maxRetries <= 0) {
-            throw new IllegalArgumentException("Outbox 最大重试次数必须大于 0");
+        if (alertRetryThreshold <= 0) {
+            throw new IllegalArgumentException("Outbox 重试告警阈值必须大于 0");
+        }
+        if (maxConsecutiveFailures <= 0) {
+            throw new IllegalArgumentException("Outbox 连续失败熔断阈值必须大于 0");
         }
         if (maxErrorLength <= 0) {
             throw new IllegalArgumentException("Outbox 错误摘要截断长度必须大于 0");
