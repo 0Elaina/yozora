@@ -276,7 +276,7 @@ export function AdminLayout() {
           </div>
         </header>
 
-        <main className="flex-1 p-5 sm:p-7">
+        <main className="yozora-grid-bg flex-1 p-5 sm:p-7">
           <div className="mx-auto w-full max-w-7xl">
             <Outlet />
           </div>
