@@ -24,7 +24,7 @@ usage() {
 
 选项:
   --yes          显式确认重置本机 4 个开发逻辑库与 Redis yozora:* 缓存（必填）
-  --keep-files   保留 yozora_file 库现有记录，不触发旧文件与公开桶 HLS 目录回收（使用前请确保 yozora-file.dlq 无遗留旧清理死信）
+  --keep-files   保留 yozora_file 库现有记录，不触发旧文件与公开桶 HLS 目录回收（使用前请确保 yozora-file.work.media-cleanup.queue 与 yozora-file.dlq 无遗留旧清理消息）
   -h, --help     显示帮助信息
 
 凭证来源（优先级：命令行环境变量 > .env.local，参考 .env.example）:
@@ -256,7 +256,7 @@ cat <<'EOF'
   - disabled_user  (DISABLED，治理样本)
 
 下一步（阶段 2：在线媒体灌入与索引重建）:
-  1. 若此前存在 RabbitMQ 死信堆积，启动前请先处置 yozora-file.dlq 中的历史清理死信（尤其是使用 --keep-files 时）
+  1. 若此前存在未消费或死信堆积的旧清理消息，启动前请先处置 yozora-file.work.media-cleanup.queue 与 yozora-file.dlq 中的历史清理消息（尤其是使用 --keep-files 时）
   2. 启动后端微服务与网关（yozora-file 启动后将通过 FileCleanupTask 物理回收旧原片/图片，yozora-anime Outbox 将触发清理旧 HLS 目录，未合并分片由私有桶 S3 生命周期自动中止）
   3. 执行 ./backend/scripts/dev-seed/seed-media.sh（或 --reindex-only 仅重建 ES 索引与排行榜）
 EOF
