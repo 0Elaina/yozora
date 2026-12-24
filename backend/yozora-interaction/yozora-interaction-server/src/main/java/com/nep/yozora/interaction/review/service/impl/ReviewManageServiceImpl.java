@@ -187,7 +187,7 @@ public class ReviewManageServiceImpl implements ReviewManageService {
         } else {
             animeStatsMapper.batchDecrementRatingStats(ratingDeltas, now);
         }
-        interactionEventPublisher.publishAnimeStatsChangedQuietly(
+        interactionEventPublisher.publishAnimeStatsChanged(
                 ratingDeltas.stream().map(AnimeRatingDelta::animeId).toList());
     }
 
@@ -201,7 +201,7 @@ public class ReviewManageServiceImpl implements ReviewManageService {
                 .toList();
         if (!ratingDeltas.isEmpty()) {
             animeStatsMapper.batchDecrementRatingStats(ratingDeltas, now);
-            interactionEventPublisher.publishAnimeStatsChangedQuietly(
+            interactionEventPublisher.publishAnimeStatsChanged(
                     ratingDeltas.stream().map(AnimeRatingDelta::animeId).toList());
         }
     }

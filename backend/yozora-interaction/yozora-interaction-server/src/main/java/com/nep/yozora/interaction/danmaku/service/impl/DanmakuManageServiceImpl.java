@@ -194,7 +194,7 @@ public class DanmakuManageServiceImpl implements DanmakuManageService {
         } else {
             animeStatsMapper.batchDecrementDanmakuCount(countDeltas, now);
         }
-        interactionEventPublisher.publishAnimeStatsChangedQuietly(
+        interactionEventPublisher.publishAnimeStatsChanged(
                 countDeltas.stream().map(AnimeCountDelta::animeId).toList());
     }
 
@@ -205,7 +205,7 @@ public class DanmakuManageServiceImpl implements DanmakuManageService {
                 .toList();
         if (!countDeltas.isEmpty()) {
             animeStatsMapper.batchDecrementDanmakuCount(countDeltas, now);
-            interactionEventPublisher.publishAnimeStatsChangedQuietly(
+            interactionEventPublisher.publishAnimeStatsChanged(
                     countDeltas.stream().map(AnimeCountDelta::animeId).toList());
         }
     }

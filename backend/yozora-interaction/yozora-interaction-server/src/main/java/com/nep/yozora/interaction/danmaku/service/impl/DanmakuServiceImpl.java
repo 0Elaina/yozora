@@ -93,7 +93,7 @@ public class DanmakuServiceImpl implements DanmakuService {
         transactionTemplate.executeWithoutResult(status -> {
             danmakuMapper.insert(danmaku);
             animeStatsMapper.incrementDanmakuCount(episode.animeId(), 1, now);
-            interactionEventPublisher.publishAnimeStatsChangedQuietly(episode.animeId());
+            interactionEventPublisher.publishAnimeStatsChanged(episode.animeId());
         });
 
         return DanmakuVO.of(danmaku, userId);
@@ -129,6 +129,6 @@ public class DanmakuServiceImpl implements DanmakuService {
             throw new BusinessException(InteractionApiCode.DANMAKU_NOT_FOUND);
         }
         animeStatsMapper.decrementDanmakuCount(danmaku.getAnimeId(), 1, now);
-        interactionEventPublisher.publishAnimeStatsChangedQuietly(danmaku.getAnimeId());
+        interactionEventPublisher.publishAnimeStatsChanged(danmaku.getAnimeId());
     }
 }

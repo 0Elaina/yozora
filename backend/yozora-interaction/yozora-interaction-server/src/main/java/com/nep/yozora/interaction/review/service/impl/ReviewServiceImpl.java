@@ -94,7 +94,7 @@ public class ReviewServiceImpl implements ReviewService {
                             .eq(AnimeReview::getId, existing.getId()));
                     if (scoreDelta != 0) {
                         animeStatsMapper.adjustRatingScoreSum(animeId, scoreDelta, now);
-                        interactionEventPublisher.publishAnimeStatsChangedQuietly(animeId);
+                        interactionEventPublisher.publishAnimeStatsChanged(animeId);
                     }
                     existing.setScore(request.score());
                     existing.setContent(request.content());
@@ -111,7 +111,7 @@ public class ReviewServiceImpl implements ReviewService {
                 review.setStatus(ReviewStatus.NORMAL);
                 animeReviewMapper.insert(review);
                 animeStatsMapper.incrementRatingStats(animeId, request.score(), now);
-                interactionEventPublisher.publishAnimeStatsChangedQuietly(animeId);
+                interactionEventPublisher.publishAnimeStatsChanged(animeId);
                 return MyReviewSummaryVO.of(review);
             });
         } catch (DuplicateKeyException ex) {
@@ -147,7 +147,7 @@ public class ReviewServiceImpl implements ReviewService {
                 .set(AnimeReview::getUpdatedAt, now)
                 .eq(AnimeReview::getId, reviewId));
         animeStatsMapper.decrementRatingStats(review.getAnimeId(), review.getScore(), now);
-        interactionEventPublisher.publishAnimeStatsChangedQuietly(review.getAnimeId());
+        interactionEventPublisher.publishAnimeStatsChanged(review.getAnimeId());
     }
 
     /**

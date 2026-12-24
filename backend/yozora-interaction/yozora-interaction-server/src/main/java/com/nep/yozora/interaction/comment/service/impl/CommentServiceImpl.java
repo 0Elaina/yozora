@@ -78,7 +78,7 @@ public class CommentServiceImpl implements CommentService {
         transactionTemplate.executeWithoutResult(status -> {
             commentMapper.insert(comment);
             animeStatsMapper.incrementCommentCount(animeId, 1, now);
-            interactionEventPublisher.publishAnimeStatsChangedQuietly(animeId);
+            interactionEventPublisher.publishAnimeStatsChanged(animeId);
         });
 
         return CommentVO.of(comment, userMap.get(userId), false, userId, List.of());
@@ -178,7 +178,7 @@ public class CommentServiceImpl implements CommentService {
         if (current.isRoot()) {
             commentMapper.softDeleteReturningDeltas(List.of(commentId), now);
             animeStatsMapper.decrementCommentCount(current.getAnimeId(), 1, now);
-            interactionEventPublisher.publishAnimeStatsChangedQuietly(current.getAnimeId());
+            interactionEventPublisher.publishAnimeStatsChanged(current.getAnimeId());
             return;
         }
 
