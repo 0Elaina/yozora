@@ -20,3 +20,16 @@ spring:
           initial-interval: 1s
           multiplier: 2.0
           max-interval: 10s
+
+yozora:
+  outbox:
+    enabled: true
+    poll-interval: 5s
+    cleanup-interval: 1h
+    lease-duration: 60s
+    confirm-timeout: 5s
+    base-retry-delay: 5s
+    max-retry-delay: 15m
+    retention-period: 7d
+    batch-size: 50
+    max-retries: 8

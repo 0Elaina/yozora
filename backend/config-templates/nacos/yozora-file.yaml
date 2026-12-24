@@ -11,7 +11,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 2
+        size: 3
 
 yozora:
   mybatis:
@@ -54,35 +54,26 @@ yozora:
       max-presign-parts-per-request: 100
       session-expire: 24h
       part-url-expire: 15m
-    job:
-      transcode:
-        profile: hls-abr-v1
-        ffmpeg-path: ffmpeg
-        ffprobe-path: ffprobe
-        work-dir: ${java.io.tmpdir}/yozora-transcode
-        concurrency: 1
-        probe-timeout: 60s
-        process-timeout: 60m
-        segment-duration-seconds: 6
-        preset: veryfast
-        crf: 23
-        renditions:
-          - label: 1080P
-            height: 1080
-            video-bitrate-kbps: 5000
-            audio-bitrate-kbps: 192
-          - label: 720P
-            height: 720
-            video-bitrate-kbps: 2800
-            audio-bitrate-kbps: 128
-          - label: 480P
-            height: 480
-            video-bitrate-kbps: 1400
-            audio-bitrate-kbps: 96
-      cleanup:
-        enabled: true
-        cron: "0 0/15 * * * ?"
-        pending-dispatch-timeout: 30m
-        stale-processing-timeout: 90m
-        delete-grace-period: 24h
-        batch-size: 50
+    transcode:
+      ffmpeg-path: ffmpeg
+      ffprobe-path: ffprobe
+      work-dir: ${java.io.tmpdir}/yozora-transcode
+      concurrency: 1
+      probe-timeout: 60s
+      process-timeout: 60m
+      segment-duration-seconds: 6
+      preset: veryfast
+      crf: 23
+      renditions:
+        - label: 1080P
+          height: 1080
+          video-bitrate-kbps: 5000
+          audio-bitrate-kbps: 192
+        - label: 720P
+          height: 720
+          video-bitrate-kbps: 2800
+          audio-bitrate-kbps: 128
+        - label: 480P
+          height: 480
+          video-bitrate-kbps: 1400
+          audio-bitrate-kbps: 96

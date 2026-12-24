@@ -3,6 +3,7 @@
 BEGIN;
 
 TRUNCATE TABLE
+    outbox_events,
     episode_external_mappings,
     anime_external_mappings,
     episode_videos,
