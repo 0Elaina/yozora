@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.function.Consumer;
 
 import org.apache.ibatis.builder.MapperBuilderAssistant;
@@ -77,24 +78,25 @@ class UserProfileServiceImplTest {
         when(fileAssetHelper.claimPublicAsset(200L, FileCategory.IMAGE, 10L, AccountType.USER, UserApiCode.AVATAR_FILE_INVALID))
                 .thenReturn(FileObjectDTO.builder().id(200L).objectKey("images/new.png").build());
         when(userAccountMapper.selectByIdForUpdate(10L)).thenReturn(active);
-        stubExecuteWithoutResult();
+        stubExecuteWithRollbackCompensation();
 
         service.updateAvatar(10L, new UpdateAvatarRequest(200L));
 
         verify(userAccountMapper).update(eq(null), any());
         verify(fileCleanupOutboxHelper).publishFileIdInTransaction(100L);
-        verify(fileCleanupOutboxHelper, never()).compensateFileQuietly(any());
+        verify(fileCleanupOutboxHelper).executeWithoutResultWithRollbackCompensation(
+                eq(transactionTemplate), eq(List.of(200L)), eq("userId=10"), any());
     }
 
     @Test
-    void updateAvatarCompensatesClaimedFileWhenAccountBannedConcurrently() {
+    void updateAvatarDelegatesRollbackCompensationWhenAccountBannedConcurrently() {
         UserAccount active = buildUser(10L, AccountStatus.ACTIVE, 100L, "images/old.png");
         UserAccount banned = buildUser(10L, AccountStatus.BANNED, 100L, "images/old.png");
         when(userAccountMapper.selectById(10L)).thenReturn(active);
         when(fileAssetHelper.claimPublicAsset(200L, FileCategory.IMAGE, 10L, AccountType.USER, UserApiCode.AVATAR_FILE_INVALID))
                 .thenReturn(FileObjectDTO.builder().id(200L).objectKey("images/new.png").build());
         when(userAccountMapper.selectByIdForUpdate(10L)).thenReturn(banned);
-        stubExecuteWithoutResult();
+        stubExecuteWithRollbackCompensation();
 
         assertThatThrownBy(() -> service.updateAvatar(10L, new UpdateAvatarRequest(200L)))
                 .isInstanceOf(BusinessException.class)
@@ -102,7 +104,8 @@ class UserProfileServiceImplTest {
                 .isEqualTo(UserApiCode.ACCOUNT_BANNED);
 
         verify(userAccountMapper, never()).update(eq(null), any());
-        verify(fileCleanupOutboxHelper).compensateFileQuietly(200L);
+        verify(fileCleanupOutboxHelper).executeWithoutResultWithRollbackCompensation(
+                eq(transactionTemplate), eq(List.of(200L)), eq("userId=10"), any());
     }
 
     @Test
@@ -124,6 +127,14 @@ class UserProfileServiceImplTest {
             action.accept(null);
             return null;
         }).when(transactionTemplate).executeWithoutResult(any());
+    }
+
+    private void stubExecuteWithRollbackCompensation() {
+        doAnswer(invocation -> {
+            Runnable action = invocation.getArgument(3);
+            action.run();
+            return null;
+        }).when(fileCleanupOutboxHelper).executeWithoutResultWithRollbackCompensation(any(), any(), any(), any());
     }
 
     private static UserAccount buildUser(Long id, AccountStatus status, Long avatarFileId, String avatarObjectKey) {

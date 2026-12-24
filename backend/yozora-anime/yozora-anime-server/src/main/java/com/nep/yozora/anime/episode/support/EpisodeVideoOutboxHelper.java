@@ -61,13 +61,4 @@ public class EpisodeVideoOutboxHelper {
     public void publishMediaCleanupRequested(Collection<Long> fileIds, Collection<String> publicPrefixes) {
         fileCleanupOutboxHelper.publishInTransaction(fileIds, publicPrefixes);
     }
-
-    /**
-     * 在独立新事务内静默补偿清理已认领但未能落库的原片文件
-     *
-     * @param sourceFileId 已认领的私有原片 ID
-     */
-    public void compensateSourceFileQuietly(Long sourceFileId) {
-        fileCleanupOutboxHelper.compensateFileQuietly(sourceFileId);
-    }
 }

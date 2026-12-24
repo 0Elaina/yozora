@@ -1,6 +1,7 @@
 package com.nep.yozora.user.service.impl;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -108,27 +109,26 @@ public class UserProfileServiceImpl implements UserProfileService {
         FileObjectDTO file = fileAssetHelper.claimPublicAsset(
                 newAvatarFileId, FileCategory.IMAGE, userId, AccountType.USER, UserApiCode.AVATAR_FILE_INVALID);
 
-        // 本地短事务内行锁账号记录、更新头像并同事务写入旧头像清理 Outbox；失败时补偿清理刚认领的新头像
-        try {
-            transactionTemplate.executeWithoutResult(status -> {
-                UserAccount locked = assertActiveUserAccount(userAccountMapper.selectByIdForUpdate(userId));
-                Long oldAvatarFileId = locked.getAvatarFileId();
-                OffsetDateTime now = TimeUtils.utcNow();
+        // 本地短事务内行锁账号记录、更新头像并同事务写入旧头像清理 Outbox；仅在明确回滚时补偿新头像
+        fileCleanupOutboxHelper.executeWithoutResultWithRollbackCompensation(
+                transactionTemplate,
+                List.of(file.id()),
+                "userId=" + userId,
+                () -> {
+                    UserAccount locked = assertActiveUserAccount(userAccountMapper.selectByIdForUpdate(userId));
+                    Long oldAvatarFileId = locked.getAvatarFileId();
+                    OffsetDateTime now = TimeUtils.utcNow();
 
-                userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
-                        .eq(UserAccount::getId, userId)
-                        .set(UserAccount::getAvatarFileId, file.id())
-                        .set(UserAccount::getAvatarObjectKey, file.objectKey())
-                        .set(UserAccount::getUpdatedAt, now));
+                    userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
+                            .eq(UserAccount::getId, userId)
+                            .set(UserAccount::getAvatarFileId, file.id())
+                            .set(UserAccount::getAvatarObjectKey, file.objectKey())
+                            .set(UserAccount::getUpdatedAt, now));
 
-                if (oldAvatarFileId != null && !oldAvatarFileId.equals(file.id())) {
-                    fileCleanupOutboxHelper.publishFileIdInTransaction(oldAvatarFileId);
-                }
-            });
-        } catch (RuntimeException ex) {
-            fileCleanupOutboxHelper.compensateFileQuietly(file.id());
-            throw ex;
-        }
+                    if (oldAvatarFileId != null && !oldAvatarFileId.equals(file.id())) {
+                        fileCleanupOutboxHelper.publishFileIdInTransaction(oldAvatarFileId);
+                    }
+                });
     }
 
     /**

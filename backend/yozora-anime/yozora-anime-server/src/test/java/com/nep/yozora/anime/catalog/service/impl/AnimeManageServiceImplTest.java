@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
@@ -99,6 +100,11 @@ class AnimeManageServiceImplTest {
             TransactionCallback<?> callback = invocation.getArgument(0);
             return callback.doInTransaction(null);
         });
+        lenient().when(fileCleanupOutboxHelper.executeWithRollbackCompensation(any(), any(), any(), any()))
+                .thenAnswer(invocation -> {
+                    Supplier<?> action = invocation.getArgument(3);
+                    return action.get();
+                });
     }
 
     @Test
@@ -123,11 +129,12 @@ class AnimeManageServiceImplTest {
 
         verify(fileCleanupOutboxHelper).publishFileIdsInTransaction(Set.of(10L));
         verify(animeEventPublisher).publishAnimeChanged(List.of(100L));
-        verify(fileCleanupOutboxHelper, never()).compensateFilesQuietly(any());
+        verify(fileCleanupOutboxHelper).executeWithRollbackCompensation(
+                eq(transactionTemplate), eq(Set.of(20L)), eq("updateAnime:animeId=100"), any());
     }
 
     @Test
-    void updateAnimeCompensatesClaimedFilesWhenConcurrentCoverChangeDetected() {
+    void updateAnimeDelegatesRollbackCompensationWhenConcurrentCoverChangeDetected() {
         Anime staleSnapshot = new Anime();
         staleSnapshot.setId(100L);
         staleSnapshot.setCoverFileId(10L);
@@ -155,7 +162,8 @@ class AnimeManageServiceImplTest {
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(ApiCode.CONFLICT);
 
-        verify(fileCleanupOutboxHelper).compensateFilesQuietly(Set.of(40L));
+        verify(fileCleanupOutboxHelper).executeWithRollbackCompensation(
+                eq(transactionTemplate), eq(Set.of(40L)), eq("updateAnime:animeId=100"), any());
         verify(animeMapper, never()).update(eq(null), any());
     }
 

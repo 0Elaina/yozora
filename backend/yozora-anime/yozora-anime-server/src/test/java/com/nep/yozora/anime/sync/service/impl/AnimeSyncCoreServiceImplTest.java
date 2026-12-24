@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
@@ -115,6 +116,11 @@ class AnimeSyncCoreServiceImplTest {
             TransactionCallback<?> cb = inv.getArgument(0);
             return cb.doInTransaction(null);
         });
+        lenient().when(fileCleanupOutboxHelper.executeWithRollbackCompensation(any(), any(), any(), any()))
+                .thenAnswer(inv -> {
+                    Supplier<?> action = inv.getArgument(3);
+                    return action.get();
+                });
         lenient().when(providerRegistry.getRequired(ExternalSource.BANGUMI)).thenReturn(provider);
     }
 
@@ -167,6 +173,8 @@ class AnimeSyncCoreServiceImplTest {
         assertThat(result.title()).isEqualTo("管理员并发精修标题");
         assertThat(result.coverImported()).isFalse();
         // 并发期间管理员已补封面，本次预拉未采用的临时封面 999L 必须在同事务内写入清理 Outbox
+        verify(fileCleanupOutboxHelper).executeWithRollbackCompensation(
+                eq(transactionTemplate), eq(List.of(999L)), eq("syncAnime:animeId=10,source=BANGUMI"), any());
         verify(fileCleanupOutboxHelper).publishFileIdInTransaction(999L);
     }
 

@@ -3,9 +3,12 @@ package com.nep.yozora.file.api.helper;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
@@ -70,6 +73,72 @@ public class FileCleanupOutboxHelper {
      */
     public void publishFileIdsInTransaction(Collection<Long> fileIds) {
         publishInTransaction(fileIds, List.of());
+    }
+
+    /**
+     * 在给定业务事务内执行落库，并严格依据事务完成状态决定是否补偿清理已认领文件
+     * 仅在事务未开启即失败或明确回滚时补偿；若提交结果未知则保留文件并输出告警，避免误删已生效资产
+     *
+     * @param transactionTemplate 业务事务模板
+     * @param claimedFileIds      本次事务前已独占认领的文件资产 ID 集合
+     * @param contextLabel        业务上下文标识（用于未知提交结果告警排查）
+     * @param action              事务内业务逻辑
+     * @param <T>                 返回值类型
+     * @return 事务执行结果
+     */
+    public <T> T executeWithRollbackCompensation(
+            TransactionTemplate transactionTemplate,
+            Collection<Long> claimedFileIds,
+            String contextLabel,
+            Supplier<T> action) {
+        List<Long> validFileIds = normalizeFileIds(claimedFileIds);
+        if (validFileIds.isEmpty()) {
+            return transactionTemplate.execute(status -> action.get());
+        }
+        boolean[] synchronizationRegistered = {false};
+        try {
+            return transactionTemplate.execute(status -> {
+                if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                        @Override
+                        public void afterCompletion(int completionStatus) {
+                            if (completionStatus == STATUS_ROLLED_BACK) {
+                                compensateFilesQuietly(validFileIds);
+                            } else if (completionStatus == STATUS_UNKNOWN) {
+                                log.warn("业务事务提交结果未知，保留已认领文件待核对避免误删: context={}, fileIds={}",
+                                        contextLabel, validFileIds);
+                            }
+                        }
+                    });
+                    synchronizationRegistered[0] = true;
+                }
+                return action.get();
+            });
+        } catch (RuntimeException ex) {
+            if (!synchronizationRegistered[0]) {
+                compensateFilesQuietly(validFileIds);
+            }
+            throw ex;
+        }
+    }
+
+    /**
+     * 无返回值的事务执行与回滚补偿重载
+     *
+     * @param transactionTemplate 业务事务模板
+     * @param claimedFileIds      本次事务前已独占认领的文件资产 ID 集合
+     * @param contextLabel        业务上下文标识（用于未知提交结果告警排查）
+     * @param action              事务内业务逻辑
+     */
+    public void executeWithoutResultWithRollbackCompensation(
+            TransactionTemplate transactionTemplate,
+            Collection<Long> claimedFileIds,
+            String contextLabel,
+            Runnable action) {
+        executeWithRollbackCompensation(transactionTemplate, claimedFileIds, contextLabel, () -> {
+            action.run();
+            return null;
+        });
     }
 
     /**

@@ -130,30 +130,29 @@ public class AnimeManageServiceImpl implements AnimeManageService {
         anime.setBroadcastStatus(request.broadcastStatus());
         anime.setPublishStatus(PublishStatus.DRAFT);
 
-        // 事务内保存番剧及标签关联；若落库失败则在独立短事务补偿清理本次已独占认领的图片
-        try {
-            return transactionTemplate.execute(status -> {
-                animeMapper.insert(anime);
-                if (!tagIds.isEmpty()) {
-                    List<AnimeTag> animeTags = tagIds.stream()
-                            .map(tagId -> {
-                                AnimeTag animeTag = new AnimeTag();
-                                animeTag.setAnimeId(anime.getId());
-                                animeTag.setTagId(tagId);
-                                return animeTag;
-                            })
-                            .toList();
-                    animeTagMapper.insert(animeTags);
-                }
+        // 事务内保存番剧及标签关联；仅在事务明确回滚时补偿清理本次已独占认领的图片
+        return fileCleanupOutboxHelper.executeWithRollbackCompensation(
+                transactionTemplate,
+                claimedFiles.keySet(),
+                "createAnime:title=" + anime.getTitle(),
+                () -> {
+                    animeMapper.insert(anime);
+                    if (!tagIds.isEmpty()) {
+                        List<AnimeTag> animeTags = tagIds.stream()
+                                .map(tagId -> {
+                                    AnimeTag animeTag = new AnimeTag();
+                                    animeTag.setAnimeId(anime.getId());
+                                    animeTag.setTagId(tagId);
+                                    return animeTag;
+                                })
+                                .toList();
+                        animeTagMapper.insert(animeTags);
+                    }
 
-                log.info("管理端新增番剧成功: operatorId={}, animeId={}, title={}", AuthContext.currentAccountId(), anime.getId(),
-                        anime.getTitle());
-                return String.valueOf(anime.getId());
-            });
-        } catch (RuntimeException ex) {
-            fileCleanupOutboxHelper.compensateFilesQuietly(claimedFiles.keySet());
-            throw ex;
-        }
+                    log.info("管理端新增番剧成功: operatorId={}, animeId={}, title={}", AuthContext.currentAccountId(),
+                            anime.getId(), anime.getTitle());
+                    return String.valueOf(anime.getId());
+                });
     }
 
     /**
@@ -268,53 +267,51 @@ public class AnimeManageServiceImpl implements AnimeManageService {
         final Long targetCoverFileId = newCoverFileId;
         final Long targetBannerFileId = newBannerFileId;
 
-        // 在事务内行锁番剧记录，核验并发图片变更，更新主表/标签并同事务写入旧图清理与变更 Outbox 事件
-        boolean published;
-        try {
-            Boolean isPublished = transactionTemplate.execute(status -> {
-                Anime locked = animeMapper.selectActiveByIdForUpdate(animeId);
-                if (locked == null) {
-                    throw new BusinessException(AnimeApiCode.ANIME_NOT_FOUND);
-                }
-                if (request.coverFileId() == null && locked.getPublishStatus() == PublishStatus.PUBLISHED) {
-                    throw new BusinessException(AnimeApiCode.ANIME_COVER_REQUIRED);
-                }
-                if ((!coverChanged && !Objects.equals(request.coverFileId(), locked.getCoverFileId()))
-                        || (!bannerChanged && !Objects.equals(request.bannerFileId(), locked.getBannerFileId()))) {
-                    throw new BusinessException(ApiCode.CONFLICT, "番剧封面或头图已被其他操作修改，请刷新后重试");
-                }
+        // 在事务内行锁番剧记录，核验并发图片变更，更新主表/标签并同事务写入旧图清理与变更 Outbox 事件；仅在明确回滚时补偿新图
+        Boolean isPublished = fileCleanupOutboxHelper.executeWithRollbackCompensation(
+                transactionTemplate,
+                claimedFiles.keySet(),
+                "updateAnime:animeId=" + animeId,
+                () -> {
+                    Anime locked = animeMapper.selectActiveByIdForUpdate(animeId);
+                    if (locked == null) {
+                        throw new BusinessException(AnimeApiCode.ANIME_NOT_FOUND);
+                    }
+                    if (request.coverFileId() == null && locked.getPublishStatus() == PublishStatus.PUBLISHED) {
+                        throw new BusinessException(AnimeApiCode.ANIME_COVER_REQUIRED);
+                    }
+                    if ((!coverChanged && !Objects.equals(request.coverFileId(), locked.getCoverFileId()))
+                            || (!bannerChanged && !Objects.equals(request.bannerFileId(), locked.getBannerFileId()))) {
+                        throw new BusinessException(ApiCode.CONFLICT, "番剧封面或头图已被其他操作修改，请刷新后重试");
+                    }
 
-                animeMapper.update(null, updateWrapper);
-                animeTagMapper.delete(new LambdaQueryWrapper<AnimeTag>()
-                        .eq(AnimeTag::getAnimeId, animeId));
-                if (!animeTags.isEmpty()) {
-                    animeTagMapper.insert(animeTags);
-                }
+                    animeMapper.update(null, updateWrapper);
+                    animeTagMapper.delete(new LambdaQueryWrapper<AnimeTag>()
+                            .eq(AnimeTag::getAnimeId, animeId));
+                    if (!animeTags.isEmpty()) {
+                        animeTagMapper.insert(animeTags);
+                    }
 
-                Set<Long> obsoleteFileIds = new HashSet<>();
-                if (locked.getCoverFileId() != null
-                        && !Objects.equals(locked.getCoverFileId(), targetCoverFileId)
-                        && !Objects.equals(locked.getCoverFileId(), targetBannerFileId)) {
-                    obsoleteFileIds.add(locked.getCoverFileId());
-                }
-                if (locked.getBannerFileId() != null
-                        && !Objects.equals(locked.getBannerFileId(), targetBannerFileId)
-                        && !Objects.equals(locked.getBannerFileId(), targetCoverFileId)) {
-                    obsoleteFileIds.add(locked.getBannerFileId());
-                }
-                fileCleanupOutboxHelper.publishFileIdsInTransaction(obsoleteFileIds);
+                    Set<Long> obsoleteFileIds = new HashSet<>();
+                    if (locked.getCoverFileId() != null
+                            && !Objects.equals(locked.getCoverFileId(), targetCoverFileId)
+                            && !Objects.equals(locked.getCoverFileId(), targetBannerFileId)) {
+                        obsoleteFileIds.add(locked.getCoverFileId());
+                    }
+                    if (locked.getBannerFileId() != null
+                            && !Objects.equals(locked.getBannerFileId(), targetBannerFileId)
+                            && !Objects.equals(locked.getBannerFileId(), targetCoverFileId)) {
+                        obsoleteFileIds.add(locked.getBannerFileId());
+                    }
+                    fileCleanupOutboxHelper.publishFileIdsInTransaction(obsoleteFileIds);
 
-                boolean activePublished = locked.getPublishStatus() == PublishStatus.PUBLISHED;
-                if (activePublished) {
-                    animeEventPublisher.publishAnimeChanged(List.of(animeId));
-                }
-                return activePublished;
-            });
-            published = Boolean.TRUE.equals(isPublished);
-        } catch (RuntimeException ex) {
-            fileCleanupOutboxHelper.compensateFilesQuietly(claimedFiles.keySet());
-            throw ex;
-        }
+                    boolean activePublished = locked.getPublishStatus() == PublishStatus.PUBLISHED;
+                    if (activePublished) {
+                        animeEventPublisher.publishAnimeChanged(List.of(animeId));
+                    }
+                    return activePublished;
+                });
+        boolean published = Boolean.TRUE.equals(isPublished);
 
         // 事务提交后刷新已发布番剧的公开缓存（放送日历与详情）
         if (published) {
