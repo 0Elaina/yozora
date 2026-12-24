@@ -2,8 +2,11 @@ package com.nep.yozora.anime.episode.service;
 
 import java.util.List;
 
+import com.nep.yozora.anime.episode.model.dto.EpisodeVideoManageQuery;
 import com.nep.yozora.anime.episode.model.vo.EpisodePlayVO;
+import com.nep.yozora.anime.episode.model.vo.EpisodeVideoManageItemVO;
 import com.nep.yozora.anime.episode.model.vo.EpisodeVideoVO;
+import com.nep.yozora.common.core.response.PageResult;
 
 /**
  * 分集视频查询服务
@@ -25,4 +28,12 @@ public interface EpisodeVideoQueryService {
      * @return 分集视频版本列表
      */
     List<EpisodeVideoVO> listManageVideos(Long episodeId);
+
+    /**
+     * 分页查询管理端全局分集视频转码列表（附带番剧与分集摘要信息）
+     *
+     * @param query 分页与筛选参数
+     * @return 分集视频转码分页结果
+     */
+    PageResult<EpisodeVideoManageItemVO> pageManageVideos(EpisodeVideoManageQuery query);
 }

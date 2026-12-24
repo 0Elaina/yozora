@@ -13,6 +13,7 @@ import com.nep.yozora.anime.stats.mapper.AnimeStatsMapper;
 import com.nep.yozora.anime.stats.model.dto.AnimeAuxStatsSummary;
 import com.nep.yozora.anime.stats.model.dto.AnimeCatalogStatsSummary;
 import com.nep.yozora.anime.stats.model.dto.AnimeEpisodeStatsSummary;
+import com.nep.yozora.anime.stats.model.dto.AnimeVideoStatsSummary;
 import com.nep.yozora.anime.stats.model.vo.AnimeStatsVO;
 
 @ExtendWith(MockitoExtension.class)
@@ -29,11 +30,13 @@ class AnimeStatsServiceImplTest {
     }
 
     @Test
-    void combinesCatalogEpisodeAndAuxiliaryStats() {
+    void combinesCatalogEpisodeVideoAndAuxiliaryStats() {
         when(animeStatsMapper.selectCatalogStats())
                 .thenReturn(new AnimeCatalogStatsSummary(100L, 80L, 12L, 8L, 25L));
         when(animeStatsMapper.selectEpisodeStats())
                 .thenReturn(new AnimeEpisodeStatsSummary(1200L, 1100L, 950L));
+        when(animeStatsMapper.selectVideoStats())
+                .thenReturn(new AnimeVideoStatsSummary(3L, 1L));
         when(animeStatsMapper.selectAuxStats())
                 .thenReturn(new AnimeAuxStatsSummary(5L, 48L, 60L, 2L));
 
@@ -47,6 +50,8 @@ class AnimeStatsServiceImplTest {
         assertThat(stats.totalEpisodes()).isEqualTo(1200L);
         assertThat(stats.publishedEpisodes()).isEqualTo(1100L);
         assertThat(stats.playableEpisodes()).isEqualTo(950L);
+        assertThat(stats.processingVideos()).isEqualTo(3L);
+        assertThat(stats.failedVideos()).isEqualTo(1L);
         assertThat(stats.totalCategories()).isEqualTo(5L);
         assertThat(stats.totalTags()).isEqualTo(48L);
         assertThat(stats.linkedExternalAnimes()).isEqualTo(60L);

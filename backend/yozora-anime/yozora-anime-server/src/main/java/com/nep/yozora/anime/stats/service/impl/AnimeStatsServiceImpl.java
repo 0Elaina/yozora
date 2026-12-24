@@ -8,6 +8,7 @@ import com.nep.yozora.anime.stats.mapper.AnimeStatsMapper;
 import com.nep.yozora.anime.stats.model.dto.AnimeAuxStatsSummary;
 import com.nep.yozora.anime.stats.model.dto.AnimeCatalogStatsSummary;
 import com.nep.yozora.anime.stats.model.dto.AnimeEpisodeStatsSummary;
+import com.nep.yozora.anime.stats.model.dto.AnimeVideoStatsSummary;
 import com.nep.yozora.anime.stats.model.vo.AnimeStatsVO;
 import com.nep.yozora.anime.stats.service.AnimeStatsService;
 
@@ -24,10 +25,12 @@ public class AnimeStatsServiceImpl implements AnimeStatsService {
     public AnimeStatsVO getAnimeStats() {
         AnimeCatalogStatsSummary catalog = animeStatsMapper.selectCatalogStats();
         AnimeEpisodeStatsSummary episodes = animeStatsMapper.selectEpisodeStats();
+        AnimeVideoStatsSummary videos = animeStatsMapper.selectVideoStats();
         AnimeAuxStatsSummary aux = animeStatsMapper.selectAuxStats();
 
         AnimeCatalogStatsSummary safeCatalog = catalog != null ? catalog : AnimeCatalogStatsSummary.empty();
         AnimeEpisodeStatsSummary safeEpisodes = episodes != null ? episodes : AnimeEpisodeStatsSummary.empty();
+        AnimeVideoStatsSummary safeVideos = videos != null ? videos : AnimeVideoStatsSummary.empty();
         AnimeAuxStatsSummary safeAux = aux != null ? aux : AnimeAuxStatsSummary.empty();
 
         return new AnimeStatsVO(
@@ -39,6 +42,8 @@ public class AnimeStatsServiceImpl implements AnimeStatsService {
                 safeEpisodes.totalEpisodes(),
                 safeEpisodes.publishedEpisodes(),
                 safeEpisodes.playableEpisodes(),
+                safeVideos.processingVideos(),
+                safeVideos.failedVideos(),
                 safeAux.totalCategories(),
                 safeAux.totalTags(),
                 safeAux.linkedExternalAnimes(),
