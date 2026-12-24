@@ -11,7 +11,7 @@ import org.springframework.util.StringUtils;
 import com.nep.yozora.common.core.utils.StrUtils;
 import com.nep.yozora.file.api.model.dto.VideoHlsResultDTO;
 import com.nep.yozora.file.common.storage.StorageTransferService;
-import com.nep.yozora.file.config.properties.FileJobProperties;
+import com.nep.yozora.file.config.properties.FileTranscodeProperties;
 import com.nep.yozora.file.video.model.PlannedRendition;
 import com.nep.yozora.file.video.model.VideoProbeMetadata;
 import com.nep.yozora.file.video.support.FfmpegHlsTranscoder;
@@ -30,7 +30,7 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class VideoHlsService {
 
-    private final FileJobProperties fileJobProperties;
+    private final FileTranscodeProperties transcodeProperties;
     private final StorageTransferService storageTransferService;
     private final VideoProbeService videoProbeService;
     private final HlsRenditionPlanner hlsRenditionPlanner;
@@ -55,7 +55,7 @@ public class VideoHlsService {
             String targetBucket,
             String outputPrefix) {
         // 按任务标识构建独立的本地工作目录与输出目录
-        Path jobWorkDir = Path.of(fileJobProperties.transcode().workDir(), String.valueOf(jobId));
+        Path jobWorkDir = Path.of(transcodeProperties.workDir(), String.valueOf(jobId));
         Path outputDir = jobWorkDir.resolve("output");
 
         try {

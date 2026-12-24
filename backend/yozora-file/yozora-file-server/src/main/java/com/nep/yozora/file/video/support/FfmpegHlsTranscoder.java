@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 
 import com.nep.yozora.file.common.process.CommandProcessUtils;
 import com.nep.yozora.file.common.process.CommandResult;
-import com.nep.yozora.file.config.properties.FileJobProperties;
+import com.nep.yozora.file.config.properties.FileTranscodeProperties;
 import com.nep.yozora.file.video.constants.HlsConstants;
 import com.nep.yozora.file.video.model.PlannedRendition;
 import com.nep.yozora.file.video.model.VideoProbeMetadata;
@@ -23,7 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 @Component
 @RequiredArgsConstructor
 public class FfmpegHlsTranscoder {
-    private final FileJobProperties fileJobProperties;
+    private final FileTranscodeProperties transcodeProperties;
 
     /**
      * 调用 FFmpeg 将源视频转码为多清晰度 HLS 流
@@ -59,7 +59,7 @@ public class FfmpegHlsTranscoder {
         CommandResult result = CommandProcessUtils.executeWithTailLogs(
                 command,
                 outputDir,
-                fileJobProperties.transcode().processTimeout(),
+                transcodeProperties.processTimeout(),
                 HlsConstants.MAX_PROCESS_LOG_LINES,
                 HlsConstants.MAX_ERROR_MESSAGE_LENGTH);
 
@@ -84,7 +84,7 @@ public class FfmpegHlsTranscoder {
      * @return 完整的 FFmpeg 命令参数列表
      */
     private List<String> buildCommand(Path sourceFile, VideoProbeMetadata probe, List<PlannedRendition> renditions) {
-        FileJobProperties.Transcode transcode = fileJobProperties.transcode();
+        FileTranscodeProperties transcode = transcodeProperties;
         List<String> command = new ArrayList<>();
 
         // 配置基础执行选项与输入源文件路径

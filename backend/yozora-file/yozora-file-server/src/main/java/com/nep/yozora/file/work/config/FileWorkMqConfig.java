@@ -15,7 +15,7 @@ import org.springframework.context.annotation.Configuration;
 
 import com.nep.yozora.common.mq.utils.MqQueueUtils;
 import com.nep.yozora.file.api.constants.FileEventConstants;
-import com.nep.yozora.file.config.properties.FileJobProperties;
+import com.nep.yozora.file.config.properties.FileTranscodeProperties;
 import com.nep.yozora.file.work.constants.FileWorkMqConstants;
 
 /**
@@ -72,12 +72,12 @@ public class FileWorkMqConfig {
     SimpleRabbitListenerContainerFactory videoTranscodeListenerContainerFactory(
             SimpleRabbitListenerContainerFactoryConfigurer configurer,
             ConnectionFactory connectionFactory,
-            FileJobProperties fileJobProperties) {
+            FileTranscodeProperties transcodeProperties) {
         SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
         configurer.configure(factory, connectionFactory);
 
         factory.setPrefetchCount(1);
-        int concurrency = fileJobProperties.transcode().concurrency();
+        int concurrency = transcodeProperties.concurrency();
         factory.setConcurrentConsumers(concurrency);
         factory.setMaxConcurrentConsumers(concurrency);
         factory.setDefaultRequeueRejected(false);

@@ -13,7 +13,7 @@ import org.springframework.util.StringUtils;
 
 import com.nep.yozora.file.common.process.CommandProcessUtils;
 import com.nep.yozora.file.common.process.CommandResult;
-import com.nep.yozora.file.config.properties.FileJobProperties;
+import com.nep.yozora.file.config.properties.FileTranscodeProperties;
 import com.nep.yozora.file.video.constants.HlsConstants;
 import com.nep.yozora.file.video.model.VideoProbeMetadata;
 
@@ -21,7 +21,7 @@ import com.nep.yozora.file.video.model.VideoProbeMetadata;
 @Component
 @RequiredArgsConstructor
 public class VideoProbeService {
-    private final FileJobProperties fileJobProperties;
+    private final FileTranscodeProperties transcodeProperties;
     private final JsonMapper jsonMapper;
 
     /**
@@ -34,7 +34,7 @@ public class VideoProbeService {
     public VideoProbeMetadata probe(Path sourceFile) {
         // 组装 ffprobe 探测命令参数
         List<String> command = List.of(
-                fileJobProperties.transcode().ffprobePath(),
+                transcodeProperties.ffprobePath(),
                 "-v",
                 "error",
                 "-print_format",
@@ -47,7 +47,7 @@ public class VideoProbeService {
         CommandResult result = CommandProcessUtils.execute(
                 command,
                 null,
-                fileJobProperties.transcode().probeTimeout(),
+                transcodeProperties.probeTimeout(),
                 HlsConstants.MAX_ERROR_MESSAGE_LENGTH);
 
         // 校验命令退出状态，失败时记录告警并抛出异常
