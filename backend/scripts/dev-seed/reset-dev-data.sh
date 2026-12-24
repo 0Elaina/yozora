@@ -24,7 +24,7 @@ usage() {
 
 选项:
   --yes          显式确认重置本机 4 个开发逻辑库与 Redis yozora:* 缓存（必填）
-  --keep-files   保留 yozora_file 库现有记录，不标记旧文件/转码任务进入自动回收
+  --keep-files   保留 yozora_file 库现有记录，不触发旧文件与公开桶 HLS 目录回收（使用前请确保 yozora-file.work.media-cleanup.queue 与 yozora-file.dlq 无遗留旧清理消息）
   -h, --help     显示帮助信息
 
 凭证来源（优先级：命令行环境变量 > .env.local，参考 .env.example）:
@@ -216,12 +216,14 @@ if [[ ! "${admin_avatar_ids}" =~ ^[0-9]+(,[0-9]+)*$ ]]; then
     exit 1
 fi
 
-# 5. 执行 4 个逻辑库重置（yozora_file 复用既有清理任务状态机，确保 RustFS 资产与分片受控回收）
+# 5. 执行 4 个逻辑库重置
+# yozora_file 软删旧资产由 FileCleanupTask 物理回收，未完成分片由私有桶 S3 生命周期自动中止；
+# yozora_anime 在同一事务内采集旧 HLS 目录前缀、重置表数据并写入清理 Outbox 事件。
 if [[ "${KEEP_FILES}" != "true" ]]; then
     run_psql_file "yozora_file" "${SQL_DIR}/04-file.sql" -v "admin_avatar_ids=${admin_avatar_ids}"
 fi
 run_psql_file "yozora_user" "${SQL_DIR}/01-user.sql"
-run_psql_file "yozora_anime" "${SQL_DIR}/02-anime.sql"
+run_psql_file "yozora_anime" "${SQL_DIR}/02-anime.sql" -v "keep_files=${KEEP_FILES}"
 run_psql_file "yozora_interaction" "${SQL_DIR}/03-interaction.sql"
 
 # 6. 显式捕获 redis-cli --scan 退出状态，避免进程替换吞掉扫描错误
@@ -254,6 +256,7 @@ cat <<'EOF'
   - disabled_user  (DISABLED，治理样本)
 
 下一步（阶段 2：在线媒体灌入与索引重建）:
-  1. 启动后端微服务与网关（yozora-file 启动后会自动物理回收旧文件、转码产物及过期分片上传会话）
-  2. 执行 ./backend/scripts/dev-seed/seed-media.sh（或 --reindex-only 仅重建 ES 索引与排行榜）
+  1. 若此前存在未消费或死信堆积的旧清理消息，启动前请先处置 yozora-file.work.media-cleanup.queue 与 yozora-file.dlq 中的历史清理消息（尤其是使用 --keep-files 时）
+  2. 启动后端微服务与网关（yozora-file 启动后将通过 FileCleanupTask 物理回收旧原片/图片，yozora-anime Outbox 将触发清理旧 HLS 目录，未合并分片由私有桶 S3 生命周期自动中止）
+  3. 执行 ./backend/scripts/dev-seed/seed-media.sh（或 --reindex-only 仅重建 ES 索引与排行榜）
 EOF

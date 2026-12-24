@@ -19,6 +19,7 @@
         <module>yozora-common-mybatis</module>
         <module>yozora-common-redis</module>
         <module>yozora-common-mq</module>
+        <module>yozora-common-outbox</module>
         <module>yozora-common-feign</module>
         <module>yozora-common-jwt</module>
     </modules>

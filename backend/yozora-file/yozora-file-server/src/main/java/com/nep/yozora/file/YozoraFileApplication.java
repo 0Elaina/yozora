@@ -5,12 +5,12 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-import com.nep.yozora.file.config.properties.FileJobProperties;
 import com.nep.yozora.file.config.properties.FileRemoteImportProperties;
+import com.nep.yozora.file.config.properties.FileTranscodeProperties;
 
 @EnableScheduling
 @SpringBootApplication
-@EnableConfigurationProperties({ FileJobProperties.class, FileRemoteImportProperties.class })
+@EnableConfigurationProperties({ FileTranscodeProperties.class, FileRemoteImportProperties.class })
 public class YozoraFileApplication {
 
     public static void main(String[] args) {

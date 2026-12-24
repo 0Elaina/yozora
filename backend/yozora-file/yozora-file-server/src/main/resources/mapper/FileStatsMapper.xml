@@ -13,13 +13,4 @@
         WHERE status = 'AVAILABLE'
     </select>
 
-    <select id="selectJobStats" resultType="com.nep.yozora.file.stats.model.dto.FileJobStatsSummary">
-        SELECT COUNT(*) FILTER (WHERE status = 'PENDING') AS pending_jobs,
-               COUNT(*) FILTER (WHERE status = 'PROCESSING') AS processing_jobs,
-               COUNT(*) FILTER (WHERE status = 'SUCCEEDED') AS succeeded_jobs,
-               COUNT(*) FILTER (WHERE status = 'FAILED') AS failed_jobs
-        FROM file_process_jobs
-        WHERE deleted_at IS NULL
-    </select>
-
 </mapper>

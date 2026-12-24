@@ -1,12 +1,17 @@
 package com.nep.yozora.anime.episode.service.impl;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
 import com.nep.yozora.anime.catalog.mapper.AnimeMapper;
 import com.nep.yozora.anime.catalog.model.entity.Anime;
@@ -15,15 +20,19 @@ import com.nep.yozora.anime.common.config.properties.AnimeCacheProperties;
 import com.nep.yozora.anime.episode.constants.EpisodeRedisConstants;
 import com.nep.yozora.anime.episode.mapper.EpisodeMapper;
 import com.nep.yozora.anime.episode.mapper.EpisodeVideoMapper;
+import com.nep.yozora.anime.episode.model.dto.EpisodeVideoManageQuery;
 import com.nep.yozora.anime.episode.model.entity.Episode;
 import com.nep.yozora.anime.episode.model.entity.EpisodeVideo;
 import com.nep.yozora.anime.episode.model.enums.EpisodePublishStatus;
 import com.nep.yozora.anime.episode.model.enums.EpisodeVideoStatus;
 import com.nep.yozora.anime.episode.model.vo.EpisodePlayVO;
+import com.nep.yozora.anime.episode.model.vo.EpisodeVideoManageItemVO;
 import com.nep.yozora.anime.episode.model.vo.EpisodeVideoVO;
 import com.nep.yozora.anime.episode.model.vo.EpisodeVideoVariantVO;
 import com.nep.yozora.anime.episode.service.EpisodeVideoQueryService;
 import com.nep.yozora.common.core.exception.BusinessException;
+import com.nep.yozora.common.core.response.PageResult;
+import com.nep.yozora.common.mybatis.utils.PageUtils;
 import com.nep.yozora.common.redis.helper.RedisHelper;
 import com.nep.yozora.common.web.file.FileUrlResolver;
 import com.nep.yozora.file.api.model.dto.VideoHlsVariantDTO;
@@ -149,5 +158,69 @@ public class EpisodeVideoServiceImpl implements EpisodeVideoQueryService {
                             .toList();
             return EpisodeVideoVO.of(video, active, masterUrl, variantVOs);
         }).toList();
+    }
+
+    @Override
+    public PageResult<EpisodeVideoManageItemVO> pageManageVideos(EpisodeVideoManageQuery query) {
+        LambdaQueryWrapper<EpisodeVideo> wrapper = new LambdaQueryWrapper<EpisodeVideo>()
+                .isNull(EpisodeVideo::getDeletedAt)
+                .eq(query.getStatus() != null, EpisodeVideo::getStatus, query.getStatus())
+                .eq(query.getEpisodeId() != null, EpisodeVideo::getEpisodeId, query.getEpisodeId());
+
+        if (query.getAnimeId() != null) {
+            List<Long> animeEpisodeIds = episodeMapper.selectList(new LambdaQueryWrapper<Episode>()
+                    .select(Episode::getId)
+                    .eq(Episode::getAnimeId, query.getAnimeId())
+                    .isNull(Episode::getDeletedAt))
+                    .stream()
+                    .map(Episode::getId)
+                    .toList();
+            if (animeEpisodeIds.isEmpty()) {
+                return PageResult.empty(query.getPage(), query.getSize());
+            }
+            wrapper.in(EpisodeVideo::getEpisodeId, animeEpisodeIds);
+        }
+
+        wrapper.orderByDesc(EpisodeVideo::getCreatedAt)
+                .orderByDesc(EpisodeVideo::getId);
+
+        Page<EpisodeVideo> page = episodeVideoMapper.selectPage(PageUtils.toPage(query), wrapper);
+        List<EpisodeVideo> records = page.getRecords();
+        if (records.isEmpty()) {
+            return PageUtils.of(page, item -> EpisodeVideoManageItemVO.of(item, null, null));
+        }
+
+        List<Long> episodeIds = records.stream()
+                .map(EpisodeVideo::getEpisodeId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, Episode> episodeMap = episodeIds.isEmpty()
+                ? Map.of()
+                : episodeMapper.selectList(new LambdaQueryWrapper<Episode>()
+                        .select(Episode::getId, Episode::getAnimeId, Episode::getEpisodeType,
+                                Episode::getEpisodeNumber, Episode::getTitle, Episode::getActiveVideoId)
+                        .in(Episode::getId, episodeIds))
+                        .stream()
+                        .collect(Collectors.toMap(Episode::getId, Function.identity()));
+
+        List<Long> animeIds = episodeMap.values().stream()
+                .map(Episode::getAnimeId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, String> animeTitleMap = animeIds.isEmpty()
+                ? Map.of()
+                : animeMapper.selectList(new LambdaQueryWrapper<Anime>()
+                        .select(Anime::getId, Anime::getTitle)
+                        .in(Anime::getId, animeIds))
+                        .stream()
+                        .collect(Collectors.toMap(Anime::getId, Anime::getTitle));
+
+        return PageUtils.of(page, video -> {
+            Episode ep = episodeMap.get(video.getEpisodeId());
+            String animeTitle = ep != null ? animeTitleMap.get(ep.getAnimeId()) : null;
+            return EpisodeVideoManageItemVO.of(video, ep, animeTitle);
+        });
     }
 }

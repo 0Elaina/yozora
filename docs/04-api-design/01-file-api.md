@@ -260,7 +260,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `page` | `long` | `query` | ❌ | 页码，默认 `1`，最小 `1` |
 | `size` | `long` | `query` | ❌ | 每页条数，默认 `20`，范围 `1`~`100` |
-| `status` | `string` | `query` | ❌ | 状态筛选：`UPLOADING` / `AVAILABLE` / `FAILED` / `EXPIRED` / `DELETED` |
+| `status` | `string` | `query` | ❌ | 状态筛选：`AVAILABLE` / `DELETED` |
 | `category` | `string` | `query` | ❌ | 大类筛选：`IMAGE` / `VIDEO` |
 | `visibility` | `string` | `query` | ❌ | 可见性筛选：`PUBLIC` / `PRIVATE` |
 | `uploaderId` | `long` | `query` | ❌ | 按上传者账号 ID 筛选 |

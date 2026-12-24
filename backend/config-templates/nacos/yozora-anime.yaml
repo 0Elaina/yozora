@@ -29,14 +29,10 @@ yozora:
       calendar-ttl: 30m
       detail-ttl: 15m
     video:
-      sync:
-        enabled: true
-        cron: "0 0/5 * * * ?"
-        processing-sync-timeout: 30m
-        batch-size: 50
       cleanup:
         enabled: true
         cron: "0 0/15 * * * ?"
+        processing-timeout: 2h
         replace-grace-period: 24h
         failed-retention-period: 7d
         batch-size: 50

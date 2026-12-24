@@ -1,24 +1,31 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.nep.yozora.anime.episode.mapper.EpisodeVideoMapper">
-    <!-- 批量将非就绪且未删除的分集视频标记为失败状态 -->
-    <update id="batchMarkFailed">
-        UPDATE episode_videos AS ev
-        SET status = 'FAILED',
-            error_message = v.error_message,
-            finished_at = v.finished_at,
-            updated_at = #{updatedAt}
-        FROM (VALUES
-        <foreach collection="items" item="item" separator=",">
-            (
-                CAST(#{item.videoId} AS BIGINT),
-                CAST(#{item.errorMessage} AS VARCHAR(1000)),
-                CAST(#{item.finishedAt} AS TIMESTAMPTZ)
-            )
-        </foreach>
-        ) AS v(id, error_message, finished_at)
-        WHERE ev.id = v.id
-          AND ev.deleted_at IS NULL
-          AND ev.status &lt;&gt; 'READY'
-    </update>
+
+    <!-- 原子锁定超过冷却期或失败保留期的视频记录并返回本次实际锁定集合（避免与并发激活产生竞态） -->
+    <select id="lockExpiredVideosForCleanup"
+            flushCache="true"
+            resultType="com.nep.yozora.anime.episode.model.entity.EpisodeVideo">
+        UPDATE episode_videos
+        SET deleted_at = #{now},
+            updated_at = #{now}
+        WHERE id IN (
+            SELECT id
+            FROM episode_videos
+            WHERE deleted_at IS NULL
+              AND (
+                  (replaced_at IS NOT NULL AND replaced_at &lt; #{replaceDeadline})
+                  OR (status = 'FAILED' AND finished_at IS NOT NULL AND finished_at &lt; #{failedDeadline})
+              )
+            ORDER BY COALESCE(replaced_at, finished_at) ASC, id ASC
+            LIMIT #{limit}
+        )
+          AND deleted_at IS NULL
+          AND (
+              (replaced_at IS NOT NULL AND replaced_at &lt; #{replaceDeadline})
+              OR (status = 'FAILED' AND finished_at IS NOT NULL AND finished_at &lt; #{failedDeadline})
+          )
+        RETURNING id, source_file_id, output_prefix
+    </select>
+
 </mapper>

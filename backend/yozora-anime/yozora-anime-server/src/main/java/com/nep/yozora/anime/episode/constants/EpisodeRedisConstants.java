@@ -6,8 +6,6 @@ public final class EpisodeRedisConstants {
     private EpisodeRedisConstants() {
     }
 
-    public static final String VIDEO_SYNC_LOCK_KEY = AnimeRedisConstants.key("episode", "video", "sync", "lock");
-
     public static final String VIDEO_CLEANUP_LOCK_KEY = AnimeRedisConstants.key("episode", "video", "cleanup", "lock");
 
     public static String listKey(Long animeId) {
@@ -21,5 +19,4 @@ public final class EpisodeRedisConstants {
     public static String playKey(Long episodeId) {
         return AnimeRedisConstants.key("episode", "play", episodeId);
     }
-
 }

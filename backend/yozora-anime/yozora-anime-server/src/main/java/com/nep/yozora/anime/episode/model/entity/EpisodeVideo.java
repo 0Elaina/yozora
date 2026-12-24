@@ -28,7 +28,8 @@ public class EpisodeVideo {
 
     private Long episodeId;
     private Long sourceFileId;
-    private Long jobId;
+    private Integer attemptCount;
+    private String outputPrefix;
     private EpisodeVideoStatus status;
     private Integer durationSeconds;
     private Integer sourceWidth;
@@ -42,7 +43,6 @@ public class EpisodeVideo {
     private OffsetDateTime finishedAt;
     private OffsetDateTime replacedAt;
     private OffsetDateTime deletedAt;
-    private OffsetDateTime cleanedAt;
 
     @TableField(fill = FieldFill.INSERT)
     private OffsetDateTime createdAt;

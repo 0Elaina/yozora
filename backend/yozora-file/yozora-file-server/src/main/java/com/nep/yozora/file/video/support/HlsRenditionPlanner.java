@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 
 import com.nep.yozora.common.core.utils.MathUtils;
 import com.nep.yozora.common.core.utils.StrUtils;
-import com.nep.yozora.file.config.properties.FileJobProperties;
+import com.nep.yozora.file.config.properties.FileTranscodeProperties;
 import com.nep.yozora.file.video.model.PlannedRendition;
 import com.nep.yozora.file.video.model.VideoProbeMetadata;
 
@@ -15,7 +15,7 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 public class HlsRenditionPlanner {
-    private final FileJobProperties fileJobProperties;
+    private final FileTranscodeProperties transcodeProperties;
 
     /**
      * 根据视频探测元数据与转码配置规划目标清晰度列表
@@ -25,11 +25,11 @@ public class HlsRenditionPlanner {
      * @return 不可变的目标转码档位列表
      */
     public List<PlannedRendition> plan(VideoProbeMetadata probe) {
-        List<FileJobProperties.VideoRendition> configured = fileJobProperties.transcode().renditions();
+        List<FileTranscodeProperties.VideoRendition> configured = transcodeProperties.renditions();
         List<PlannedRendition> planned = new ArrayList<>();
 
         // 遍历配置的转码档位并跳过高于源视频高度的档位
-        for (FileJobProperties.VideoRendition rendition : configured) {
+        for (FileTranscodeProperties.VideoRendition rendition : configured) {
             if (rendition.height() > probe.height()) {
                 continue;
             }
@@ -54,7 +54,7 @@ public class HlsRenditionPlanner {
 
         // 所有配置档位均高于源视频时，按源分辨率降级生成单个保底档位
         if (planned.isEmpty()) {
-            FileJobProperties.VideoRendition lowest = configured.getLast();
+            FileTranscodeProperties.VideoRendition lowest = configured.getLast();
             int targetHeight = MathUtils.alignEven(probe.height(), 2, false);
             int targetWidth = MathUtils.alignEven(probe.width(), 2, false);
 

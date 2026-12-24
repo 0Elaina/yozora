@@ -8,7 +8,6 @@ import org.springframework.util.StringUtils;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.utils.TimeUtils;
-import com.nep.yozora.file.api.model.enums.FileJobType;
 import com.nep.yozora.file.common.enums.FileType;
 
 public final class ObjectKeyUtils {
@@ -19,6 +18,11 @@ public final class ObjectKeyUtils {
      * 上传暂存区对象键前缀
      */
     public static final String STAGING_PREFIX = "staging/";
+
+    /**
+     * HLS 转码产物目录根前缀
+     */
+    public static final String HLS_PREFIX = "hls/";
 
     /**
      * 按文件分类、年月与文件 ID 生成标准对象键
@@ -94,28 +98,6 @@ public final class ObjectKeyUtils {
     }
 
     /**
-     * 按任务类型、年月与任务 ID 生成标准产物目录前缀（固定以 / 结尾）
-     *
-     * @param jobType   处理任务类型
-     * @param jobId     处理任务 ID
-     * @param timestamp 用于按年月分目录的时间戳
-     * @return 产物目录对象前缀
-     */
-    public static String generateJobOutputPrefix(FileJobType jobType, Long jobId, OffsetDateTime timestamp) {
-        if (jobType == null) {
-            throw new IllegalArgumentException("处理任务类型不能为空");
-        }
-        if (jobId == null || jobId <= 0) {
-            throw new IllegalArgumentException("任务 ID 必须为正数");
-        }
-        if (timestamp == null) {
-            throw new IllegalArgumentException("时间戳不能为空");
-        }
-        String yearMonth = timestamp.format(TimeUtils.YEAR_MONTH_FORMATTER);
-        return jobType.getOutputDirPrefix() + "/" + yearMonth + "/" + jobId + "/";
-    }
-
-    /**
      * 规范化并校验对象目录前缀
      * 去除首尾空白字符及开头的斜杠，并拦截空值、不以斜杠结尾或包含上级目录跳转的非法路径
      *
@@ -138,6 +120,30 @@ public final class ObjectKeyUtils {
             throw new IllegalArgumentException("对象目录前缀不合法: " + prefix);
         }
 
+        return normalized;
+    }
+
+    /**
+     * 规范化并严格校验 HLS 产物目录前缀安全护栏
+     * 强制要求以 hls/ 开头、以 / 结尾、不含路径穿越且至少包含 hls/yyyy/MM/id/ 四级目录，防止误删父级或整桶对象
+     *
+     * @param prefix 原始 HLS 产物目录前缀
+     * @return 校验通过并规范化后的目录前缀
+     */
+    public static String normalizeHlsOutputPrefix(String prefix) {
+        String normalized = normalizeDirectoryPrefix(prefix);
+        if (!normalized.startsWith(HLS_PREFIX)) {
+            throw new IllegalArgumentException("HLS 产物目录前缀必须以 " + HLS_PREFIX + " 开头: " + prefix);
+        }
+        String[] segments = normalized.split("/");
+        if (segments.length < 4) {
+            throw new IllegalArgumentException("HLS 产物目录前缀层级不足，拒绝操作: " + prefix);
+        }
+        for (String segment : segments) {
+            if (!StringUtils.hasText(segment)) {
+                throw new IllegalArgumentException("HLS 产物目录前缀包含空路径段: " + prefix);
+            }
+        }
         return normalized;
     }
 

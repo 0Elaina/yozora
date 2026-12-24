@@ -229,6 +229,9 @@ public class FileAssetService {
                     .isNull(FileObject::getBoundAt)
                     .set(FileObject::getBoundAt, now)
                     .set(FileObject::getUpdatedAt, now));
+            lockedFiles.stream()
+                    .filter(file -> file.getBoundAt() == null)
+                    .forEach(file -> file.setBoundAt(now));
             log.info("内部批量原子认领文件完成: totalCount={}, newlyBoundCount={}", distinctIds.size(), unboundIds.size());
         }
 

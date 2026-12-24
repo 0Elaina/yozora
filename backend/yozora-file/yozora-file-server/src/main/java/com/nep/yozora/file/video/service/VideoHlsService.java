@@ -11,7 +11,7 @@ import org.springframework.util.StringUtils;
 import com.nep.yozora.common.core.utils.StrUtils;
 import com.nep.yozora.file.api.model.dto.VideoHlsResultDTO;
 import com.nep.yozora.file.common.storage.StorageTransferService;
-import com.nep.yozora.file.config.properties.FileJobProperties;
+import com.nep.yozora.file.config.properties.FileTranscodeProperties;
 import com.nep.yozora.file.video.model.PlannedRendition;
 import com.nep.yozora.file.video.model.VideoProbeMetadata;
 import com.nep.yozora.file.video.support.FfmpegHlsTranscoder;
@@ -30,7 +30,7 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class VideoHlsService {
 
-    private final FileJobProperties fileJobProperties;
+    private final FileTranscodeProperties transcodeProperties;
     private final StorageTransferService storageTransferService;
     private final VideoProbeService videoProbeService;
     private final HlsRenditionPlanner hlsRenditionPlanner;
@@ -41,7 +41,7 @@ public class VideoHlsService {
      * 执行视频 HLS 转码全流程并返回转码产物元数据
      * 依次完成源文件下载、媒体探测、清晰度规划、FFmpeg 转码与产物上传，并在结束时清理本地临时目录
      *
-     * @param jobId           任务主键标识，用于隔离本地工作目录
+     * @param workDirName     单次执行隔离目录名，用于隔离重复或并发执行的本地工作目录
      * @param sourceBucket    源视频所在存储桶名称
      * @param sourceObjectKey 源视频对象键
      * @param targetBucket    转码产物目标存储桶名称
@@ -49,13 +49,13 @@ public class VideoHlsService {
      * @return 包含主清单键与各清晰度变体信息的转码结果
      */
     public VideoHlsResultDTO transcodeToHls(
-            Long jobId,
+            String workDirName,
             String sourceBucket,
             String sourceObjectKey,
             String targetBucket,
             String outputPrefix) {
-        // 按任务标识构建独立的本地工作目录与输出目录
-        Path jobWorkDir = Path.of(fileJobProperties.transcode().workDir(), String.valueOf(jobId));
+        // 按单次执行标识构建独立的本地工作目录与输出目录
+        Path jobWorkDir = Path.of(transcodeProperties.workDir(), workDirName);
         Path outputDir = jobWorkDir.resolve("output");
 
         try {
@@ -82,11 +82,11 @@ public class VideoHlsService {
             // 上传转码产物至目标存储桶并返回结果元数据
             return hlsOutputUploader.upload(outputDir, targetBucket, outputPrefix, probe, renditions);
         } finally {
-            // 无论成功或失败均递归清理本次任务的本地临时目录
+            // 无论成功或失败均递归清理本次执行的本地临时目录
             try {
                 FileSystemUtils.deleteRecursively(jobWorkDir);
             } catch (IOException ex) {
-                log.warn("清理本地转码工作目录失败: jobId={}, workDir={}", jobId, jobWorkDir, ex);
+                log.warn("清理本地转码工作目录失败: workDirName={}, workDir={}", workDirName, jobWorkDir, ex);
             }
         }
     }

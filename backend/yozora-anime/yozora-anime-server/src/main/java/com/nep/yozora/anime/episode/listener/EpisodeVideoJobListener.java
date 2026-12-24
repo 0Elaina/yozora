@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 import com.nep.yozora.anime.episode.constants.EpisodeVideoConstants;
 import com.nep.yozora.anime.episode.service.EpisodeVideoSyncService;
 import com.nep.yozora.common.core.utils.NumberUtils;
-import com.nep.yozora.file.api.model.event.FileJobFinishedEvent;
+import com.nep.yozora.file.api.model.event.VideoTranscodeFinishedEvent;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,17 +20,12 @@ import lombok.extern.slf4j.Slf4j;
 public class EpisodeVideoJobListener {
     private final EpisodeVideoSyncService episodeVideoSyncService;
 
-    /**
-     * 消费文件处理任务终态事件并同步分集视频状态与播放源
-     *
-     * @param event 文件处理任务终态领域事件
-     */
-    @RabbitListener(queues = EpisodeVideoConstants.FILE_JOB_FINISHED_QUEUE)
-    public void onFileJobFinished(FileJobFinishedEvent event) {
-        if (event == null || !NumberUtils.isPositive(event.jobId())) {
-            log.warn("忽略非法文件处理终态事件: event={}", event);
+    @RabbitListener(queues = EpisodeVideoConstants.VIDEO_TRANSCODE_FINISHED_QUEUE)
+    public void onVideoTranscodeFinished(VideoTranscodeFinishedEvent event) {
+        if (event == null || !NumberUtils.isPositive(event.videoId())) {
+            log.warn("忽略非法视频转码终态事件: event={}", event);
             return;
         }
-        episodeVideoSyncService.syncJobResult(event);
+        episodeVideoSyncService.syncTranscodeResult(event);
     }
 }

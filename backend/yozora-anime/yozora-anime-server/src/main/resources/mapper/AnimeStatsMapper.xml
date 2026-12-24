@@ -30,6 +30,13 @@
         WHERE e.deleted_at IS NULL
     </select>
 
+    <select id="selectVideoStats" resultType="com.nep.yozora.anime.stats.model.dto.AnimeVideoStatsSummary">
+        SELECT COUNT(*) FILTER (WHERE status = 'PROCESSING') AS processing_videos,
+               COUNT(*) FILTER (WHERE status = 'FAILED') AS failed_videos
+        FROM episode_videos
+        WHERE deleted_at IS NULL
+    </select>
+
     <select id="selectAuxStats" resultType="com.nep.yozora.anime.stats.model.dto.AnimeAuxStatsSummary">
         SELECT (SELECT COUNT(*) FROM categories) AS total_categories,
                (SELECT COUNT(*) FROM tags) AS total_tags,

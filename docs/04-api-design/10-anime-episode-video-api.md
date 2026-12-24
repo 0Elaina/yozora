@@ -38,7 +38,7 @@ C 端查询指定已上架分集的公开 HLS 多清晰度播放源（要求分�
     "durationSeconds": 1440,
     "sourceWidth": 1920,
     "sourceHeight": 1080,
-    "masterPlaylistUrl": "http://localhost:9000/yozora-public/hls/2026/12/1928374655123461001/master.m3u8",
+    "masterPlaylistUrl": "http://localhost:9000/yozora-public/hls/2026/12/1928374655123462001/master.m3u8",
     "variants": [
       {
         "label": "1080P",
@@ -46,16 +46,16 @@ C 端查询指定已上架分集的公开 HLS 多清晰度播放源（要求分�
         "height": 1080,
         "videoBitrateKbps": 5000,
         "audioBitrateKbps": 192,
-        "playlistUrl": "http://localhost:9000/yozora-public/hls/2026/12/1928374655123461001/1080p/index.m3u8"
+        "playlistUrl": "http://localhost:9000/yozora-public/hls/2026/12/1928374655123462001/1080p/index.m3u8"
       }
     ]
   }
 }
 ```
 
-**错误码**
+**业务码**
 
-| 状态码 | 错误码 |
+| 状态码 | 业务码 |
 | :--- | :--- |
 | `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
 | `404` | `EPISODE_NOT_FOUND` / `EPISODE_VIDEO_NOT_READY` |
@@ -63,9 +63,67 @@ C 端查询指定已上架分集的公开 HLS 多清晰度播放源（要求分�
 
 ---
 
+## GET /api/v1/admin/episodes/videos
+
+管理员分页检索全站未废弃的分集视频转码列表（附带所属番剧与分集摘要信息，支持按状态、番剧或分集筛选并联动重试）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `page` | `long` | `query` | ❌ | 页码，默认 `1`，最小 `1` |
+| `size` | `long` | `query` | ❌ | 每页条数，默认 `20`，范围 `1`~`100` |
+| `status` | `string` | `query` | ❌ | 状态筛选：`PROCESSING` / `READY` / `FAILED` |
+| `animeId` | `long` | `query` | ❌ | 按番剧 ID 筛选，须大于 0 |
+| `episodeId` | `long` | `query` | ❌ | 按分集 ID 筛选，须大于 0 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "items": [
+      {
+        "id": "1928374655123462001",
+        "animeId": "1928374655123457001",
+        "animeTitle": "星夜巡航记",
+        "episodeId": "1928374655123458001",
+        "episodeType": "MAIN",
+        "episodeNumber": "1",
+        "episodeTitle": "微光启程",
+        "sourceFileId": "1928374655123459999",
+        "attemptCount": 1,
+        "status": "READY",
+        "active": true,
+        "durationSeconds": 1440,
+        "errorMessage": null,
+        "finishedAt": "2026-12-18T08:05:12Z",
+        "createdAt": "2026-12-18T08:00:00Z",
+        "updatedAt": "2026-12-18T08:05:12Z"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "size": 20
+  }
+}
+```
+
+**业务码**
+
+| 状态码 | 业务码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` |
+
+---
+
 ## GET /api/v1/admin/episodes/{episodeId}/videos
 
-管理员查询指定未删除分集下所有未废弃的视频版本列表（按创建时间与 ID 倒序，含当前生效源、在途/失败任务及冷却期内可回滚版本）。
+管理员查询指定未删除分集下所有未废弃的视频版本列表（按创建时间与 ID 倒序，含当前生效源、在途/失败记录及冷却期内可回滚版本）。
 
 **请求参数**
 
@@ -84,13 +142,13 @@ C 端查询指定已上架分集的公开 HLS 多清晰度播放源（要求分�
       "id": "1928374655123462001",
       "episodeId": "1928374655123458001",
       "sourceFileId": "1928374655123459999",
-      "jobId": "1928374655123461001",
+      "attemptCount": 1,
       "status": "READY",
       "active": true,
       "durationSeconds": 1440,
       "sourceWidth": 1920,
       "sourceHeight": 1080,
-      "masterPlaylistUrl": "http://localhost:9000/yozora-public/hls/2026/12/1928374655123461001/master.m3u8",
+      "masterPlaylistUrl": "http://localhost:9000/yozora-public/hls/2026/12/1928374655123462001/master.m3u8",
       "variants": [
         {
           "label": "1080P",
@@ -98,7 +156,7 @@ C 端查询指定已上架分集的公开 HLS 多清晰度播放源（要求分�
           "height": 1080,
           "videoBitrateKbps": 5000,
           "audioBitrateKbps": 192,
-          "playlistUrl": "http://localhost:9000/yozora-public/hls/2026/12/1928374655123461001/1080p/index.m3u8"
+          "playlistUrl": "http://localhost:9000/yozora-public/hls/2026/12/1928374655123462001/1080p/index.m3u8"
         }
       ],
       "errorMessage": null,
@@ -111,9 +169,9 @@ C 端查询指定已上架分集的公开 HLS 多清晰度播放源（要求分�
 }
 ```
 
-**错误码**
+**业务码**
 
-| 状态码 | 错误码 |
+| 状态码 | 业务码 |
 | :--- | :--- |
 | `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
 | `401` | `UNAUTHORIZED` |
@@ -125,7 +183,7 @@ C 端查询指定已上架分集的公开 HLS 多清晰度播放源（要求分�
 
 ## POST /api/v1/admin/episodes/{episodeId}/videos
 
-管理员为指定分集绑定私有原片资产并触发 `VIDEO_HLS` 异步转码任务（同分集仅允许存在一条在途转码记录，不中断原生效视频播放）。
+管理员为指定分集认领私有原片资产并在同事务内写入 `episode_videos` 与 Outbox 触发异步 HLS 转码（同分集仅允许存在一条在途转码记录，不中断原生效视频播放；单个私有视频原片全局仅允许绑定一条视频版本生命周期，重转统一走重试接口）。
 
 **请求参数**
 
@@ -141,15 +199,14 @@ C 端查询指定已上架分集的公开 HLS 多清晰度播放源（要求分�
   "code": "SUCCESS",
   "message": "响应成功",
   "data": {
-    "videoId": "1928374655123462002",
-    "jobId": "1928374655123461002"
+    "videoId": "1928374655123462002"
   }
 }
 ```
 
-**错误码**
+**业务码**
 
-| 状态码 | 错误码 |
+| 状态码 | 业务码 |
 | :--- | :--- |
 | `400` | `VALIDATION_FAILED` / `BAD_REQUEST` / `EPISODE_VIDEO_FILE_INVALID` |
 | `401` | `UNAUTHORIZED` |
@@ -163,7 +220,7 @@ C 端查询指定已上架分集的公开 HLS 多清晰度播放源（要求分�
 
 ## POST /api/v1/admin/episodes/{episodeId}/videos/{videoId}/retry
 
-管理员就地重试指定分集下 `FAILED` 状态的视频版本，调用 `yozora-file` 内部重试接口成功后重置为 `PROCESSING`。
+管理员就地重试指定分集下 `FAILED` 状态的视频版本，校验原片可用后在同事务内递增 `attemptCount`、重置为 `PROCESSING` 并写入 Outbox 重新投递转码请求。
 
 **请求参数**
 
@@ -181,9 +238,9 @@ C 端查询指定已上架分集的公开 HLS 多清晰度播放源（要求分�
 }
 ```
 
-**错误码**
+**业务码**
 
-| 状态码 | 错误码 |
+| 状态码 | 业务码 |
 | :--- | :--- |
 | `400` | `VALIDATION_FAILED` / `BAD_REQUEST` / `EPISODE_VIDEO_FILE_INVALID` |
 | `401` | `UNAUTHORIZED` |
@@ -215,9 +272,9 @@ C 端查询指定已上架分集的公开 HLS 多清晰度播放源（要求分�
 }
 ```
 
-**错误码**
+**业务码**
 
-| 状态码 | 错误码 |
+| 状态码 | 业务码 |
 | :--- | :--- |
 | `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
 | `401` | `UNAUTHORIZED` |
@@ -247,9 +304,9 @@ C 端查询指定已上架分集的公开 HLS 多清晰度播放源（要求分�
 }
 ```
 
-**错误码**
+**业务码**
 
-| 状态码 | 错误码 |
+| 状态码 | 业务码 |
 | :--- | :--- |
 | `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
 | `401` | `UNAUTHORIZED` |
@@ -261,7 +318,7 @@ C 端查询指定已上架分集的公开 HLS 多清晰度播放源（要求分�
 
 ## DELETE /api/v1/admin/episodes/{episodeId}/videos/{videoId}
 
-管理员立即废弃指定非生效、非转码中的历史或失败视频版本（跳过冷却期直接逻辑锁定，等待下轮定时任务通知 `yozora-file` 回收）。
+管理员立即废弃指定非生效、非转码中的历史或失败视频版本，并在同事务内写入 Outbox 通知 `yozora-file` 回收原片与公开桶 HLS 目录。
 
 **请求参数**
 
@@ -279,9 +336,9 @@ C 端查询指定已上架分集的公开 HLS 多清晰度播放源（要求分�
 }
 ```
 
-**错误码**
+**业务码**
 
-| 状态码 | 错误码 |
+| 状态码 | 业务码 |
 | :--- | :--- |
 | `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
 | `401` | `UNAUTHORIZED` |

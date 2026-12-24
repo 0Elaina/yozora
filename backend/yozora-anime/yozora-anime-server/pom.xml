@@ -38,6 +38,10 @@
             <artifactId>yozora-common-mq</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.nep.yozora</groupId>
+            <artifactId>yozora-common-outbox</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.apache.httpcomponents.client5</groupId>
             <artifactId>httpclient5</artifactId>
         </dependency>

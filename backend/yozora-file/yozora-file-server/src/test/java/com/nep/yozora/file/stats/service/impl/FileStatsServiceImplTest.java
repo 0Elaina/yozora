@@ -11,7 +11,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.nep.yozora.file.stats.mapper.FileStatsMapper;
 import com.nep.yozora.file.stats.model.dto.FileAssetStatsSummary;
-import com.nep.yozora.file.stats.model.dto.FileJobStatsSummary;
 import com.nep.yozora.file.stats.model.vo.FileStatsVO;
 
 @ExtendWith(MockitoExtension.class)
@@ -28,11 +27,9 @@ class FileStatsServiceImplTest {
     }
 
     @Test
-    void combinesAvailableFileAndJobStats() {
+    void returnsAvailableFileStats() {
         when(fileStatsMapper.selectAvailableFileStats())
                 .thenReturn(new FileAssetStatsSummary(50L, 42L, 35L, 15L, 102400L, 90000L));
-        when(fileStatsMapper.selectJobStats())
-                .thenReturn(new FileJobStatsSummary(2L, 1L, 30L, 3L));
 
         FileStatsVO stats = fileStatsService.getFileStats();
 
@@ -42,9 +39,5 @@ class FileStatsServiceImplTest {
         assertThat(stats.videoFiles()).isEqualTo(15L);
         assertThat(stats.totalAvailableBytes()).isEqualTo(102400L);
         assertThat(stats.totalBoundBytes()).isEqualTo(90000L);
-        assertThat(stats.pendingJobs()).isEqualTo(2L);
-        assertThat(stats.processingJobs()).isEqualTo(1L);
-        assertThat(stats.succeededJobs()).isEqualTo(30L);
-        assertThat(stats.failedJobs()).isEqualTo(3L);
     }
 }
