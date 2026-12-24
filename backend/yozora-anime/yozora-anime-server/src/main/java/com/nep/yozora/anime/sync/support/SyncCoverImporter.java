@@ -6,6 +6,7 @@ import org.springframework.util.StringUtils;
 import com.nep.yozora.anime.api.constants.AnimeApiCode;
 import com.nep.yozora.common.core.context.AccountType;
 import com.nep.yozora.file.api.helper.FileAssetHelper;
+import com.nep.yozora.file.api.helper.FileCleanupOutboxHelper;
 import com.nep.yozora.file.api.model.dto.FileObjectDTO;
 import com.nep.yozora.file.api.model.enums.FileCategory;
 
@@ -22,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 public class SyncCoverImporter {
 
     private final FileAssetHelper fileAssetHelper;
+    private final FileCleanupOutboxHelper fileCleanupOutboxHelper;
 
     public CoverImportResult importCoverSafely(String coverUrl, Long operatorId) {
         if (!StringUtils.hasText(coverUrl)) {
@@ -44,8 +46,8 @@ public class SyncCoverImporter {
                     imported.id(), FileCategory.IMAGE, AnimeApiCode.ANIME_FILE_INVALID);
             return new CoverImportResult(claimed.id(), claimed.objectKey(), true, null);
         } catch (RuntimeException ex) {
-            fileAssetHelper.deleteQuietly(imported.id());
-            log.warn("外部番剧封面图认领失败，已回滚清理: fileId={}, reason={}", imported.id(), ex.getMessage());
+            fileCleanupOutboxHelper.compensateFileQuietly(imported.id());
+            log.warn("外部番剧封面图认领失败，已写入补偿清理 Outbox: fileId={}, reason={}", imported.id(), ex.getMessage());
             return CoverImportResult.failed("封面图认领失败: " + ex.getMessage());
         }
     }

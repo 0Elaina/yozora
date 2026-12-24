@@ -35,7 +35,6 @@ import com.nep.yozora.anime.catalog.mapper.AnimeMapper;
 import com.nep.yozora.anime.catalog.mapper.AnimeTagMapper;
 import com.nep.yozora.anime.catalog.model.entity.Anime;
 import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
-import com.nep.yozora.anime.catalog.support.AnimeFileCleanupHelper;
 import com.nep.yozora.anime.common.config.properties.AnimeSyncProperties;
 import com.nep.yozora.anime.common.mq.AnimeEventPublisher;
 import com.nep.yozora.anime.episode.support.EpisodeCacheHelper;
@@ -55,7 +54,7 @@ import com.nep.yozora.anime.sync.support.SyncTaxonomyResolver;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.redis.helper.RedisHelper;
-import com.nep.yozora.file.api.helper.FileAssetHelper;
+import com.nep.yozora.file.api.helper.FileCleanupOutboxHelper;
 
 @ExtendWith(MockitoExtension.class)
 class AnimeSyncCoreServiceImplTest {
@@ -79,9 +78,7 @@ class AnimeSyncCoreServiceImplTest {
     @Mock
     private TransactionTemplate transactionTemplate;
     @Mock
-    private FileAssetHelper fileAssetHelper;
-    @Mock
-    private AnimeFileCleanupHelper animeFileCleanupHelper;
+    private FileCleanupOutboxHelper fileCleanupOutboxHelper;
     @Mock
     private RedisHelper redisHelper;
     @Mock
@@ -110,7 +107,7 @@ class AnimeSyncCoreServiceImplTest {
         syncCoreService = new AnimeSyncCoreServiceImpl(
                 providerRegistry, mappingMapper, animeMapper, animeTagMapper,
                 taxonomyResolver, coverImporter, episodeApplier, transactionTemplate,
-                fileAssetHelper, animeFileCleanupHelper, redisHelper, redissonClient,
+                fileCleanupOutboxHelper, redisHelper, redissonClient,
                 episodeCacheHelper, animeEventPublisher, props);
         lenient().when(redissonClient.getLock(anyString())).thenReturn(syncLock);
         lenient().when(syncLock.tryLock(0, TimeUnit.SECONDS)).thenReturn(true);
@@ -169,8 +166,8 @@ class AnimeSyncCoreServiceImplTest {
 
         assertThat(result.title()).isEqualTo("管理员并发精修标题");
         assertThat(result.coverImported()).isFalse();
-        // 并发期间管理员已补封面，本次预拉未采用的临时封面 999L 必须被静默回收
-        verify(fileAssetHelper).deleteQuietly(999L);
+        // 并发期间管理员已补封面，本次预拉未采用的临时封面 999L 必须在同事务内写入清理 Outbox
+        verify(fileCleanupOutboxHelper).publishFileIdInTransaction(999L);
     }
 
     @Test

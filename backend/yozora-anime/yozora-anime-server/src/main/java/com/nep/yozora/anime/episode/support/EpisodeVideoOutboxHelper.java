@@ -2,29 +2,27 @@ package com.nep.yozora.anime.episode.support;
 
 import java.time.OffsetDateTime;
 import java.util.Collection;
-import java.util.List;
-import java.util.Objects;
 
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.outbox.service.OutboxPublisher;
 import com.nep.yozora.file.api.constants.FileEventConstants;
-import com.nep.yozora.file.api.model.event.MediaCleanupRequestedEvent;
+import com.nep.yozora.file.api.helper.FileCleanupOutboxHelper;
 import com.nep.yozora.file.api.model.event.VideoTranscodeRequestedEvent;
 
 import lombok.RequiredArgsConstructor;
 
 /**
  * 分集视频 Outbox 事件发布助手
- * 统一封装 HLS 输出目录前缀生成及转码请求、媒体清理事件的事务内发件箱写入
+ * 统一封装 HLS 输出目录前缀生成、转码请求写入与委托公共助手发布废弃媒体清理事件
  */
 @Component
 @RequiredArgsConstructor
 public class EpisodeVideoOutboxHelper {
 
     private final OutboxPublisher outboxPublisher;
+    private final FileCleanupOutboxHelper fileCleanupOutboxHelper;
 
     /**
      * 按分集视频主键与创建时间生成确定性 HLS 输出目录前缀（固定以 / 结尾）
@@ -57,23 +55,19 @@ public class EpisodeVideoOutboxHelper {
     /**
      * 在当前事务内写入废弃媒体资源清理 Outbox 事件
      *
-     * @param fileIds        无其他引用的废弃原片 ID 集合
+     * @param fileIds        废弃原片 ID 集合
      * @param publicPrefixes 待物理清理的公开桶 HLS 目录前缀集合
      */
     public void publishMediaCleanupRequested(Collection<Long> fileIds, Collection<String> publicPrefixes) {
-        List<Long> validFileIds = fileIds == null
-                ? List.of()
-                : fileIds.stream().filter(Objects::nonNull).distinct().toList();
-        List<String> validPrefixes = publicPrefixes == null
-                ? List.of()
-                : publicPrefixes.stream().filter(StringUtils::hasText).map(String::strip).distinct().toList();
-        if (validFileIds.isEmpty() && validPrefixes.isEmpty()) {
-            return;
-        }
-        outboxPublisher.publish(
-                FileEventConstants.WORK_EXCHANGE,
-                FileEventConstants.ROUTING_KEY_MEDIA_CLEANUP_REQUEST,
-                FileEventConstants.EVENT_TYPE_MEDIA_CLEANUP_REQUESTED,
-                new MediaCleanupRequestedEvent(validFileIds, validPrefixes));
+        fileCleanupOutboxHelper.publishInTransaction(fileIds, publicPrefixes);
+    }
+
+    /**
+     * 在独立新事务内静默补偿清理已认领但未能落库的原片文件
+     *
+     * @param sourceFileId 已认领的私有原片 ID
+     */
+    public void compensateSourceFileQuietly(Long sourceFileId) {
+        fileCleanupOutboxHelper.compensateFileQuietly(sourceFileId);
     }
 }

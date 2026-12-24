@@ -99,11 +99,16 @@ public class EpisodeVideoManageServiceImpl implements EpisodeVideoManageService 
                 episodeVideoOutboxHelper.publishTranscodeRequested(videoId, 1, request.sourceFileId(), outputPrefix);
             });
         } catch (DuplicateKeyException ex) {
+            // 本次已独占认领该原片，落库冲突时立即通过独立短事务补偿清理避免残留孤儿文件
+            episodeVideoOutboxHelper.compensateSourceFileQuietly(request.sourceFileId());
             if (episodeVideoMapper.exists(new LambdaQueryWrapper<EpisodeVideo>()
                     .eq(EpisodeVideo::getSourceFileId, request.sourceFileId()))) {
                 throw new BusinessException(AnimeApiCode.EPISODE_VIDEO_FILE_INVALID, "该视频源文件已绑定其他视频版本");
             }
             throw new BusinessException(AnimeApiCode.EPISODE_VIDEO_TRANSCODING);
+        } catch (RuntimeException ex) {
+            episodeVideoOutboxHelper.compensateSourceFileQuietly(request.sourceFileId());
+            throw ex;
         }
 
         log.info("管理端绑定分集视频并写入转码 Outbox 成功: operatorId={}, episodeId={}, videoId={}, sourceFileId={}, outputPrefix={}",
@@ -144,8 +149,8 @@ public class EpisodeVideoManageServiceImpl implements EpisodeVideoManageService 
             throw new BusinessException(AnimeApiCode.EPISODE_VIDEO_TRANSCODING);
         }
 
-        // 重试前校验原片仍处于可用状态
-        fileAssetHelper.claimPrivateAsset(
+        // 重试前只读校验已绑定原片仍处于可用状态（不重复认领）
+        fileAssetHelper.verifyAvailablePrivateAsset(
                 episodeVideo.getSourceFileId(),
                 FileCategory.VIDEO,
                 AnimeApiCode.EPISODE_VIDEO_FILE_INVALID);

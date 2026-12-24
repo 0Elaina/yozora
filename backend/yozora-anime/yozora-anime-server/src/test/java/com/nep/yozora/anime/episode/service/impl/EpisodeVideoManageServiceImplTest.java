@@ -139,6 +139,7 @@ class EpisodeVideoManageServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(AnimeApiCode.EPISODE_VIDEO_TRANSCODING);
+        verify(episodeVideoOutboxHelper).compensateSourceFileQuietly(99L);
         verify(episodeVideoOutboxHelper, never()).publishTranscodeRequested(any(), eq(1), any(), any());
     }
 
@@ -178,7 +179,7 @@ class EpisodeVideoManageServiceImplTest {
         when(animeMapper.exists(any())).thenReturn(true);
         when(episodeVideoMapper.selectOne(any())).thenReturn(failed);
         when(episodeVideoMapper.exists(any())).thenReturn(false);
-        when(fileAssetHelper.claimPrivateAsset(99L, FileCategory.VIDEO, AnimeApiCode.EPISODE_VIDEO_FILE_INVALID))
+        when(fileAssetHelper.verifyAvailablePrivateAsset(99L, FileCategory.VIDEO, AnimeApiCode.EPISODE_VIDEO_FILE_INVALID))
                 .thenReturn(FileObjectDTO.builder().id(99L).build());
         stubExecuteWithoutResult();
         when(episodeVideoMapper.update(eq(null), any())).thenReturn(1);

@@ -75,4 +75,34 @@
                  id DESC
     </select>
 
+    <select id="selectActiveByIdForUpdate" resultType="com.nep.yozora.anime.catalog.model.entity.Anime">
+        SELECT
+            id,
+            cover_file_id,
+            cover_object_key,
+            banner_file_id,
+            banner_object_key,
+            publish_status
+        FROM animes
+        WHERE id = #{animeId}
+          AND deleted_at IS NULL
+        FOR UPDATE
+    </select>
+
+    <select id="selectActiveByIdsForUpdate" resultType="com.nep.yozora.anime.catalog.model.entity.Anime">
+        SELECT
+            id,
+            cover_file_id,
+            banner_file_id,
+            publish_status
+        FROM animes
+        WHERE deleted_at IS NULL
+          AND id IN
+        <foreach collection="animeIds" item="animeId" open="(" separator="," close=")">
+            #{animeId}
+        </foreach>
+        ORDER BY id ASC
+        FOR UPDATE
+    </select>
+
 </mapper>

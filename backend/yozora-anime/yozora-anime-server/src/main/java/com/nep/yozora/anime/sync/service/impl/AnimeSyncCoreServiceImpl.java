@@ -22,7 +22,6 @@ import com.nep.yozora.anime.catalog.mapper.AnimeTagMapper;
 import com.nep.yozora.anime.catalog.model.entity.Anime;
 import com.nep.yozora.anime.catalog.model.entity.AnimeTag;
 import com.nep.yozora.anime.catalog.model.enums.PublishStatus;
-import com.nep.yozora.anime.catalog.support.AnimeFileCleanupHelper;
 import com.nep.yozora.anime.common.config.properties.AnimeSyncProperties;
 import com.nep.yozora.anime.common.mq.AnimeEventPublisher;
 import com.nep.yozora.anime.episode.support.EpisodeCacheHelper;
@@ -51,7 +50,7 @@ import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.mybatis.handler.PgJsonbTypeHandler;
 import com.nep.yozora.common.redis.helper.DistributedLockHelper;
 import com.nep.yozora.common.redis.helper.RedisHelper;
-import com.nep.yozora.file.api.helper.FileAssetHelper;
+import com.nep.yozora.file.api.helper.FileCleanupOutboxHelper;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -69,8 +68,7 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
     private final SyncCoverImporter coverImporter;
     private final SyncEpisodeApplier episodeApplier;
     private final TransactionTemplate transactionTemplate;
-    private final FileAssetHelper fileAssetHelper;
-    private final AnimeFileCleanupHelper animeFileCleanupHelper;
+    private final FileCleanupOutboxHelper fileCleanupOutboxHelper;
     private final RedisHelper redisHelper;
     private final RedissonClient redissonClient;
     private final EpisodeCacheHelper episodeCacheHelper;
@@ -305,33 +303,27 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
                     animeEventPublisher.publishAnimeChanged(List.of(animeId));
                 }
 
-                Long obsoleteCoverFileId = canApplyCover
+                // 替换旧封面或并发期间已有手动封面导致预拉封面未采用时，同事务写入清理 Outbox
+                if (canApplyCover
                         && lockedAnime.getCoverFileId() != null
                         && !Objects.equals(lockedAnime.getCoverFileId(), fields.coverFileId())
-                        && !Objects.equals(lockedAnime.getCoverFileId(), lockedAnime.getBannerFileId())
-                                ? lockedAnime.getCoverFileId()
-                                : null;
+                        && !Objects.equals(lockedAnime.getCoverFileId(), lockedAnime.getBannerFileId())) {
+                    fileCleanupOutboxHelper.publishFileIdInTransaction(lockedAnime.getCoverFileId());
+                } else if (fetchedCover.imported() && !canApplyCover) {
+                    fileCleanupOutboxHelper.publishFileIdInTransaction(fetchedCover.fileId());
+                }
+
                 return new SyncApplyResult(
                         fields.title(),
                         merged.changed(),
                         published,
                         canApplyCover,
-                        obsoleteCoverFileId,
                         epResult);
             });
         } catch (RuntimeException ex) {
             cleanupClaimedCoverQuietly(fetchedCover);
             recordMappingFailure(precheckMapping.getId(), expectedExternalId, ex.getMessage());
             throw ex;
-        }
-
-        // 并发期间管理员已手动补封面导致本次预拉封面未采用时，静默回收多余临时封面
-        if (fetchedCover.imported() && !applyResult.coverApplied()) {
-            cleanupClaimedCoverQuietly(fetchedCover);
-        }
-        // 替换旧封面且不再被其他有效番剧引用时，复用共享清理协作者静默回收旧文件释放存储空间
-        if (applyResult.obsoleteCoverFileId() != null) {
-            animeFileCleanupHelper.deleteUnreferencedFilesQuietly(List.of(applyResult.obsoleteCoverFileId()));
         }
 
         SyncEpisodeApplier.EpisodeSyncOutcome safeOutcome = applyResult.episodeOutcome() != null
@@ -425,7 +417,7 @@ public class AnimeSyncCoreServiceImpl implements AnimeSyncCoreService {
 
     private void cleanupClaimedCoverQuietly(SyncCoverImporter.CoverImportResult coverResult) {
         if (coverResult != null && coverResult.imported() && coverResult.fileId() != null) {
-            fileAssetHelper.deleteQuietly(coverResult.fileId());
+            fileCleanupOutboxHelper.compensateFileQuietly(coverResult.fileId());
         }
     }
 }
