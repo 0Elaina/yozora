@@ -173,4 +173,36 @@ class EpisodeVideoSyncServiceImplTest {
         verify(episodeMapper, never()).update(eq(null), any());
         verify(episodeCacheHelper, never()).evictByAnime(any(), any(), eq(false));
     }
+
+    @Test
+    void syncTranscodeResultIgnoresLateSucceededCallbackAfterTimeoutMarkedFailed() {
+        EpisodeVideo timedOut = new EpisodeVideo();
+        timedOut.setId(503L);
+        timedOut.setEpisodeId(10L);
+        timedOut.setAttemptCount(1);
+        timedOut.setStatus(EpisodeVideoStatus.FAILED);
+
+        VideoTranscodeFinishedEvent lateSucceeded = VideoTranscodeFinishedEvent.builder()
+                .videoId(503L)
+                .attempt(1)
+                .sourceFileId(99L)
+                .status(VideoTranscodeStatus.SUCCEEDED)
+                .result(VideoHlsResultDTO.builder()
+                        .durationSeconds(1440)
+                        .sourceWidth(1920)
+                        .sourceHeight(1080)
+                        .masterPlaylistKey("hls/2026/12/503/exec1/master.m3u8")
+                        .variants(List.of())
+                        .build())
+                .finishedAt(TimeUtils.utcNow())
+                .build();
+
+        when(episodeVideoMapper.selectOne(any())).thenReturn(timedOut);
+
+        syncService.syncTranscodeResult(lateSucceeded);
+
+        verify(episodeVideoMapper, never()).update(eq(null), any());
+        verify(episodeMapper, never()).update(eq(null), any());
+        verify(episodeCacheHelper, never()).evictByAnime(any(), any(), eq(false));
+    }
 }

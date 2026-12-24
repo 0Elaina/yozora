@@ -74,6 +74,6 @@ public class EpisodeVideoOutboxHelper {
                 FileEventConstants.WORK_EXCHANGE,
                 FileEventConstants.ROUTING_KEY_MEDIA_CLEANUP_REQUEST,
                 FileEventConstants.EVENT_TYPE_MEDIA_CLEANUP_REQUESTED,
-                new MediaCleanupRequestedEvent(validFileIds, validPrefixes));
+                new MediaCleanupRequestedEvent(validFileIds, validPrefixes, TimeUtils.utcNow()));
     }
 }

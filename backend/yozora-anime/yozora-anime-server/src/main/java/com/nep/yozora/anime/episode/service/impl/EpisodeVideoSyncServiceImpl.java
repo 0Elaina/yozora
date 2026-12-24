@@ -32,7 +32,7 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 分集视频转码终态同步服务实现
- * 基于 (videoId, attempt) 围栏版本号实现幂等与乱序保护，成功时行锁分集无缝切换生效播放源
+ * 基于 (videoId, attempt) 围栏版本号与 PROCESSING 原子状态守卫实现幂等、防超时迟到回调抢占，成功时行锁分集无缝切换生效播放源
  */
 @Slf4j
 @Service
@@ -68,7 +68,9 @@ public class EpisodeVideoSyncServiceImpl implements EpisodeVideoSyncService {
                     event.videoId(), event.attempt(), video.getAttemptCount());
             return;
         }
-        if (video.getStatus() == EpisodeVideoStatus.READY) {
+        if (video.getStatus() != EpisodeVideoStatus.PROCESSING) {
+            log.info("忽略非处理中状态的分集视频转码事件: videoId={}, attempt={}, currentStatus={}",
+                    event.videoId(), event.attempt(), video.getStatus());
             return;
         }
 
@@ -91,7 +93,7 @@ public class EpisodeVideoSyncServiceImpl implements EpisodeVideoSyncService {
                     .eq(EpisodeVideo::getId, video.getId())
                     .eq(EpisodeVideo::getAttemptCount, event.attempt())
                     .isNull(EpisodeVideo::getDeletedAt)
-                    .ne(EpisodeVideo::getStatus, EpisodeVideoStatus.READY)
+                    .eq(EpisodeVideo::getStatus, EpisodeVideoStatus.PROCESSING)
                     .set(EpisodeVideo::getStatus, EpisodeVideoStatus.FAILED)
                     .set(EpisodeVideo::getErrorMessage, message)
                     .set(EpisodeVideo::getFinishedAt, finishedAt)
@@ -113,7 +115,7 @@ public class EpisodeVideoSyncServiceImpl implements EpisodeVideoSyncService {
                     .eq(EpisodeVideo::getId, video.getId())
                     .eq(EpisodeVideo::getAttemptCount, event.attempt())
                     .isNull(EpisodeVideo::getDeletedAt)
-                    .ne(EpisodeVideo::getStatus, EpisodeVideoStatus.READY)
+                    .eq(EpisodeVideo::getStatus, EpisodeVideoStatus.PROCESSING)
                     .set(EpisodeVideo::getStatus, EpisodeVideoStatus.READY)
                     .set(EpisodeVideo::getDurationSeconds, hls.durationSeconds())
                     .set(EpisodeVideo::getSourceWidth, hls.sourceWidth())
