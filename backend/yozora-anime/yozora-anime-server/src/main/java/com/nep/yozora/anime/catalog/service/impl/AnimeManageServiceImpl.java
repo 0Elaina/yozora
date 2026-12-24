@@ -176,16 +176,16 @@ public class AnimeManageServiceImpl implements AnimeManageService {
             throw new BusinessException(AnimeApiCode.ANIME_COVER_REQUIRED);
         }
 
-        // 批量原子校验并认领发生变更的封面与横幅图片资源
-        boolean coverChanged = request.coverFileId() != null
+        // 批量原子校验并认领需要新绑定的封面与横幅图片资源（传空表示清空，无需认领）
+        boolean needClaimCover = request.coverFileId() != null
                 && !request.coverFileId().equals(existing.getCoverFileId());
-        boolean bannerChanged = request.bannerFileId() != null
+        boolean needClaimBanner = request.bannerFileId() != null
                 && !request.bannerFileId().equals(existing.getBannerFileId());
         List<FileClaimItem> claimItems = new ArrayList<>(2);
-        if (coverChanged) {
+        if (needClaimCover) {
             claimItems.add(FileClaimItem.publicAsset(request.coverFileId(), FileCategory.IMAGE));
         }
-        if (bannerChanged) {
+        if (needClaimBanner) {
             claimItems.add(FileClaimItem.publicAsset(request.bannerFileId(), FileCategory.IMAGE));
         }
         Map<Long, FileObjectDTO> claimedFiles = fileAssetHelper.claimAssets(
@@ -193,7 +193,7 @@ public class AnimeManageServiceImpl implements AnimeManageService {
 
         Long newCoverFileId = null;
         String newCoverObjectKey = null;
-        if (coverChanged) {
+        if (needClaimCover) {
             FileObjectDTO coverFile = claimedFiles.get(request.coverFileId());
             newCoverFileId = coverFile.id();
             newCoverObjectKey = coverFile.objectKey();
@@ -204,7 +204,7 @@ public class AnimeManageServiceImpl implements AnimeManageService {
 
         Long newBannerFileId = null;
         String newBannerObjectKey = null;
-        if (bannerChanged) {
+        if (needClaimBanner) {
             FileObjectDTO bannerFile = claimedFiles.get(request.bannerFileId());
             newBannerFileId = bannerFile.id();
             newBannerObjectKey = bannerFile.objectKey();
@@ -280,8 +280,8 @@ public class AnimeManageServiceImpl implements AnimeManageService {
                     if (request.coverFileId() == null && locked.getPublishStatus() == PublishStatus.PUBLISHED) {
                         throw new BusinessException(AnimeApiCode.ANIME_COVER_REQUIRED);
                     }
-                    if ((!coverChanged && !Objects.equals(request.coverFileId(), locked.getCoverFileId()))
-                            || (!bannerChanged && !Objects.equals(request.bannerFileId(), locked.getBannerFileId()))) {
+                    if (!Objects.equals(existing.getCoverFileId(), locked.getCoverFileId())
+                            || !Objects.equals(existing.getBannerFileId(), locked.getBannerFileId())) {
                         throw new BusinessException(ApiCode.CONFLICT, "番剧封面或头图已被其他操作修改，请刷新后重试");
                     }
 

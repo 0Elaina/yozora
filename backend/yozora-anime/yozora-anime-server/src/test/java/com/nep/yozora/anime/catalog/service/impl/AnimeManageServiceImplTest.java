@@ -168,6 +168,56 @@ class AnimeManageServiceImplTest {
     }
 
     @Test
+    void updateAnimeAllowsClearingExistingBannerAndQueuesOldBannerCleanup() {
+        Anime existing = new Anime();
+        existing.setId(100L);
+        existing.setCoverFileId(10L);
+        existing.setCoverObjectKey("images/cover.png");
+        existing.setBannerFileId(30L);
+        existing.setBannerObjectKey("images/old-banner.png");
+        existing.setPublishStatus(PublishStatus.PUBLISHED);
+
+        when(animeMapper.selectOne(any())).thenReturn(existing);
+        when(categoryMapper.exists(any())).thenReturn(true);
+        when(fileAssetHelper.claimAssets(eq(List.of()), any())).thenReturn(Map.of());
+        when(animeMapper.selectActiveByIdForUpdate(100L)).thenReturn(existing);
+
+        SaveAnimeRequest request = new SaveAnimeRequest(
+                "星夜巡航记", null, List.of(), null, 1L, List.of(),
+                10L, null, null, null, null, null, null, null, null, BroadcastStatus.AIRING);
+
+        service.updateAnime(100L, request);
+
+        verify(animeMapper).update(eq(null), any());
+        verify(fileCleanupOutboxHelper).publishFileIdsInTransaction(Set.of(30L));
+        verify(animeEventPublisher).publishAnimeChanged(List.of(100L));
+    }
+
+    @Test
+    void updateAnimeAllowsClearingCoverOnDraftAnimeAndQueuesOldCoverCleanup() {
+        Anime draft = new Anime();
+        draft.setId(102L);
+        draft.setCoverFileId(15L);
+        draft.setCoverObjectKey("images/draft-cover.png");
+        draft.setPublishStatus(PublishStatus.DRAFT);
+
+        when(animeMapper.selectOne(any())).thenReturn(draft);
+        when(categoryMapper.exists(any())).thenReturn(true);
+        when(fileAssetHelper.claimAssets(eq(List.of()), any())).thenReturn(Map.of());
+        when(animeMapper.selectActiveByIdForUpdate(102L)).thenReturn(draft);
+
+        SaveAnimeRequest request = new SaveAnimeRequest(
+                "草稿番剧", null, List.of(), null, 1L, List.of(),
+                null, null, null, null, null, null, null, null, null, BroadcastStatus.UPCOMING);
+
+        service.updateAnime(102L, request);
+
+        verify(animeMapper).update(eq(null), any());
+        verify(fileCleanupOutboxHelper).publishFileIdsInTransaction(Set.of(15L));
+        verify(animeEventPublisher, never()).publishAnimeChanged(any());
+    }
+
+    @Test
     void deleteAnimeLocksRowsAndPublishesImageCleanupInTransaction() {
         Anime draft = new Anime();
         draft.setId(101L);

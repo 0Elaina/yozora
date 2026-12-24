@@ -93,6 +93,7 @@
         SELECT
             id,
             cover_file_id,
+            cover_object_key,
             banner_file_id,
             publish_status
         FROM animes

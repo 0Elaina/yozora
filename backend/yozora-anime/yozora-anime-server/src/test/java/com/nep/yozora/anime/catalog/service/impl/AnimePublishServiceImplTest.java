@@ -77,7 +77,8 @@ class AnimePublishServiceImplTest {
 
     @Test
     void publishRequiresCoverBeforeGoingOnline() {
-        when(animeMapper.exists(any())).thenReturn(true, true);
+        Anime draftWithoutCover = buildAnime(100L, PublishStatus.DRAFT, null, null);
+        when(animeMapper.selectActiveByIdsForUpdate(List.of(100L))).thenReturn(List.of(draftWithoutCover));
 
         assertThatThrownBy(() -> animePublishService.updatePublishStatus(
                 100L, new UpdateAnimePublishStatusRequest(PublishStatus.PUBLISHED)))
@@ -89,8 +90,21 @@ class AnimePublishServiceImplTest {
     }
 
     @Test
+    void publishAllowsAnimeWithLegacyCoverObjectKeyInsideLock() {
+        Anime draftWithLegacyCover = buildAnime(100L, PublishStatus.DRAFT, null, "images/legacy-cover.png");
+        when(animeMapper.selectActiveByIdsForUpdate(List.of(100L))).thenReturn(List.of(draftWithLegacyCover));
+        when(animeMapper.update(eq(null), any())).thenReturn(1);
+
+        animePublishService.updatePublishStatus(
+                100L, new UpdateAnimePublishStatusRequest(PublishStatus.PUBLISHED));
+
+        verify(animeEventPublisher).publishAnimeChanged(List.of(100L));
+    }
+
+    @Test
     void offlinePublishesOutboxInTransactionBeforeCacheEviction() {
-        when(animeMapper.exists(any())).thenReturn(true);
+        Anime published = buildAnime(100L, PublishStatus.PUBLISHED, 10L, "images/cover.png");
+        when(animeMapper.selectActiveByIdsForUpdate(List.of(100L))).thenReturn(List.of(published));
         when(animeMapper.update(eq(null), any())).thenReturn(1);
         doThrow(new RuntimeException("redis down")).when(redisHelper).delete(any(List.class));
 
@@ -103,7 +117,8 @@ class AnimePublishServiceImplTest {
 
     @Test
     void offlineEvictsEpisodeCachesAndPublishesChangeEvent() {
-        when(animeMapper.exists(any())).thenReturn(true);
+        Anime published = buildAnime(100L, PublishStatus.PUBLISHED, 10L, "images/cover.png");
+        when(animeMapper.selectActiveByIdsForUpdate(List.of(100L))).thenReturn(List.of(published));
         when(animeMapper.update(eq(null), any())).thenReturn(1);
 
         animePublishService.updatePublishStatus(
@@ -111,5 +126,14 @@ class AnimePublishServiceImplTest {
 
         verify(episodeLifecycleService).evictPublicCachesForOfflineAnimes(List.of(100L));
         verify(animeEventPublisher).publishAnimeChanged(List.of(100L));
+    }
+
+    private static Anime buildAnime(Long id, PublishStatus status, Long coverFileId, String coverObjectKey) {
+        Anime anime = new Anime();
+        anime.setId(id);
+        anime.setPublishStatus(status);
+        anime.setCoverFileId(coverFileId);
+        anime.setCoverObjectKey(coverObjectKey);
+        return anime;
     }
 }
