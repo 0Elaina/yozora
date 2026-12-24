@@ -44,7 +44,7 @@ public class MediaCleanupListener {
                 .distinct()
                 .toList();
         if (!fileIds.isEmpty()) {
-            fileAssetService.batchSoftDeleteFilesBefore(fileIds, event.requestedAt());
+            fileAssetService.batchSoftDeleteFiles(fileIds);
         }
 
         Set<String> safePrefixes = new LinkedHashSet<>();

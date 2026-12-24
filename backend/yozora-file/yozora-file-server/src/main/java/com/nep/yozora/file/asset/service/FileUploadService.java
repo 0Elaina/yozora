@@ -180,12 +180,13 @@ public class FileUploadService {
             throw ex;
         }
 
-        // 按源 ETag 条件原子拷贝转正至正式路径
+        // 为本次确认生成独立候选目标键，由主键唯一插入选定正式对象，避免并发确认互删已转正文件
+        String targetObjectKey = ObjectKeyUtils.generateObjectKey(verifiedType, TimeUtils.utcNow());
         String copiedEtag = objectStorageService.copyObject(
                 stagingBucket,
                 stagingKey,
                 ticket.bucket(),
-                ticket.objectKey(),
+                targetObjectKey,
                 verifiedType.getMimeType(),
                 meta.eTag());
         String rawEtag = StringUtils.hasText(copiedEtag) ? copiedEtag : meta.eTag();
@@ -196,7 +197,7 @@ public class FileUploadService {
         fileObject.setCategory(verifiedType.getCategory());
         fileObject.setVisibility(ticket.visibility());
         fileObject.setBucket(ticket.bucket());
-        fileObject.setObjectKey(ticket.objectKey());
+        fileObject.setObjectKey(targetObjectKey);
         fileObject.setOriginalName(ticket.originalName());
         fileObject.setContentType(verifiedType.getMimeType());
         fileObject.setFileSize(meta.contentLength());
@@ -208,27 +209,41 @@ public class FileUploadService {
         try {
             fileObjectMapper.insert(fileObject);
         } catch (DuplicateKeyException ex) {
-            // 并发确认冲突时回查：若已转正可用则幂等返回
+            // 并发确认冲突时回查胜出记录，仅清理本次未被采用的候选对象
             FileObject latest = fileObjectMapper.selectById(fileId);
+            if (latest == null || !targetObjectKey.equals(latest.getObjectKey())) {
+                objectStorageService.deleteObjectQuietly(ticket.bucket(), targetObjectKey);
+            }
             if (latest != null && latest.getStatus() == FileStatus.AVAILABLE) {
                 redisHelper.delete(ticketKey);
                 log.debug("并发确认已完成，回查幂等返回: fileId={}", fileId);
                 return FileObjectVO.of(latest, resolveAccessUrl(latest, authAccount.isAdminAccount()));
             }
-            objectStorageService.deleteObjectQuietly(ticket.bucket(), ticket.objectKey());
             throw new BusinessException(FileApiCode.FILE_INVALID_STATUS);
         } catch (RuntimeException ex) {
-            // 正式桶对象已拷贝但落库失败时立即补偿清理，避免残留失管对象
-            objectStorageService.deleteObjectQuietly(ticket.bucket(), ticket.objectKey());
+            // 仅在可明确确认该候选对象未被落库采用时补偿清理；提交结果未知时保留对象防止误删
+            cleanupUnadoptedCandidateObject(fileId, ticket.bucket(), targetObjectKey);
             throw ex;
         }
 
         redisHelper.delete(ticketKey);
         log.info("文件上传确认并转正完成: fileId={}, uploaderId={}, contentType={}, fileSize={}, objectKey={}",
                 fileId, authAccount.accountId(), verifiedType.getMimeType(),
-                meta.contentLength(), ticket.objectKey());
+                meta.contentLength(), targetObjectKey);
 
         return FileObjectVO.of(fileObject, resolveAccessUrl(fileObject, authAccount.isAdminAccount()));
+    }
+
+    private void cleanupUnadoptedCandidateObject(Long fileId, String bucket, String candidateObjectKey) {
+        try {
+            FileObject latest = fileObjectMapper.selectById(fileId);
+            if (latest == null || !candidateObjectKey.equals(latest.getObjectKey())) {
+                objectStorageService.deleteObjectQuietly(bucket, candidateObjectKey);
+            }
+        } catch (RuntimeException probeEx) {
+            log.warn("无法确认文件转正落库结果，暂保留候选对象避免误删: fileId={}, bucket={}, objectKey={}",
+                    fileId, bucket, candidateObjectKey, probeEx);
+        }
     }
 
     private void requireOwnership(

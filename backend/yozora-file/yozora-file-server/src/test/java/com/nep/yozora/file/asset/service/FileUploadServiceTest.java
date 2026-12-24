@@ -3,6 +3,7 @@ package com.nep.yozora.file.asset.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.util.unit.DataSize;
 
 import com.baomidou.mybatisplus.core.incrementer.IdentifierGenerator;
@@ -154,7 +156,7 @@ class FileUploadServiceTest {
     }
 
     @Test
-    void completeUploadCopiesAndInsertsAvailableFile() {
+    void completeUploadCopiesToUniqueCandidateKeyAndInsertsAvailableFile() {
         AuthAccount user = new AuthAccount(1001L, AccountType.USER, "USER");
         PendingUploadTicket ticket = buildTicket(5002L, user, TimeUtils.utcNow().plusMinutes(10));
         String ticketKey = FileRedisConstants.uploadTicketKey(5002L);
@@ -165,45 +167,119 @@ class FileUploadServiceTest {
         when(fileContentInspector.inspectAndVerify(eq("yozora-private"), any(), eq(FileType.PNG), eq("\"etag-src\"")))
                 .thenReturn(FileType.PNG);
         when(objectStorageService.copyObject(
-                eq("yozora-private"), any(), eq("yozora-public"), eq("images/5002.png"), eq("image/png"), eq("\"etag-src\"")))
+                eq("yozora-private"), any(), eq("yozora-public"), anyString(), eq("image/png"), eq("\"etag-src\"")))
                 .thenReturn("\"etag-dst\"");
         when(objectStorageService.resolveAccessUrl(
-                FileStatus.AVAILABLE, FileVisibility.PUBLIC, "yozora-public", "images/5002.png", false))
-                .thenReturn("http://localhost:9000/yozora-public/images/5002.png");
+                eq(FileStatus.AVAILABLE), eq(FileVisibility.PUBLIC), eq("yozora-public"), anyString(), eq(false)))
+                .thenReturn("http://localhost:9000/yozora-public/images/candidate.png");
 
         FileObjectVO result = fileUploadService.completeUpload(5002L, user);
 
         assertThat(result.status()).isEqualTo(FileStatus.AVAILABLE);
-        assertThat(result.url()).isEqualTo("http://localhost:9000/yozora-public/images/5002.png");
+        assertThat(result.url()).isEqualTo("http://localhost:9000/yozora-public/images/candidate.png");
+
+        ArgumentCaptor<String> targetKeyCaptor = ArgumentCaptor.forClass(String.class);
+        verify(objectStorageService).copyObject(
+                eq("yozora-private"), any(), eq("yozora-public"), targetKeyCaptor.capture(), eq("image/png"), eq("\"etag-src\""));
+        assertThat(targetKeyCaptor.getValue()).matches("^images/\\d{4}/\\d{2}/[0-9a-f]{32}\\.png$");
 
         ArgumentCaptor<FileObject> insertedCaptor = ArgumentCaptor.forClass(FileObject.class);
         verify(fileObjectMapper).insert(insertedCaptor.capture());
+        assertThat(insertedCaptor.getValue().getObjectKey()).isEqualTo(targetKeyCaptor.getValue());
         assertThat(insertedCaptor.getValue().getStatus()).isEqualTo(FileStatus.AVAILABLE);
         assertThat(insertedCaptor.getValue().getEtag()).isEqualTo("etag-dst");
         verify(redisHelper).delete(ticketKey);
     }
 
     @Test
-    void completeUploadCleansCopiedObjectWhenDatabaseInsertThrowsRuntimeException() {
+    void completeUploadCleansOnlyLosingCandidateKeyOnConcurrentDuplicateKey() {
         AuthAccount user = new AuthAccount(1001L, AccountType.USER, "USER");
-        PendingUploadTicket ticket = buildTicket(5004L, user, TimeUtils.utcNow().plusMinutes(10));
-        String ticketKey = FileRedisConstants.uploadTicketKey(5004L);
-        when(fileObjectMapper.selectById(5004L)).thenReturn(null);
+        PendingUploadTicket ticket = buildTicket(5005L, user, TimeUtils.utcNow().plusMinutes(10));
+        String ticketKey = FileRedisConstants.uploadTicketKey(5005L);
+        FileObject winner = new FileObject();
+        winner.setId(5005L);
+        winner.setBucket("yozora-public");
+        winner.setObjectKey("images/2026/12/winnerkey.png");
+        winner.setStatus(FileStatus.AVAILABLE);
+        winner.setVisibility(FileVisibility.PUBLIC);
+        winner.setUploaderId(1001L);
+        winner.setUploaderType(AccountType.USER);
+
+        when(fileObjectMapper.selectById(5005L)).thenReturn(null, winner);
         when(redisHelper.getJson(ticketKey, PendingUploadTicket.class)).thenReturn(Optional.of(ticket));
         when(objectStorageService.headObject(eq("yozora-private"), any()))
                 .thenReturn(Optional.of(new StoredObjectMeta(2048L, "image/png", "\"etag-src\"")));
         when(fileContentInspector.inspectAndVerify(eq("yozora-private"), any(), eq(FileType.PNG), eq("\"etag-src\"")))
                 .thenReturn(FileType.PNG);
         when(objectStorageService.copyObject(
-                eq("yozora-private"), any(), eq("yozora-public"), eq("images/5004.png"), eq("image/png"), eq("\"etag-src\"")))
+                eq("yozora-private"), any(), eq("yozora-public"), anyString(), eq("image/png"), eq("\"etag-src\"")))
+                .thenReturn("\"etag-dst\"");
+        when(fileObjectMapper.insert(any(FileObject.class))).thenThrow(new DuplicateKeyException("dup"));
+        when(objectStorageService.resolveAccessUrl(
+                FileStatus.AVAILABLE, FileVisibility.PUBLIC, "yozora-public", "images/2026/12/winnerkey.png", false))
+                .thenReturn("http://localhost:9000/yozora-public/images/2026/12/winnerkey.png");
+
+        FileObjectVO result = fileUploadService.completeUpload(5005L, user);
+
+        assertThat(result.url()).isEqualTo("http://localhost:9000/yozora-public/images/2026/12/winnerkey.png");
+        ArgumentCaptor<String> copiedKeyCaptor = ArgumentCaptor.forClass(String.class);
+        verify(objectStorageService).copyObject(
+                eq("yozora-private"), any(), eq("yozora-public"), copiedKeyCaptor.capture(), eq("image/png"), eq("\"etag-src\""));
+        verify(objectStorageService).deleteObjectQuietly("yozora-public", copiedKeyCaptor.getValue());
+        verify(objectStorageService, never()).deleteObjectQuietly("yozora-public", "images/2026/12/winnerkey.png");
+        verify(redisHelper).delete(ticketKey);
+    }
+
+    @Test
+    void completeUploadCleansUnadoptedCandidateWhenDatabaseInsertFailsAndRowAbsent() {
+        AuthAccount user = new AuthAccount(1001L, AccountType.USER, "USER");
+        PendingUploadTicket ticket = buildTicket(5004L, user, TimeUtils.utcNow().plusMinutes(10));
+        String ticketKey = FileRedisConstants.uploadTicketKey(5004L);
+        when(fileObjectMapper.selectById(5004L)).thenReturn(null, (FileObject) null);
+        when(redisHelper.getJson(ticketKey, PendingUploadTicket.class)).thenReturn(Optional.of(ticket));
+        when(objectStorageService.headObject(eq("yozora-private"), any()))
+                .thenReturn(Optional.of(new StoredObjectMeta(2048L, "image/png", "\"etag-src\"")));
+        when(fileContentInspector.inspectAndVerify(eq("yozora-private"), any(), eq(FileType.PNG), eq("\"etag-src\"")))
+                .thenReturn(FileType.PNG);
+        when(objectStorageService.copyObject(
+                eq("yozora-private"), any(), eq("yozora-public"), anyString(), eq("image/png"), eq("\"etag-src\"")))
                 .thenReturn("\"etag-dst\"");
         when(fileObjectMapper.insert(any(FileObject.class)))
-                .thenThrow(new IllegalStateException("db connection lost"));
+                .thenThrow(new IllegalStateException("constraint failure"));
 
         assertThatThrownBy(() -> fileUploadService.completeUpload(5004L, user))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("db connection lost");
-        verify(objectStorageService).deleteObjectQuietly("yozora-public", "images/5004.png");
+                .hasMessage("constraint failure");
+        ArgumentCaptor<String> copiedKeyCaptor = ArgumentCaptor.forClass(String.class);
+        verify(objectStorageService).copyObject(
+                eq("yozora-private"), any(), eq("yozora-public"), copiedKeyCaptor.capture(), eq("image/png"), eq("\"etag-src\""));
+        verify(objectStorageService).deleteObjectQuietly("yozora-public", copiedKeyCaptor.getValue());
+        verify(redisHelper, never()).delete(ticketKey);
+    }
+
+    @Test
+    void completeUploadPreservesCandidateObjectWhenDatabaseOutcomeUnknown() {
+        AuthAccount user = new AuthAccount(1001L, AccountType.USER, "USER");
+        PendingUploadTicket ticket = buildTicket(5006L, user, TimeUtils.utcNow().plusMinutes(10));
+        String ticketKey = FileRedisConstants.uploadTicketKey(5006L);
+        when(fileObjectMapper.selectById(5006L))
+                .thenReturn(null)
+                .thenThrow(new IllegalStateException("db unreachable"));
+        when(redisHelper.getJson(ticketKey, PendingUploadTicket.class)).thenReturn(Optional.of(ticket));
+        when(objectStorageService.headObject(eq("yozora-private"), any()))
+                .thenReturn(Optional.of(new StoredObjectMeta(2048L, "image/png", "\"etag-src\"")));
+        when(fileContentInspector.inspectAndVerify(eq("yozora-private"), any(), eq(FileType.PNG), eq("\"etag-src\"")))
+                .thenReturn(FileType.PNG);
+        when(objectStorageService.copyObject(
+                eq("yozora-private"), any(), eq("yozora-public"), anyString(), eq("image/png"), eq("\"etag-src\"")))
+                .thenReturn("\"etag-dst\"");
+        when(fileObjectMapper.insert(any(FileObject.class)))
+                .thenThrow(new IllegalStateException("commit timeout"));
+
+        assertThatThrownBy(() -> fileUploadService.completeUpload(5006L, user))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("commit timeout");
+        verify(objectStorageService, never()).deleteObjectQuietly(anyString(), anyString());
         verify(redisHelper, never()).delete(ticketKey);
     }
 

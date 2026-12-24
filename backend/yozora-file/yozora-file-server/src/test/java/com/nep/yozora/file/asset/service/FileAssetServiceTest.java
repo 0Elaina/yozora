@@ -8,7 +8,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.time.OffsetDateTime;
 import java.util.List;
 
 import org.apache.ibatis.builder.MapperBuilderAssistant;
@@ -16,12 +15,10 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 
 import com.nep.yozora.common.core.context.AccountType;
@@ -76,31 +73,16 @@ class FileAssetServiceTest {
     }
 
     @Test
-    void batchClaimFilesLocksSortedIdsAndRefreshesBoundAtForAlreadyBoundFiles() {
+    void batchClaimFilesLocksSortedIdsAndSkipsUpdateForAlreadyBoundFiles() {
         FileObject alreadyBound = buildFile(100L, FileCategory.IMAGE, FileVisibility.PUBLIC, FileStatus.AVAILABLE, 1L, AccountType.ADMIN);
-        OffsetDateTime oldBoundAt = TimeUtils.utcNow().minusDays(1);
-        alreadyBound.setBoundAt(oldBoundAt);
+        alreadyBound.setBoundAt(TimeUtils.utcNow().minusDays(1));
         when(fileObjectMapper.selectByIdsForUpdate(List.of(100L))).thenReturn(List.of(alreadyBound));
 
         FileClaimItem claim = new FileClaimItem(100L, FileCategory.IMAGE, FileVisibility.PUBLIC, 1L, AccountType.ADMIN);
         List<FileObjectDTO> result = fileAssetService.batchClaimFiles(List.of(claim, claim));
 
         assertThat(result).hasSize(1);
-        assertThat(alreadyBound.getBoundAt()).isAfter(oldBoundAt);
-        verify(fileObjectMapper).update(eq(null), any());
-    }
-
-    @Test
-    void batchSoftDeleteFilesBeforeAppliesRequestedAtFence() {
-        OffsetDateTime requestedAt = TimeUtils.utcNow().minusMinutes(3);
-        fileAssetService.batchSoftDeleteFilesBefore(List.of(101L, 102L, 101L), requestedAt);
-
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<LambdaUpdateWrapper<FileObject>> captor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
-        verify(fileObjectMapper).update(eq(null), captor.capture());
-        String sqlSegment = captor.getValue().getSqlSegment();
-        assertThat(sqlSegment).contains("bound_at IS NULL OR bound_at <=");
-        assertThat(captor.getValue().getParamNameValuePairs().values()).contains(requestedAt);
+        verify(fileObjectMapper, never()).update(eq(null), any());
     }
 
     @Test

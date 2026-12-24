@@ -216,15 +216,24 @@ public class FileAssetService {
             }
         }
 
-        // 每次认领均刷新 bound_at 作为最新认领时间围栏，防止迟到的异步清理事件误删已重新绑定的资产
-        OffsetDateTime now = TimeUtils.utcNow();
-        fileObjectMapper.update(null, new LambdaUpdateWrapper<FileObject>()
-                .in(FileObject::getId, distinctIds)
-                .eq(FileObject::getStatus, FileStatus.AVAILABLE)
-                .set(FileObject::getBoundAt, now)
-                .set(FileObject::getUpdatedAt, now));
-        lockedFiles.forEach(file -> file.setBoundAt(now));
-        log.info("内部批量原子认领文件完成: claimedCount={}", distinctIds.size());
+        // 仅对尚未认领的记录回写认领时间（已认领记录幂等放行，不依赖更新受影响行数判断成功）
+        List<Long> unboundIds = lockedFiles.stream()
+                .filter(file -> file.getBoundAt() == null)
+                .map(FileObject::getId)
+                .toList();
+        if (!unboundIds.isEmpty()) {
+            OffsetDateTime now = TimeUtils.utcNow();
+            fileObjectMapper.update(null, new LambdaUpdateWrapper<FileObject>()
+                    .in(FileObject::getId, unboundIds)
+                    .eq(FileObject::getStatus, FileStatus.AVAILABLE)
+                    .isNull(FileObject::getBoundAt)
+                    .set(FileObject::getBoundAt, now)
+                    .set(FileObject::getUpdatedAt, now));
+            lockedFiles.stream()
+                    .filter(file -> file.getBoundAt() == null)
+                    .forEach(file -> file.setBoundAt(now));
+            log.info("内部批量原子认领文件完成: totalCount={}, newlyBoundCount={}", distinctIds.size(), unboundIds.size());
+        }
 
         return lockedFiles.stream().map(file -> file.toDTO(resolveAccessUrl(file, false))).toList();
     }
@@ -252,36 +261,6 @@ public class FileAssetService {
                 .set(FileObject::getUpdatedAt, now));
 
         log.info("内部批量逻辑删除文件完成: requestedCount={}, updatedCount={}", distinctIds.size(), updated);
-    }
-
-    /**
-     * 按清理请求时间戳围栏批量逻辑删除文件，跳过请求产生后已被重新认领的资产
-     *
-     * @param fileIds     文件 ID 列表
-     * @param requestedAt 清理请求产生时间（为空时退化为无时间围栏的批量逻辑删除）
-     */
-    public void batchSoftDeleteFilesBefore(List<Long> fileIds, OffsetDateTime requestedAt) {
-        if (fileIds == null || fileIds.isEmpty()) {
-            return;
-        }
-        if (requestedAt == null) {
-            batchSoftDeleteFiles(fileIds);
-            return;
-        }
-
-        List<Long> distinctIds = fileIds.stream().distinct().toList();
-        OffsetDateTime now = TimeUtils.utcNow();
-
-        int updated = fileObjectMapper.update(null, new LambdaUpdateWrapper<FileObject>()
-                .in(FileObject::getId, distinctIds)
-                .ne(FileObject::getStatus, FileStatus.DELETED)
-                .and(w -> w.isNull(FileObject::getBoundAt).or().le(FileObject::getBoundAt, requestedAt))
-                .set(FileObject::getStatus, FileStatus.DELETED)
-                .set(FileObject::getDeletedAt, now)
-                .set(FileObject::getUpdatedAt, now));
-
-        log.info("按时间围栏批量逻辑删除文件完成: requestedCount={}, updatedCount={}, requestedAt={}",
-                distinctIds.size(), updated, requestedAt);
     }
 
     /**

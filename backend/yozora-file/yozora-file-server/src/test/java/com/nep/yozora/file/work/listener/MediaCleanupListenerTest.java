@@ -4,7 +4,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import java.time.Duration;
-import java.time.OffsetDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -13,8 +12,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.util.unit.DataSize;
-
-import com.nep.yozora.common.core.utils.TimeUtils;
 
 import com.nep.yozora.file.api.model.event.MediaCleanupRequestedEvent;
 import com.nep.yozora.file.asset.service.FileAssetService;
@@ -61,18 +58,16 @@ class MediaCleanupListenerTest {
     }
 
     @Test
-    void deletesSoftFilesWithFenceAndOnlyValidHlsPrefixes() {
-        OffsetDateTime requestedAt = TimeUtils.utcNow().minusMinutes(5);
+    void deletesSoftFilesAndOnlyValidHlsPrefixes() {
         listener.onMediaCleanupRequested(new MediaCleanupRequestedEvent(
                 List.of(101L, 102L, 101L),
                 List.of(
                         "hls/2026/12/7001/",
                         "hls/",
                         "images/2026/12/101/",
-                        "hls/2026/../escape/"),
-                requestedAt));
+                        "hls/2026/../escape/")));
 
-        verify(fileAssetService).batchSoftDeleteFilesBefore(List.of(101L, 102L), requestedAt);
+        verify(fileAssetService).batchSoftDeleteFiles(List.of(101L, 102L));
         verify(storageTransferService).deleteByPrefix("yozora-public", "hls/2026/12/7001/");
         verify(storageTransferService, never()).deleteByPrefix("yozora-public", "hls/");
         verify(storageTransferService, never()).deleteByPrefix("yozora-public", "images/2026/12/101/");
