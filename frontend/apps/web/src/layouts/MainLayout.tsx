@@ -170,13 +170,13 @@ export function MainLayout() {
             </nav>
           </div>
 
-          {/* 中区：宽幅真透明液态玻璃搜索胶囊（顶部核心视觉焦点） */}
+          {/* 中区：与顶栏等高协调的液态玻璃搜索胶囊 */}
           <form
             onSubmit={handleSearch}
-            className="mx-auto hidden max-w-xl flex-1 md:flex"
+            className="mx-auto hidden max-w-lg flex-1 md:flex"
           >
-            <div className="yozora-liquid-glass yozora-liquid-glass-interactive group relative flex h-12 w-full items-center rounded-full px-5">
-              <Search className="mr-3 size-4.5 shrink-0 text-foreground/65 transition-colors group-focus-within:text-primary" />
+            <div className="yozora-liquid-glass yozora-liquid-glass-interactive group relative flex h-10 w-full items-center rounded-full px-4">
+              <Search className="mr-2.5 size-4 shrink-0 text-muted-foreground transition-colors group-focus-within:text-primary" />
               <input
                 ref={searchInputRef}
                 type="search"
@@ -184,10 +184,10 @@ export function MainLayout() {
                 onChange={(event) => setKeyword(event.target.value)}
                 placeholder="搜索番剧"
                 aria-label="搜索番剧"
-                className="h-full w-full bg-transparent text-[15px] text-foreground placeholder:text-foreground/50 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+                className="h-full w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground/75 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
               />
               {keyword ? (
-                <div className="ml-2 flex shrink-0 items-center gap-1.5">
+                <div className="ml-2 flex shrink-0 items-center gap-1">
                   <button
                     type="button"
                     aria-label="清空搜索"
@@ -195,20 +195,20 @@ export function MainLayout() {
                       setKeyword("");
                       searchInputRef.current?.focus();
                     }}
-                    className="flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+                    className="flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
                   >
                     <X className="size-3.5" />
                   </button>
                   <button
                     type="submit"
                     aria-label="提交搜索"
-                    className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-transform hover:scale-105"
+                    className="flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105"
                   >
-                    <ArrowRight className="size-4" />
+                    <ArrowRight className="size-3.5" />
                   </button>
                 </div>
               ) : (
-                <kbd className="pointer-events-none ml-3 hidden h-6 min-w-6 shrink-0 items-center justify-center rounded-md border border-foreground/15 bg-foreground/6 px-1.5 font-mono text-xs text-foreground/55 sm:inline-flex">
+                <kbd className="pointer-events-none ml-2.5 hidden h-5 min-w-5 shrink-0 items-center justify-center rounded border border-foreground/12 bg-foreground/5 px-1.5 font-mono text-[11px] text-muted-foreground/75 sm:inline-flex">
                   /
                 </kbd>
               )}
@@ -227,13 +227,12 @@ export function MainLayout() {
               <div className="hidden items-center gap-2 sm:flex">
                 <Button
                   variant="ghost"
-                  size="sm"
                   asChild
-                  className="rounded-full px-4 text-foreground/80 hover:text-foreground"
+                  className="h-9 rounded-full px-4 text-foreground/80 hover:text-foreground"
                 >
                   <Link to={loginHref}>登录</Link>
                 </Button>
-                <Button size="sm" asChild className="rounded-full px-4.5">
+                <Button asChild className="h-9 rounded-full px-4.5">
                   <Link to={registerHref}>注册</Link>
                 </Button>
               </div>
@@ -244,7 +243,7 @@ export function MainLayout() {
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost"
-                    className="yozora-liquid-glass yozora-liquid-glass-interactive h-10 gap-2 rounded-full pr-3.5 pl-1.5 hover:bg-transparent"
+                    className="yozora-liquid-glass yozora-liquid-glass-interactive h-9 gap-2 rounded-full pr-3.5 pl-1.5 hover:bg-transparent"
                   >
                     <Avatar className="size-6.5">
                       <AvatarImage
