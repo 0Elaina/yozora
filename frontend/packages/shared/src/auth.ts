@@ -6,6 +6,8 @@ export type AuthStatus = "hydrating" | "authenticated" | "unauthenticated";
 
 export interface AuthState {
   status: AuthStatus;
+  /** 会话纪元：登录、退出或切换账号时递增，同账号令牌轮转保持不变 */
+  sessionEpoch: number;
   accessToken: string | null;
   account: AccountSummary | null;
   setSession: (
@@ -28,7 +30,7 @@ type AuthBroadcastMessage =
 
 export interface AuthStoreOptions {
   channelName: string;
-  onExternalSessionSync?: () => void;
+  onExternalSessionSync?: (accountChanged: boolean) => void;
   onExternalSignOut?: () => void;
 }
 
@@ -54,13 +56,22 @@ export function createAuthStore(options: AuthStoreOptions): ManagedAuthStore {
 
   const store = createStore<AuthState>((set) => ({
     status: "hydrating",
+    sessionEpoch: 0,
     accessToken: null,
     account: null,
     setSession(payload, broadcast = true) {
-      set({
-        status: "authenticated",
-        accessToken: payload.accessToken,
-        account: payload.account,
+      set((state) => {
+        const isSameActiveAccount =
+          state.status === "authenticated" &&
+          state.account?.id === payload.account.id;
+        return {
+          status: "authenticated",
+          sessionEpoch: isSameActiveAccount
+            ? state.sessionEpoch
+            : state.sessionEpoch + 1,
+          accessToken: payload.accessToken,
+          account: payload.account,
+        };
       });
       if (broadcast) {
         postMessage({
@@ -71,14 +82,19 @@ export function createAuthStore(options: AuthStoreOptions): ManagedAuthStore {
       }
     },
     setAccount(account) {
-      set((state) => (state.accessToken ? { account } : state));
+      set((state) =>
+        state.accessToken && state.account?.id === account.id
+          ? { account }
+          : state,
+      );
     },
     clearSession(broadcast = true) {
-      set({
+      set((state) => ({
         status: "unauthenticated",
+        sessionEpoch: state.sessionEpoch + 1,
         accessToken: null,
         account: null,
-      });
+      }));
       if (broadcast) {
         postMessage({ type: "SIGNED_OUT" });
       }
@@ -91,6 +107,7 @@ export function createAuthStore(options: AuthStoreOptions): ManagedAuthStore {
       if (!data || typeof data !== "object") return;
 
       if (data.type === "SESSION_SYNC") {
+        const prevAccountId = store.getState().account?.id ?? null;
         store.getState().setSession(
           {
             accessToken: data.accessToken,
@@ -98,7 +115,7 @@ export function createAuthStore(options: AuthStoreOptions): ManagedAuthStore {
           },
           false,
         );
-        options.onExternalSessionSync?.();
+        options.onExternalSessionSync?.(prevAccountId !== data.account.id);
       } else if (data.type === "SIGNED_OUT") {
         store.getState().clearSession(false);
         options.onExternalSignOut?.();

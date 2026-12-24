@@ -29,8 +29,12 @@ export const adminQueryClient = new QueryClient({
 
 const managedAuth = createAuthStore({
   channelName: "yozora-admin-auth",
-  onExternalSessionSync() {
-    void adminQueryClient.invalidateQueries();
+  onExternalSessionSync(accountChanged) {
+    if (accountChanged) {
+      adminQueryClient.clear();
+    } else {
+      void adminQueryClient.invalidateQueries();
+    }
   },
   onExternalSignOut() {
     adminQueryClient.clear();
@@ -49,11 +53,30 @@ function handleAuthInvalidated(error: ApiError) {
 }
 
 export const adminHttp = createHttpClient({
-  getAccessToken: () => adminAuthStore.getState().accessToken,
-  async refreshSession() {
+  getSessionSnapshot() {
+    const state = adminAuthStore.getState();
+    return {
+      accessToken: state.accessToken,
+      accountId: state.account?.id ?? null,
+      epoch: state.sessionEpoch,
+    };
+  },
+  async refreshSession(expectedEpoch) {
     const payload = await adminAuthApi.refresh();
-    adminAuthStore.getState().setSession(payload);
-    return payload.accessToken;
+    const current = adminAuthStore.getState();
+    if (current.sessionEpoch !== expectedEpoch) {
+      return null;
+    }
+    const accountChanged =
+      current.account !== null && current.account.id !== payload.account.id;
+    current.setSession(payload);
+    if (accountChanged) {
+      adminQueryClient.clear();
+    }
+    return {
+      accessToken: payload.accessToken,
+      accountId: payload.account.id,
+    };
   },
   onAuthInvalidated: handleAuthInvalidated,
 });
@@ -62,16 +85,21 @@ export const adminAuthApi = createAdminAuthApi(adminHttp);
 
 let bootstrapPromise: Promise<void> | null = null;
 
-/** 冷启动静默恢复管理端会话（由阻塞式路由守卫承接后续放行或跳转登录） */
+/** 冷启动静默恢复管理端会话（校验会话纪元，避免迟到结果覆盖新登录态） */
 export function bootstrapAdminAuth(): Promise<void> {
   if (!bootstrapPromise) {
+    const startEpoch = adminAuthStore.getState().sessionEpoch;
     bootstrapPromise = adminAuthApi
       .refresh()
       .then((payload) => {
-        adminAuthStore.getState().setSession(payload, false);
+        if (adminAuthStore.getState().sessionEpoch === startEpoch) {
+          adminAuthStore.getState().setSession(payload, false);
+        }
       })
       .catch(() => {
-        adminAuthStore.getState().clearSession(false);
+        if (adminAuthStore.getState().sessionEpoch === startEpoch) {
+          adminAuthStore.getState().clearSession(false);
+        }
       });
   }
   return bootstrapPromise;

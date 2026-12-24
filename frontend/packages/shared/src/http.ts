@@ -25,13 +25,26 @@ interface RetryableRequestConfig extends InternalAxiosRequestConfig {
   skipAuth?: boolean;
   skipAuthRefresh?: boolean;
   _retried?: boolean;
+  _authEpoch?: number;
+  _authAccountId?: string | null;
+}
+
+export interface SessionSnapshot {
+  accessToken: string | null;
+  accountId: string | null;
+  epoch: number;
+}
+
+export interface RefreshedSession {
+  accessToken: string;
+  accountId: string;
 }
 
 export interface HttpClientOptions {
   baseURL?: string;
   timeout?: number;
-  getAccessToken: () => string | null;
-  refreshSession: () => Promise<string | null>;
+  getSessionSnapshot: () => SessionSnapshot;
+  refreshSession: (expectedEpoch: number) => Promise<RefreshedSession | null>;
   onAuthInvalidated: (error: ApiError) => void;
   adapter?: AxiosAdapter;
 }
@@ -81,7 +94,7 @@ function unwrapResponse<T>(response: AxiosResponse<ApiResponse<T>>): T {
   return body.data as T;
 }
 
-/** 创建带统一解包、Bearer 注入、401 单飞续期与封禁下线的请求客户端 */
+/** 创建带统一解包、Bearer 注入、会话围栏 401 单飞续期与封禁下线的请求客户端 */
 export function createHttpClient(options: HttpClientOptions): HttpClient {
   const raw = axios.create({
     baseURL: options.baseURL ?? API_BASE_PATH,
@@ -93,22 +106,45 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
     ...(options.adapter ? { adapter: options.adapter } : {}),
   });
 
-  let inFlightRefresh: Promise<string | null> | null = null;
+  let inFlightRefresh: {
+    epoch: number;
+    promise: Promise<RefreshedSession | null>;
+  } | null = null;
 
-  const runSingleFlightRefresh = (): Promise<string | null> => {
-    if (!inFlightRefresh) {
-      inFlightRefresh = options.refreshSession().finally(() => {
-        inFlightRefresh = null;
+  const runSingleFlightRefresh = (
+    expectedEpoch: number,
+  ): Promise<RefreshedSession | null> => {
+    if (!inFlightRefresh || inFlightRefresh.epoch !== expectedEpoch) {
+      const promise = options.refreshSession(expectedEpoch).finally(() => {
+        if (inFlightRefresh?.promise === promise) {
+          inFlightRefresh = null;
+        }
       });
+      inFlightRefresh = { epoch: expectedEpoch, promise };
     }
-    return inFlightRefresh;
+    return inFlightRefresh.promise;
+  };
+
+  const matchesCurrentSession = (
+    config: RetryableRequestConfig | undefined,
+  ): boolean => {
+    if (!config || config._authEpoch === undefined || !config._authAccountId) {
+      return false;
+    }
+    const current = options.getSessionSnapshot();
+    return (
+      current.epoch === config._authEpoch &&
+      current.accountId === config._authAccountId
+    );
   };
 
   raw.interceptors.request.use((config: RetryableRequestConfig) => {
     if (!config.skipAuth) {
-      const token = options.getAccessToken();
-      if (token) {
-        config.headers.set("Authorization", `Bearer ${token}`);
+      const snapshot = options.getSessionSnapshot();
+      config._authEpoch = snapshot.epoch;
+      config._authAccountId = snapshot.accountId;
+      if (snapshot.accessToken) {
+        config.headers.set("Authorization", `Bearer ${snapshot.accessToken}`);
       }
     }
     return config;
@@ -127,7 +163,9 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
         ACCOUNT_LOCKED_CODES.has(apiError.code) &&
         !config?.skipAuthRefresh
       ) {
-        options.onAuthInvalidated(apiError);
+        if (matchesCurrentSession(config)) {
+          options.onAuthInvalidated(apiError);
+        }
         return Promise.reject(apiError);
       }
 
@@ -137,20 +175,37 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
         !config.skipAuthRefresh &&
         !config._retried
       ) {
+        if (!matchesCurrentSession(config)) {
+          return Promise.reject(apiError);
+        }
+
+        const requestEpoch = config._authEpoch as number;
+        const requestAccountId = config._authAccountId as string;
+
         try {
-          const nextToken = await runSingleFlightRefresh();
-          if (nextToken) {
+          const refreshed = await runSingleFlightRefresh(requestEpoch);
+          if (
+            refreshed &&
+            refreshed.accountId === requestAccountId &&
+            matchesCurrentSession(config)
+          ) {
             config._retried = true;
-            config.headers.set("Authorization", `Bearer ${nextToken}`);
+            config.headers.set(
+              "Authorization",
+              `Bearer ${refreshed.accessToken}`,
+            );
             return raw.request(config);
           }
-          options.onAuthInvalidated(apiError);
+          if (!refreshed && matchesCurrentSession(config)) {
+            options.onAuthInvalidated(apiError);
+          }
           return Promise.reject(apiError);
         } catch (refreshErr) {
           const normalizedRefreshErr = normalizeApiError(refreshErr);
           if (
-            normalizedRefreshErr.httpStatus === 401 ||
-            normalizedRefreshErr.httpStatus === 403
+            (normalizedRefreshErr.httpStatus === 401 ||
+              normalizedRefreshErr.httpStatus === 403) &&
+            matchesCurrentSession(config)
           ) {
             options.onAuthInvalidated(normalizedRefreshErr);
           }

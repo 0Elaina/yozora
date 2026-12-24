@@ -29,8 +29,12 @@ export const webQueryClient = new QueryClient({
 
 const managedAuth = createAuthStore({
   channelName: "yozora-web-auth",
-  onExternalSessionSync() {
-    void webQueryClient.invalidateQueries();
+  onExternalSessionSync(accountChanged) {
+    if (accountChanged) {
+      webQueryClient.clear();
+    } else {
+      void webQueryClient.invalidateQueries();
+    }
   },
   onExternalSignOut() {
     void webQueryClient.invalidateQueries();
@@ -49,11 +53,30 @@ function handleAuthInvalidated(error: ApiError) {
 }
 
 export const webHttp = createHttpClient({
-  getAccessToken: () => webAuthStore.getState().accessToken,
-  async refreshSession() {
+  getSessionSnapshot() {
+    const state = webAuthStore.getState();
+    return {
+      accessToken: state.accessToken,
+      accountId: state.account?.id ?? null,
+      epoch: state.sessionEpoch,
+    };
+  },
+  async refreshSession(expectedEpoch) {
     const payload = await webAuthApi.refresh();
-    webAuthStore.getState().setSession(payload);
-    return payload.accessToken;
+    const current = webAuthStore.getState();
+    if (current.sessionEpoch !== expectedEpoch) {
+      return null;
+    }
+    const accountChanged =
+      current.account !== null && current.account.id !== payload.account.id;
+    current.setSession(payload);
+    if (accountChanged) {
+      webQueryClient.clear();
+    }
+    return {
+      accessToken: payload.accessToken,
+      accountId: payload.account.id,
+    };
   },
   onAuthInvalidated: handleAuthInvalidated,
 });
@@ -62,16 +85,21 @@ export const webAuthApi = createWebAuthApi(webHttp);
 
 let bootstrapPromise: Promise<void> | null = null;
 
-/** 冷启动静默恢复 C 端登录态（Cookie 缺失时静默降级为游客，不弹错误提示） */
+/** 冷启动静默恢复 C 端登录态（校验会话纪元，避免迟到结果覆盖新登录态） */
 export function bootstrapWebAuth(): Promise<void> {
   if (!bootstrapPromise) {
+    const startEpoch = webAuthStore.getState().sessionEpoch;
     bootstrapPromise = webAuthApi
       .refresh()
       .then((payload) => {
-        webAuthStore.getState().setSession(payload, false);
+        if (webAuthStore.getState().sessionEpoch === startEpoch) {
+          webAuthStore.getState().setSession(payload, false);
+        }
       })
       .catch(() => {
-        webAuthStore.getState().clearSession(false);
+        if (webAuthStore.getState().sessionEpoch === startEpoch) {
+          webAuthStore.getState().clearSession(false);
+        }
       });
   }
   return bootstrapPromise;
