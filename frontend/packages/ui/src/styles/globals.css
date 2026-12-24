@@ -6,61 +6,75 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: oklch(0.985 0.004 265);
-  --foreground: oklch(0.16 0.02 265);
+  --background: oklch(0.985 0.005 268);
+  --foreground: oklch(0.165 0.025 268);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.16 0.02 265);
+  --card-foreground: oklch(0.165 0.025 268);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.16 0.02 265);
-  --primary: oklch(0.55 0.22 272);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.95 0.015 268);
-  --secondary-foreground: oklch(0.24 0.03 268);
-  --muted: oklch(0.95 0.01 268);
-  --muted-foreground: oklch(0.52 0.025 265);
-  --accent: oklch(0.93 0.028 272);
-  --accent-foreground: oklch(0.24 0.04 272);
-  --destructive: oklch(0.58 0.22 25);
+  --popover-foreground: oklch(0.165 0.025 268);
+  --primary: oklch(0.51 0.23 272);
+  --primary-foreground: oklch(0.985 0.004 268);
+  --secondary: oklch(0.948 0.014 270);
+  --secondary-foreground: oklch(0.24 0.035 270);
+  --muted: oklch(0.952 0.01 268);
+  --muted-foreground: oklch(0.5 0.026 268);
+  --accent: oklch(0.935 0.026 274);
+  --accent-foreground: oklch(0.24 0.045 272);
+  --destructive: oklch(0.57 0.22 24);
   --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.9 0.012 268);
-  --input: oklch(0.9 0.012 268);
-  --ring: oklch(0.55 0.22 272);
-  --chart-1: oklch(0.58 0.22 272);
-  --chart-2: oklch(0.65 0.18 215);
-  --chart-3: oklch(0.68 0.19 325);
-  --chart-4: oklch(0.72 0.16 165);
-  --chart-5: oklch(0.75 0.16 70);
+  --border: oklch(0.895 0.014 268);
+  --input: oklch(0.895 0.014 268);
+  --ring: oklch(0.51 0.23 272);
+  --starlight: oklch(0.56 0.16 218);
+  --aurora: oklch(0.6 0.21 316);
+  --chart-1: oklch(0.54 0.23 272);
+  --chart-2: oklch(0.61 0.17 215);
+  --chart-3: oklch(0.64 0.2 325);
+  --chart-4: oklch(0.68 0.16 165);
+  --chart-5: oklch(0.73 0.16 70);
   --radius: 0.625rem;
 }
 
 .dark {
-  --background: oklch(0.13 0.022 266);
-  --foreground: oklch(0.96 0.008 265);
-  --card: oklch(0.175 0.025 266);
-  --card-foreground: oklch(0.96 0.008 265);
-  --popover: oklch(0.175 0.025 266);
-  --popover-foreground: oklch(0.96 0.008 265);
-  --primary: oklch(0.68 0.2 275);
-  --primary-foreground: oklch(0.13 0.02 266);
-  --secondary: oklch(0.23 0.03 268);
-  --secondary-foreground: oklch(0.94 0.01 265);
-  --muted: oklch(0.22 0.026 266);
-  --muted-foreground: oklch(0.68 0.025 266);
-  --accent: oklch(0.26 0.045 275);
-  --accent-foreground: oklch(0.96 0.01 265);
-  --destructive: oklch(0.65 0.21 25);
-  --destructive-foreground: oklch(0.98 0 0);
-  --border: oklch(0.28 0.028 268);
-  --input: oklch(0.28 0.028 268);
-  --ring: oklch(0.68 0.2 275);
-  --chart-1: oklch(0.68 0.2 275);
-  --chart-2: oklch(0.7 0.17 215);
-  --chart-3: oklch(0.72 0.18 325);
-  --chart-4: oklch(0.74 0.16 165);
-  --chart-5: oklch(0.78 0.15 70);
+  --background: oklch(0.115 0.024 268);
+  --foreground: oklch(0.962 0.008 265);
+  --card: oklch(0.158 0.027 268);
+  --card-foreground: oklch(0.962 0.008 265);
+  --popover: oklch(0.158 0.027 268);
+  --popover-foreground: oklch(0.962 0.008 265);
+  --primary: oklch(0.71 0.19 275);
+  --primary-foreground: oklch(0.12 0.024 268);
+  --secondary: oklch(0.215 0.032 270);
+  --secondary-foreground: oklch(0.945 0.01 265);
+  --muted: oklch(0.205 0.026 268);
+  --muted-foreground: oklch(0.69 0.026 268);
+  --accent: oklch(0.245 0.046 275);
+  --accent-foreground: oklch(0.965 0.01 265);
+  --destructive: oklch(0.65 0.21 24);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.265 0.032 270);
+  --input: oklch(0.265 0.032 270);
+  --ring: oklch(0.71 0.19 275);
+  --starlight: oklch(0.76 0.14 212);
+  --aurora: oklch(0.74 0.18 320);
+  --chart-1: oklch(0.71 0.19 275);
+  --chart-2: oklch(0.74 0.15 215);
+  --chart-3: oklch(0.74 0.18 322);
+  --chart-4: oklch(0.75 0.15 165);
+  --chart-5: oklch(0.79 0.15 70);
 }
 
 @theme inline {
+  --font-sans:
+    "Inter", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-display:
+    "Outfit", "Space Grotesk", "Noto Sans SC", "PingFang SC", ui-sans-serif,
+    system-ui, sans-serif;
+  --font-mono:
+    "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    monospace;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -80,6 +94,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-starlight: var(--starlight);
+  --color-aurora: var(--aurora);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -96,7 +112,60 @@
     @apply border-border outline-ring/50;
   }
 
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background text-foreground antialiased selection:bg-primary/25 selection:text-foreground;
+  }
+}
+
+@layer utilities {
+  /* 夜空星云柔光背景（深浅双态自适应） */
+  .yozora-starfield {
+    background-image:
+      radial-gradient(
+        60% 45% at 15% 0%,
+        color-mix(in oklch, var(--primary) 18%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        45% 40% at 88% 12%,
+        color-mix(in oklch, var(--starlight) 14%, transparent),
+        transparent 72%
+      ),
+      radial-gradient(
+        40% 35% at 55% 100%,
+        color-mix(in oklch, var(--aurora) 10%, transparent),
+        transparent 75%
+      );
+  }
+
+  /* 制作室播控台精密栅格底纹 */
+  .yozora-grid-bg {
+    background-image:
+      linear-gradient(
+        to right,
+        color-mix(in oklch, var(--border) 55%, transparent) 1px,
+        transparent 1px
+      ),
+      linear-gradient(
+        to bottom,
+        color-mix(in oklch, var(--border) 55%, transparent) 1px,
+        transparent 1px
+      );
+    background-size: 32px 32px;
+  }
+
+  /* 磨砂玻璃浮层 */
+  .yozora-glass {
+    background-color: color-mix(in oklch, var(--background) 78%, transparent);
+    backdrop-filter: blur(18px) saturate(145%);
+  }
+
+  .font-display {
+    font-family: var(--font-display);
   }
 }
