@@ -102,7 +102,8 @@ CREATE TABLE tags (
     sort_order INTEGER NOT NULL DEFAULT 0,
     status VARCHAR(32) NOT NULL DEFAULT 'ENABLED',
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_episode_videos_source_file UNIQUE (source_file_id)
 );
 
 CREATE UNIQUE INDEX uk_tags_name_lower ON tags (LOWER(name));
@@ -195,7 +196,8 @@ CREATE TABLE animes (
     publish_status VARCHAR(32) NOT NULL DEFAULT 'DRAFT',
     deleted_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_episode_videos_source_file UNIQUE (source_file_id)
 );
 
 CREATE INDEX idx_animes_public_latest ON animes (
@@ -365,7 +367,8 @@ CREATE TABLE episodes (
     publish_status VARCHAR(32) NOT NULL DEFAULT 'DRAFT',
     deleted_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_episode_videos_source_file UNIQUE (source_file_id)
 );
 
 CREATE UNIQUE INDEX uk_episodes_anime_type_number ON episodes (
@@ -411,7 +414,7 @@ COMMENT ON COLUMN episodes.updated_at IS '更新时间 (UTC)';
 | :--- | :--- | :--- | :--- |
 | `id` | `BIGINT` | `PK` | 主键 ID（应用层雪花算法生成） |
 | `episode_id` | `BIGINT` | `NOT NULL` | 所属分集 ID（逻辑关联 `episodes.id`） |
-| `source_file_id` | `BIGINT` | `NOT NULL` | 私有原片文件 ID（逻辑关联 `yozora_file.file_objects.id`） |
+| `source_file_id` | `BIGINT` | `NOT NULL, UNIQUE` | 私有原片文件 ID（逻辑关联 `yozora_file.file_objects.id`，全局唯一，单私有原片仅归属一条视频版本生命周期） |
 | `attempt_count` | `INTEGER` | `NOT NULL, DEFAULT 1` | 累计转码尝试次数（每次重试递增 1，兼作回调防乱序围栏版本号） |
 | `output_prefix` | `VARCHAR(512)` | `NOT NULL` | 公开桶 HLS 转码产物父目录前缀（格式 `hls/yyyy/MM/<videoId>/`，固定以 `/` 结尾；单次转码写入其下不可变子目录 `<executionId>/`，废弃时按父前缀整体清理） |
 | `status` | `VARCHAR(32)` | `NOT NULL, DEFAULT 'PROCESSING'` | 视频处理状态：`PROCESSING`=转码中，`READY`=已就绪，`FAILED`=转码失败 |
@@ -431,6 +434,7 @@ COMMENT ON COLUMN episodes.updated_at IS '更新时间 (UTC)';
 
 | 索引名 | 类型 | 字段 | 理由 |
 | :--- | :--- | :--- | :--- |
+| `uk_episode_videos_source_file` | 唯一约束 | `(source_file_id)` | 保证单个私有视频原片仅绑定一条 `episode_videos` 生命周期，禁止跨版本或删后复用，从根源消除原片重绑与异步清理竞态 |
 | `uk_episode_videos_episode_processing` | 部分唯一索引 | `(episode_id) WHERE status = 'PROCESSING' AND deleted_at IS NULL` | 数据库级保证同一分集同时最多存在一条在途转码记录，防止并发绑定与重试冲突 |
 | `idx_episode_videos_episode_list` | 部分普通索引 | `(episode_id, created_at DESC, id DESC) WHERE deleted_at IS NULL` | 支撑管理端单集视频版本倒序列表、分集列表批量统计在途转码状态及删除分集批量淘汰 |
 | `idx_episode_videos_admin_list` | 部分普通索引 | `(status, created_at DESC, id DESC) WHERE deleted_at IS NULL` | 支撑管理端全局分集视频转码列表按状态筛选并按创建时间倒序分页展示 |
@@ -443,7 +447,7 @@ COMMENT ON COLUMN episodes.updated_at IS '更新时间 (UTC)';
 | 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
 | :--- | :--- | :--- | :--- |
 | N:1（无外键） | `episodes`（同库 `yozora_anime`） | `episode_videos.episode_id` → `episodes.id` | 每个视频版本归属一个分集，生效版本由 `episodes.active_video_id` 指向 |
-| N:1（跨库逻辑引用） | `yozora-file` / `file_objects` | `episode_videos.source_file_id` → `file_objects.id` | 关联私有原片资产，废弃锁定且无其他未删版本复用时通过 Outbox 通知清理 |
+| N:1（跨库逻辑引用） | `yozora-file` / `file_objects` | `episode_videos.source_file_id` → `file_objects.id` | 一对一独占关联私有原片资产，废弃锁定后直接通过 Outbox 通知清理 |
 
 **建表 SQL**
 
@@ -473,7 +477,8 @@ CREATE TABLE episode_videos (
     replaced_at TIMESTAMPTZ,
     deleted_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_episode_videos_source_file UNIQUE (source_file_id)
 );
 
 CREATE UNIQUE INDEX uk_episode_videos_episode_processing ON episode_videos (episode_id)

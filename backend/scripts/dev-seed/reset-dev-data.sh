@@ -216,84 +216,17 @@ if [[ ! "${admin_avatar_ids}" =~ ^[0-9]+(,[0-9]+)*$ ]]; then
     exit 1
 fi
 
-# 5. 重置前收集旧 HLS 目录前缀（含尚未投递的待清理 Outbox 前缀），防止清空 episode_videos 后公开桶残留旧 HLS
-old_hls_prefixes=""
-if [[ "${KEEP_FILES}" != "true" ]]; then
-    old_hls_prefixes="$(run_psql_query "yozora_anime" "
-        SELECT DISTINCT prefix
-        FROM (
-            SELECT output_prefix AS prefix
-            FROM episode_videos
-            WHERE output_prefix ~ '^hls/[A-Za-z0-9/_-]+/$'
-              AND output_prefix NOT LIKE '%..%'
-            UNION
-            SELECT elem AS prefix
-            FROM outbox_events,
-                 LATERAL jsonb_array_elements_text(COALESCE(payload->'publicPrefixes', '[]'::jsonb)) AS elem
-            WHERE event_type = 'MEDIA_CLEANUP_REQUESTED'
-              AND status = 'PENDING'
-              AND elem ~ '^hls/[A-Za-z0-9/_-]+/$'
-              AND elem NOT LIKE '%..%'
-        ) t
-        ORDER BY prefix
-    ")"
-fi
-
-# 6. 执行 4 个逻辑库重置（yozora_file 软删旧资产由 FileCleanupTask 物理回收，未完成分片由私有桶 S3 生命周期自动中止）
+# 5. 执行 4 个逻辑库重置
+# yozora_file 软删旧资产由 FileCleanupTask 物理回收，未完成分片由私有桶 S3 生命周期自动中止；
+# yozora_anime 在同一事务内采集旧 HLS 目录前缀、重置表数据并写入清理 Outbox 事件。
 if [[ "${KEEP_FILES}" != "true" ]]; then
     run_psql_file "yozora_file" "${SQL_DIR}/04-file.sql" -v "admin_avatar_ids=${admin_avatar_ids}"
 fi
 run_psql_file "yozora_user" "${SQL_DIR}/01-user.sql"
-run_psql_file "yozora_anime" "${SQL_DIR}/02-anime.sql"
+run_psql_file "yozora_anime" "${SQL_DIR}/02-anime.sql" -v "keep_files=${KEEP_FILES}"
 run_psql_file "yozora_interaction" "${SQL_DIR}/03-interaction.sql"
 
-# 7. 将重置前收集的旧 HLS 目录写入 yozora_anime.outbox_events，交由既有 Outbox 媒体清理链路异步回收
-if [[ "${KEEP_FILES}" != "true" && -n "${old_hls_prefixes}" ]]; then
-    hls_cleanup_payload="$(python3 - "${old_hls_prefixes}" <<'PY'
-import datetime
-import json
-import re
-import sys
-
-raw = sys.argv[1]
-prefixes = [line.strip() for line in raw.splitlines() if line.strip()]
-pattern = re.compile(r"^hls/[A-Za-z0-9/_-]+/$")
-valid = []
-for p in prefixes:
-    if pattern.match(p) and ".." not in p:
-        valid.append(p)
-if not valid:
-    sys.exit(0)
-payload = {
-    "fileIds": [],
-    "publicPrefixes": valid,
-    "requestedAt": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
-}
-print(json.dumps(payload, ensure_ascii=False))
-PY
-)"
-    if [[ -n "${hls_cleanup_payload}" ]]; then
-        prefix_count="$(printf '%s\n' "${old_hls_prefixes}" | grep -c .)"
-        run_psql_query "yozora_anime" "
-            INSERT INTO outbox_events (
-                id, exchange, routing_key, event_type, payload, status, retry_count, next_retry_at, created_at
-            ) VALUES (
-                900000000000099001,
-                'yozora.file.work',
-                'file.work.media-cleanup',
-                'MEDIA_CLEANUP_REQUESTED',
-                '${hls_cleanup_payload}'::jsonb,
-                'PENDING',
-                0,
-                CURRENT_TIMESTAMP,
-                CURRENT_TIMESTAMP
-            )
-        " >/dev/null
-        echo "[INFO] 已将 ${prefix_count} 个旧 HLS 产物目录写入 yozora_anime.outbox_events，待服务启动后自动回收"
-    fi
-fi
-
-# 8. 显式捕获 redis-cli --scan 退出状态，避免进程替换吞掉扫描错误
+# 6. 显式捕获 redis-cli --scan 退出状态，避免进程替换吞掉扫描错误
 echo "[INFO] 正在清理 Redis yozora:* 缓存键（不影响共享 Redis 中其他项目数据）..."
 keys_tmp="$(mktemp)"
 trap 'rm -f "${keys_tmp}"' EXIT

@@ -1,6 +1,25 @@
 -- 开发环境可重置演示数据：yozora_anime（分类、标签、多状态番剧、周放送日历、分集与外源映射）
+-- 调用方需通过 psql -v keep_files=false（或 true）传入是否保留现有文件资产与公开桶 HLS 目录。
 
 BEGIN;
+
+-- 重置前在同事务内采集全部合法旧 HLS 目录前缀（含尚未投递的待清理 Outbox 前缀），避免清空后公开桶残留孤儿 HLS
+CREATE TEMP TABLE _dev_reset_old_hls_prefixes ON COMMIT DROP AS
+SELECT DISTINCT prefix
+FROM (
+    SELECT output_prefix AS prefix
+    FROM episode_videos
+    WHERE output_prefix ~ '^hls/[A-Za-z0-9/_-]+/$'
+      AND output_prefix NOT LIKE '%..%'
+    UNION
+    SELECT elem AS prefix
+    FROM outbox_events,
+         LATERAL jsonb_array_elements_text(COALESCE(payload->'publicPrefixes', '[]'::jsonb)) AS elem
+    WHERE event_type = 'MEDIA_CLEANUP_REQUESTED'
+      AND status = 'PENDING'
+      AND elem ~ '^hls/[A-Za-z0-9/_-]+/$'
+      AND elem NOT LIKE '%..%'
+) t;
 
 TRUNCATE TABLE
     outbox_events,
@@ -132,5 +151,26 @@ INSERT INTO anime_external_mappings (
      'SUCCEEDED', NULL, CURRENT_TIMESTAMP - INTERVAL '6 hours', CURRENT_TIMESTAMP - INTERVAL '14 days', CURRENT_TIMESTAMP - INTERVAL '6 hours'),
     (900000000000005002, 900000000000003003, 'BANGUMI', '990003', 'https://bgm.tv/subject/990003', FALSE,
      'FAILED', '模拟演示：外部数据源临时响应超时', CURRENT_TIMESTAMP - INTERVAL '3 hours', CURRENT_TIMESTAMP - INTERVAL '11 days', CURRENT_TIMESTAMP - INTERVAL '3 hours');
+
+-- 若未启用 --keep-files 且存在旧 HLS 目录，在同一事务内写入清理 Outbox 事件，待服务启动后自动回收
+INSERT INTO outbox_events (
+    id, exchange, routing_key, event_type, payload, status, retry_count, next_retry_at, created_at
+)
+SELECT
+    900000000000099001,
+    'yozora.file.work',
+    'file.work.media-cleanup',
+    'MEDIA_CLEANUP_REQUESTED',
+    jsonb_build_object(
+        'fileIds', '[]'::jsonb,
+        'publicPrefixes', jsonb_agg(prefix ORDER BY prefix)
+    ),
+    'PENDING',
+    0,
+    CURRENT_TIMESTAMP,
+    CURRENT_TIMESTAMP
+FROM _dev_reset_old_hls_prefixes
+WHERE NOT (:keep_files::boolean)
+HAVING COUNT(*) > 0;
 
 COMMIT;

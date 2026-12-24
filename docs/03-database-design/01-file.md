@@ -16,7 +16,7 @@
 | `category` | `VARCHAR(32)` | `NOT NULL` | 文件大类：`IMAGE`=图片，`VIDEO`=视频 |
 | `visibility` | `VARCHAR(32)` | `NOT NULL` | 访问可见性：`PUBLIC`=公开只读，`PRIVATE`=私有受控 |
 | `bucket` | `VARCHAR(128)` | `NOT NULL` | 对象存储桶名称（如 `yozora-public` / `yozora-private`） |
-| `object_key` | `VARCHAR(512)` | `NOT NULL` | 桶内对象相对路径（不含协议与域名，单文件格式 `<prefix>/yyyy/MM/<id>.<ext>`，分片上传格式 `<prefix>/yyyy/MM/<uuid>.<ext>`） |
+| `object_key` | `VARCHAR(512)` | `NOT NULL` | 桶内对象相对路径（不含协议与域名，单文件与分片上传统一为 `<prefix>/yyyy/MM/<32位uuid>.<ext>`，单文件确认转正时生成独立候选键防并发误删） |
 | `original_name` | `VARCHAR(512)` | `NOT NULL` | 上传时的原始文件名（业务校验上限 255，库层放宽至 512 兜底） |
 | `content_type` | `VARCHAR(128)` | `NOT NULL` | 文件 MIME 类型（以魔数检测结果落定） |
 | `file_size` | `BIGINT` | `NOT NULL` | 文件大小（字节，以对象存储真实长度落定） |
@@ -24,7 +24,7 @@
 | `status` | `VARCHAR(32)` | `NOT NULL` | 文件生命周期状态：`AVAILABLE`=可用，`DELETED`=已逻辑删除 |
 | `uploader_id` | `BIGINT` | `NOT NULL` | 上传者账号 ID |
 | `uploader_type` | `VARCHAR(32)` | `NOT NULL` | 上传者账号类型：`USER`=普通用户，`ADMIN`=管理员 |
-| `bound_at` | `TIMESTAMPTZ` | — | 业务认领绑定时间（UTC，为空表示尚未被业务认领，超时由定时任务逻辑删除；每次 `batch-claim` 均刷新最新时间，兼作异步清理防重绑误删围栏） |
+| `bound_at` | `TIMESTAMPTZ` | — | 业务认领绑定时间（UTC，为空表示尚未被业务认领，超时由定时任务逻辑删除） |
 | `deleted_at` | `TIMESTAMPTZ` | — | 逻辑删除时间（UTC） |
 | `purged_at` | `TIMESTAMPTZ` | — | 底层对象存储物理清理完成时间（UTC，未清理前为空） |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
