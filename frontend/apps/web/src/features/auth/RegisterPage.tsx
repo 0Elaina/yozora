@@ -1,0 +1,37 @@
+import { sanitizeRedirectPath } from "@yozora/shared";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { toast } from "sonner";
+import { AuthLayout } from "@/layouts/AuthLayout";
+import { RegisterForm } from "./RegisterForm";
+
+export function RegisterPage() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirectParam = searchParams.get("redirect");
+  const redirectTarget = sanitizeRedirectPath(redirectParam, "/");
+  const loginLink = redirectParam
+    ? `/login?redirect=${encodeURIComponent(redirectTarget)}`
+    : "/login";
+
+  return (
+    <AuthLayout title="注册">
+      <RegisterForm
+        onSuccess={() => {
+          toast.success("注册成功");
+          navigate(redirectTarget, { replace: true });
+        }}
+        footer={
+          <p className="pt-2 text-center text-sm text-muted-foreground">
+            已有账号？{" "}
+            <Link
+              to={loginLink}
+              className="font-medium text-primary underline-offset-4 hover:underline"
+            >
+              登录
+            </Link>
+          </p>
+        }
+      />
+    </AuthLayout>
+  );
+}

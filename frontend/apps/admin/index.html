@@ -4,7 +4,20 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Yozora Admin — 番剧与社区治理后台</title>
+    <title>Yozora Admin</title>
+    <script>
+      (() => {
+        try {
+          const mode = localStorage.getItem("yozora-admin-theme") || "light";
+          const dark =
+            mode === "dark" ||
+            (mode === "system" &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.classList.toggle("dark", dark);
+          document.documentElement.style.colorScheme = dark ? "dark" : "light";
+        } catch {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

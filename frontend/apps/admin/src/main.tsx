@@ -1,26 +1,17 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import {
+  AppToaster,
+  ThemeProvider,
+} from "@yozora/ui/components/theme-provider";
+import { TooltipProvider } from "@yozora/ui/components/tooltip";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, RouterProvider } from "react-router";
-import { Toaster } from "sonner";
-import { App } from "./App";
+import { RouterProvider } from "react-router";
+import { adminRouter } from "./app/router";
 import "./index.css";
+import { adminQueryClient, bootstrapAdminAuth } from "./lib/client";
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: 1,
-      refetchOnWindowFocus: false,
-    },
-  },
-});
-
-const router = createBrowserRouter([
-  {
-    path: "/",
-    element: <App />,
-  },
-]);
+void bootstrapAdminAuth();
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {
@@ -29,9 +20,13 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-      <Toaster richColors position="top-right" />
-    </QueryClientProvider>
+    <ThemeProvider defaultTheme="light" storageKey="yozora-admin-theme">
+      <TooltipProvider>
+        <QueryClientProvider client={adminQueryClient}>
+          <RouterProvider router={adminRouter} />
+          <AppToaster position="top-right" />
+        </QueryClientProvider>
+      </TooltipProvider>
+    </ThemeProvider>
   </StrictMode>,
 );

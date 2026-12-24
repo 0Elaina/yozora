@@ -359,7 +359,7 @@ importers:
         version: 4.6.7
       zustand:
         specifier: ^5.1.0
-        version: 5.1.0(@types/react@19.3.4)(react@19.3.1)
+        version: 5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
 
   packages/ui:
     dependencies:
@@ -4256,8 +4256,3 @@ snapshots:
       immer: 11.2.15
       react: 19.3.1
       use-sync-external-store: 1.7.0(react@19.3.1)
-
-  zustand@5.1.0(@types/react@19.3.4)(react@19.3.1):
-    optionalDependencies:
-      '@types/react': 19.3.4
-      react: 19.3.1
