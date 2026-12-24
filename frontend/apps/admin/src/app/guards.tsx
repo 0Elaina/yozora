@@ -9,7 +9,7 @@ export function RequireAdminAuth() {
   const location = useLocation();
 
   if (status === "hydrating") {
-    return <PageLoading label="正在校验管理员会话..." />;
+    return <PageLoading />;
   }
 
   if (status !== "authenticated") {
@@ -27,7 +27,7 @@ export function AdminGuestOnlyRoute() {
   const [searchParams] = useSearchParams();
 
   if (status === "hydrating") {
-    return <PageLoading label="正在检查登录状态..." />;
+    return <PageLoading />;
   }
 
   if (status === "authenticated") {

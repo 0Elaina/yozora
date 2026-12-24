@@ -9,7 +9,7 @@ export function RequireUserAuth() {
   const location = useLocation();
 
   if (status === "hydrating") {
-    return <PageLoading fullScreen={false} label="正在校验登录状态..." />;
+    return <PageLoading fullScreen={false} />;
   }
 
   if (status !== "authenticated") {

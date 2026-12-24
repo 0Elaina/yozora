@@ -14,13 +14,10 @@ export function RegisterPage() {
     : "/login";
 
   return (
-    <AuthLayout
-      title="创建夜空账号"
-      subtitle="注册后立即同步追番收藏、观看进度与弹幕互动"
-    >
+    <AuthLayout title="注册">
       <RegisterForm
-        onSuccess={(payload) => {
-          toast.success(`注册成功，欢迎你 ${payload.account.nickname}`);
+        onSuccess={() => {
+          toast.success("注册成功");
           navigate(redirectTarget, { replace: true });
         }}
         footer={
@@ -30,7 +27,7 @@ export function RegisterPage() {
               to={loginLink}
               className="font-medium text-primary underline-offset-4 hover:underline"
             >
-              返回登录
+              登录
             </Link>
           </p>
         }

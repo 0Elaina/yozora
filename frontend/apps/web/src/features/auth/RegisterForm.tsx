@@ -22,7 +22,7 @@ export interface RegisterFormProps {
   footer?: ReactNode;
 }
 
-/** 解耦的用户注册表单，校验规则与后端 02-auth-api.md 保持一致 */
+/** 解耦的用户注册表单 */
 export function RegisterForm({ onSuccess, footer }: RegisterFormProps) {
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -61,7 +61,7 @@ export function RegisterForm({ onSuccess, footer }: RegisterFormProps) {
         }
       });
       if (!mapped) {
-        setFormError(getErrorMessage(error, "注册失败，请检查填写信息"));
+        setFormError(getErrorMessage(error, "注册失败"));
       }
     },
   });
@@ -80,12 +80,12 @@ export function RegisterForm({ onSuccess, footer }: RegisterFormProps) {
         </Alert>
       )}
 
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         <Label htmlFor="web-register-username">用户名</Label>
         <Input
           id="web-register-username"
           autoComplete="username"
-          placeholder="3~40 位字母、数字、下划线或连字符"
+          placeholder="3~40 位字母、数字、_ 或 -"
           aria-invalid={Boolean(form.formState.errors.username)}
           {...form.register("username")}
         />
@@ -96,14 +96,13 @@ export function RegisterForm({ onSuccess, footer }: RegisterFormProps) {
         )}
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-          <Label htmlFor="web-register-nickname">展示昵称</Label>
+          <Label htmlFor="web-register-nickname">昵称</Label>
           <span className="text-xs text-muted-foreground">选填</span>
         </div>
         <Input
           id="web-register-nickname"
-          placeholder="留空将默认使用用户名"
           aria-invalid={Boolean(form.formState.errors.nickname)}
           {...form.register("nickname")}
         />
@@ -114,12 +113,12 @@ export function RegisterForm({ onSuccess, footer }: RegisterFormProps) {
         )}
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="web-register-password">登录密码</Label>
+      <div className="space-y-1.5">
+        <Label htmlFor="web-register-password">密码</Label>
         <PasswordInput
           id="web-register-password"
           autoComplete="new-password"
-          placeholder="8~64 位可见英文、数字或符号"
+          placeholder="至少 8 位"
           aria-invalid={Boolean(form.formState.errors.password)}
           {...form.register("password")}
         />
@@ -130,12 +129,11 @@ export function RegisterForm({ onSuccess, footer }: RegisterFormProps) {
         )}
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         <Label htmlFor="web-register-confirm">确认密码</Label>
         <PasswordInput
           id="web-register-confirm"
           autoComplete="new-password"
-          placeholder="请再次输入密码"
           aria-invalid={Boolean(form.formState.errors.confirmPassword)}
           {...form.register("confirmPassword")}
         />
@@ -149,12 +147,12 @@ export function RegisterForm({ onSuccess, footer }: RegisterFormProps) {
       <Button
         type="submit"
         disabled={registerMutation.isPending}
-        className="mt-2 h-10 w-full font-medium"
+        className="mt-2 h-10 w-full"
       >
         {registerMutation.isPending && (
           <Loader2 className="mr-2 size-4 animate-spin" />
         )}
-        创建账号并登录
+        注册
       </Button>
 
       {footer}

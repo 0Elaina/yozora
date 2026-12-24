@@ -5,7 +5,7 @@ import {
   AvatarFallback,
   AvatarImage,
 } from "@yozora/ui/components/avatar";
-import { BrandLogo, BrandMark } from "@yozora/ui/components/brand-mark";
+import { BrandLogo } from "@yozora/ui/components/brand-mark";
 import { Button } from "@yozora/ui/components/button";
 import {
   DropdownMenu,
@@ -51,8 +51,8 @@ import {
 
 const NAV_ITEMS = [
   { to: "/", label: "首页", icon: Home, end: true },
-  { to: "/animes", label: "番剧目录", icon: Compass, end: false },
-  { to: "/calendar", label: "放送日历", icon: CalendarDays, end: false },
+  { to: "/animes", label: "番剧", icon: Compass, end: false },
+  { to: "/calendar", label: "时间表", icon: CalendarDays, end: false },
   { to: "/rankings", label: "排行榜", icon: Flame, end: false },
 ] as const;
 
@@ -95,10 +95,10 @@ export function MainLayout() {
   return (
     <div className="yozora-starfield flex min-h-screen flex-col bg-background text-foreground">
       <header className="yozora-glass sticky top-0 z-40 border-b border-border/60">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-15 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-6">
-            <Link to="/" className="transition-opacity hover:opacity-90">
-              <BrandLogo subtitle="夜空番剧" />
+            <Link to="/" className="transition-opacity hover:opacity-85">
+              <BrandLogo />
             </Link>
 
             <nav
@@ -144,14 +144,14 @@ export function MainLayout() {
           <div className="flex items-center gap-2 sm:gap-3">
             <form
               onSubmit={handleSearch}
-              className="relative hidden w-56 lg:block xl:w-68"
+              className="relative hidden w-56 lg:block xl:w-64"
             >
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={keyword}
                 onChange={(event) => setKeyword(event.target.value)}
-                placeholder="搜索番剧、原名或别名..."
-                className="h-9 rounded-full border-border/70 bg-secondary/55 pl-9 text-sm backdrop-blur-sm focus-visible:bg-background"
+                placeholder="搜索番剧"
+                className="h-9 rounded-full border-border/70 bg-secondary/55 pl-9 text-sm focus-visible:bg-background"
               />
             </form>
 
@@ -171,12 +171,8 @@ export function MainLayout() {
                 >
                   <Link to={loginHref}>登录</Link>
                 </Button>
-                <Button
-                  size="sm"
-                  asChild
-                  className="rounded-full px-4 shadow-sm"
-                >
-                  <Link to={registerHref}>加入夜空</Link>
+                <Button size="sm" asChild className="rounded-full px-4">
+                  <Link to={registerHref}>注册</Link>
                 </Button>
               </div>
             )}
@@ -202,10 +198,10 @@ export function MainLayout() {
                     </span>
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuContent align="end" className="w-48">
                   <DropdownMenuLabel className="font-normal">
                     <div className="flex flex-col space-y-0.5">
-                      <p className="truncate text-sm font-semibold">
+                      <p className="truncate text-sm font-medium">
                         {account.nickname}
                       </p>
                       <p className="truncate font-mono text-xs text-muted-foreground">
@@ -226,7 +222,7 @@ export function MainLayout() {
                       className="flex items-center gap-2"
                     >
                       <Bookmark className="size-4" />
-                      我的追番收藏
+                      收藏
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
@@ -262,10 +258,10 @@ export function MainLayout() {
                   <Menu className="size-5" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="right" className="w-76">
+              <SheetContent side="right" className="w-72">
                 <SheetHeader>
                   <SheetTitle>
-                    <BrandLogo subtitle="夜空番剧" />
+                    <BrandLogo />
                   </SheetTitle>
                 </SheetHeader>
                 <div className="mt-6 flex flex-col gap-5 px-4">
@@ -274,7 +270,7 @@ export function MainLayout() {
                     <Input
                       value={keyword}
                       onChange={(event) => setKeyword(event.target.value)}
-                      placeholder="搜索番剧..."
+                      placeholder="搜索番剧"
                       className="pl-9"
                     />
                   </form>
@@ -330,18 +326,9 @@ export function MainLayout() {
         <Outlet />
       </main>
 
-      <footer className="border-t border-border/50 bg-background/50 py-6 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 text-xs text-muted-foreground sm:flex-row sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2">
-            <BrandMark className="size-5" />
-            <span className="font-display font-semibold tracking-wider text-foreground">
-              YOZORA
-            </span>
-            <span>· 二次元番剧点播与追番平台</span>
-          </div>
-          <p className="font-mono text-[11px] tracking-wide">
-            HLS STREAMING · DANMAKU TIMELINE · ANIME ARCHIVE
-          </p>
+      <footer className="border-t border-border/50 py-5">
+        <div className="mx-auto max-w-7xl px-4 text-xs text-muted-foreground sm:px-6 lg:px-8">
+          © Yozora
         </div>
       </footer>
     </div>

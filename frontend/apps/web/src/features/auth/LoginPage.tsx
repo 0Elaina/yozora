@@ -14,20 +14,20 @@ export function LoginPage() {
     : "/register";
 
   return (
-    <AuthLayout title="欢迎回到夜空" subtitle="使用你的 Yozora 账号继续追番">
+    <AuthLayout title="登录">
       <LoginForm
-        onSuccess={(payload) => {
-          toast.success(`欢迎回来，${payload.account.nickname}`);
+        onSuccess={() => {
+          toast.success("登录成功");
           navigate(redirectTarget, { replace: true });
         }}
         footer={
           <p className="pt-2 text-center text-sm text-muted-foreground">
-            还没有账号？{" "}
+            没有账号？{" "}
             <Link
               to={registerLink}
               className="font-medium text-primary underline-offset-4 hover:underline"
             >
-              立即注册
+              注册
             </Link>
           </p>
         }

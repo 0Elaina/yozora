@@ -5,7 +5,6 @@ import {
   AvatarFallback,
   AvatarImage,
 } from "@yozora/ui/components/avatar";
-import { Badge } from "@yozora/ui/components/badge";
 import { BrandLogo } from "@yozora/ui/components/brand-mark";
 import { Button } from "@yozora/ui/components/button";
 import {
@@ -37,7 +36,6 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  ShieldCheck,
 } from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
@@ -67,13 +65,8 @@ function SidebarNav({
       {ADMIN_NAV_GROUPS.map((group) => (
         <div key={group.id} className="space-y-1">
           {!collapsed ? (
-            <div className="flex items-center justify-between px-2.5 pb-1">
-              <span className="text-[11px] font-semibold tracking-wider text-muted-foreground">
-                {group.label}
-              </span>
-              <span className="font-mono text-[9px] tracking-widest text-muted-foreground/60">
-                {group.code}
-              </span>
+            <div className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground">
+              {group.label}
             </div>
           ) : (
             <div className="mx-auto my-2 h-px w-6 bg-border/80" />
@@ -147,17 +140,16 @@ export function AdminLayout() {
     onSettled() {
       adminAuthStore.getState().clearSession(true);
       adminQueryClient.clear();
-      toast.success("已退出管理端");
+      toast.success("已退出登录");
     },
   });
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* 桌面端可折叠播控侧栏 */}
       <aside
         className={cn(
           "hidden shrink-0 flex-col border-r border-border/80 bg-card/75 transition-[width] duration-200 lg:flex",
-          collapsed ? "w-[72px]" : "w-64",
+          collapsed ? "w-[68px]" : "w-60",
         )}
       >
         <div
@@ -166,36 +158,17 @@ export function AdminLayout() {
             collapsed && "justify-center px-0",
           )}
         >
-          <Link to="/" className="transition-opacity hover:opacity-90">
-            <BrandLogo
-              badge="ADMIN"
-              subtitle="番剧治理控制台"
-              compact={collapsed}
-            />
+          <Link to="/" className="transition-opacity hover:opacity-85">
+            <BrandLogo badge="Admin" compact={collapsed} />
           </Link>
         </div>
 
         <SidebarNav collapsed={collapsed} />
-
-        {!collapsed && (
-          <div className="border-t border-border/75 px-4 py-3">
-            <div className="flex items-center justify-between rounded-lg bg-muted/60 px-2.5 py-2">
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <span className="size-2 rounded-full bg-emerald-500" />
-                <span className="font-mono text-[11px]">STUDIO DECK</span>
-              </div>
-              <span className="font-mono text-[10px] text-muted-foreground">
-                v1
-              </span>
-            </div>
-          </div>
-        )}
       </aside>
 
-      {/* 主操作区 */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-15 items-center justify-between gap-4 border-b border-border/75 bg-background/85 px-4 backdrop-blur-md sm:px-6">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <Button
               variant="ghost"
               size="icon"
@@ -215,16 +188,16 @@ export function AdminLayout() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label="打开管理端菜单"
+                  aria-label="打开菜单"
                   className="lg:hidden"
                 >
                   <Menu className="size-5" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" className="flex w-72 flex-col p-0">
+              <SheetContent side="left" className="flex w-64 flex-col p-0">
                 <SheetHeader className="border-b border-border/75 px-4 py-3.5 text-left">
                   <SheetTitle>
-                    <BrandLogo badge="ADMIN" subtitle="番剧治理控制台" />
+                    <BrandLogo badge="Admin" />
                   </SheetTitle>
                 </SheetHeader>
                 <SidebarNav
@@ -234,26 +207,20 @@ export function AdminLayout() {
               </SheetContent>
             </Sheet>
 
-            <nav
-              aria-label="面包屑"
-              className="flex items-center gap-1.5 text-sm"
-            >
-              <span className="hidden font-mono text-xs tracking-wider text-muted-foreground sm:inline">
-                YOZORA
-              </span>
-              {match && (
-                <>
-                  <ChevronRight className="hidden size-3.5 text-muted-foreground/70 sm:inline" />
-                  <span className="hidden text-muted-foreground sm:inline">
-                    {match.group.label}
-                  </span>
-                  <ChevronRight className="hidden size-3.5 text-muted-foreground/70 sm:inline" />
-                  <span className="font-semibold text-foreground">
-                    {match.item.label}
-                  </span>
-                </>
-              )}
-            </nav>
+            {match && (
+              <nav
+                aria-label="面包屑"
+                className="flex items-center gap-1.5 text-sm"
+              >
+                <span className="hidden text-muted-foreground sm:inline">
+                  {match.group.label}
+                </span>
+                <ChevronRight className="hidden size-3.5 text-muted-foreground/70 sm:inline" />
+                <span className="font-medium text-foreground">
+                  {match.item.label}
+                </span>
+              </nav>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -264,7 +231,7 @@ export function AdminLayout() {
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost"
-                    className="h-9 gap-2.5 rounded-lg border border-border/75 bg-card/70 px-2.5 hover:bg-accent"
+                    className="h-9 gap-2 rounded-lg border border-border/75 bg-card/70 px-2.5 hover:bg-accent"
                   >
                     <Avatar className="size-6">
                       <AvatarImage
@@ -275,40 +242,24 @@ export function AdminLayout() {
                         {getAvatarFallback(account.nickname)}
                       </AvatarFallback>
                     </Avatar>
-                    <div className="hidden flex-col items-start leading-tight sm:flex">
-                      <span className="max-w-28 truncate text-xs font-semibold">
-                        {account.nickname}
-                      </span>
-                      <span className="font-mono text-[10px] text-muted-foreground">
-                        {account.role}
-                      </span>
-                    </div>
+                    <span className="hidden max-w-28 truncate text-sm font-medium sm:inline">
+                      {account.nickname}
+                    </span>
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuContent align="end" className="w-48">
                   <DropdownMenuLabel className="font-normal">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">
-                          {account.nickname}
-                        </p>
-                        <p className="truncate font-mono text-xs text-muted-foreground">
-                          @{account.username}
-                        </p>
-                      </div>
-                      <Badge
-                        variant="secondary"
-                        className="shrink-0 gap-1 font-mono text-[10px]"
-                      >
-                        <ShieldCheck className="size-3 text-primary" />
-                        {account.role}
-                      </Badge>
-                    </div>
+                    <p className="truncate text-sm font-medium">
+                      {account.nickname}
+                    </p>
+                    <p className="truncate font-mono text-xs text-muted-foreground">
+                      @{account.username}
+                    </p>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => setPasswordDialogOpen(true)}>
                     <KeyRound className="size-4" />
-                    修改登录密码
+                    修改密码
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
@@ -317,7 +268,7 @@ export function AdminLayout() {
                     className="text-destructive focus:text-destructive"
                   >
                     <LogOut className="size-4" />
-                    退出管理端
+                    退出登录
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -325,7 +276,7 @@ export function AdminLayout() {
           </div>
         </header>
 
-        <main className="yozora-grid-bg flex-1 p-5 sm:p-7">
+        <main className="flex-1 p-5 sm:p-7">
           <div className="mx-auto w-full max-w-7xl">
             <Outlet />
           </div>
