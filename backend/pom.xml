@@ -140,6 +140,11 @@
             </dependency>
             <dependency>
                 <groupId>com.nep.yozora</groupId>
+                <artifactId>yozora-common-outbox</artifactId>
+                <version>${yozora.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.nep.yozora</groupId>
                 <artifactId>yozora-common-feign</artifactId>
                 <version>${yozora.version}</version>
             </dependency>
