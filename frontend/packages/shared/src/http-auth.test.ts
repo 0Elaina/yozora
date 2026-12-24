@@ -143,6 +143,50 @@ describe("createHttpClient", () => {
     );
   });
 
+  it("刷新令牌返回 401 时触发下线，而网络抖动不误踢会话", async () => {
+    const onInvalidatedAuth = vi.fn();
+    const authFailClient = createHttpClient({
+      getAccessToken: () => "expired",
+      refreshSession: async () => {
+        throw new ApiError({
+          code: API_CODES.REFRESH_TOKEN_INVALID,
+          message: "刷新令牌无效",
+          httpStatus: 401,
+        });
+      },
+      onAuthInvalidated: onInvalidatedAuth,
+      adapter: async (config) => {
+        throw makeAxiosError(config, 401, API_CODES.UNAUTHORIZED, "登录已过期");
+      },
+    });
+
+    await expect(authFailClient.get("/users/me")).rejects.toMatchObject({
+      code: API_CODES.REFRESH_TOKEN_INVALID,
+    });
+    expect(onInvalidatedAuth).toHaveBeenCalledTimes(1);
+
+    const onInvalidatedNet = vi.fn();
+    const netFailClient = createHttpClient({
+      getAccessToken: () => "expired",
+      refreshSession: async () => {
+        throw new ApiError({
+          code: "NETWORK_ERROR",
+          message: "网络异常",
+          httpStatus: 0,
+        });
+      },
+      onAuthInvalidated: onInvalidatedNet,
+      adapter: async (config) => {
+        throw makeAxiosError(config, 401, API_CODES.UNAUTHORIZED, "登录已过期");
+      },
+    });
+
+    await expect(netFailClient.get("/users/me")).rejects.toMatchObject({
+      code: "NETWORK_ERROR",
+    });
+    expect(onInvalidatedNet).not.toHaveBeenCalled();
+  });
+
   it("管理端 /refresh 与 /logout 发送空 JSON 对象以满足 Content-Type 校验", async () => {
     const captured: Array<{
       url?: string;

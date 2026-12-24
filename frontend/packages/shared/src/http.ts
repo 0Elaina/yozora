@@ -148,7 +148,12 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
           return Promise.reject(apiError);
         } catch (refreshErr) {
           const normalizedRefreshErr = normalizeApiError(refreshErr);
-          options.onAuthInvalidated(normalizedRefreshErr);
+          if (
+            normalizedRefreshErr.httpStatus === 401 ||
+            normalizedRefreshErr.httpStatus === 403
+          ) {
+            options.onAuthInvalidated(normalizedRefreshErr);
+          }
           return Promise.reject(normalizedRefreshErr);
         }
       }
