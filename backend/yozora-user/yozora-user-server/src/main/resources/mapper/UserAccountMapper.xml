@@ -22,4 +22,15 @@
         ORDER BY date ASC
     </select>
 
+    <select id="selectByIdForUpdate" resultType="com.nep.yozora.user.model.entity.UserAccount">
+        SELECT id,
+               account_type,
+               status,
+               avatar_file_id,
+               avatar_object_key
+        FROM user_accounts
+        WHERE id = #{userId}
+        FOR UPDATE
+    </select>
+
 </mapper>

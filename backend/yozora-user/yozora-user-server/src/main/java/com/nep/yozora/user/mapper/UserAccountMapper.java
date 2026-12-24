@@ -25,4 +25,12 @@ public interface UserAccountMapper extends BaseMapper<UserAccount> {
     List<DailyCountItem> selectDailyRegistrations(
             @Param("rangeStart") OffsetDateTime rangeStart,
             @Param("rangeEnd") OffsetDateTime rangeEnd);
+
+    /**
+     * 行锁查询指定用户账号（用于头像替换/移除并发序列化与旧头像精确回收）
+     *
+     * @param userId 用户账号 ID
+     * @return 用户账号实体（不存在时返回 null）
+     */
+    UserAccount selectByIdForUpdate(@Param("userId") Long userId);
 }
