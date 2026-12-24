@@ -19,15 +19,12 @@ export function PageLoading({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-4 px-6 text-center",
-        fullScreen ? "yozora-starfield min-h-screen bg-background" : "py-24",
+        "flex flex-col items-center justify-center gap-3.5 px-6 text-center",
+        fullScreen ? "yozora-canvas min-h-screen" : "py-28",
         className,
       )}
     >
-      <div className="relative flex items-center justify-center">
-        <div className="absolute size-16 animate-pulse rounded-full bg-primary/20 blur-xl" />
-        <BrandMark className="relative size-9" />
-      </div>
+      <BrandMark className="size-8" />
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 className="size-4 animate-spin text-primary" />
         <span>{label}</span>
@@ -54,23 +51,17 @@ export function StateView({
 }: StateViewProps) {
   return (
     <motion.section
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: "easeOut" }}
-      className={cn(
-        "yozora-surface relative overflow-hidden rounded-2xl border border-border/80 p-8 sm:p-10",
-        className,
-      )}
+      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+      className={cn("yozora-surface rounded-2xl p-8 sm:p-10", className)}
     >
-      <div className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full bg-primary/14 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-24 left-1/3 size-52 rounded-full bg-starlight/10 blur-3xl" />
-
-      <div className="relative flex max-w-md flex-col items-start gap-4">
-        <div className="flex size-11 items-center justify-center rounded-xl border border-primary/25 bg-primary/12 text-primary shadow-sm shadow-primary/15">
+      <div className="flex max-w-md flex-col items-start gap-3.5">
+        <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
           {icon}
         </div>
         <div className="space-y-1">
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">
+          <h1 className="font-display text-xl font-semibold tracking-tight text-foreground">
             {title}
           </h1>
           {description && (

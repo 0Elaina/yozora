@@ -6,61 +6,61 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: oklch(0.985 0.005 268);
-  --foreground: oklch(0.165 0.025 268);
+  --background: oklch(0.985 0.004 264);
+  --foreground: oklch(0.165 0.022 266);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.165 0.025 268);
+  --card-foreground: oklch(0.165 0.022 266);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.165 0.025 268);
-  --primary: oklch(0.51 0.23 272);
-  --primary-foreground: oklch(0.985 0.004 268);
-  --secondary: oklch(0.948 0.014 270);
-  --secondary-foreground: oklch(0.24 0.035 270);
-  --muted: oklch(0.952 0.01 268);
-  --muted-foreground: oklch(0.5 0.026 268);
-  --accent: oklch(0.935 0.026 274);
-  --accent-foreground: oklch(0.24 0.045 272);
+  --popover-foreground: oklch(0.165 0.022 266);
+  --primary: oklch(0.52 0.22 270);
+  --primary-foreground: oklch(0.985 0.004 266);
+  --secondary: oklch(0.952 0.012 266);
+  --secondary-foreground: oklch(0.24 0.03 266);
+  --muted: oklch(0.955 0.009 266);
+  --muted-foreground: oklch(0.5 0.022 266);
+  --accent: oklch(0.94 0.02 270);
+  --accent-foreground: oklch(0.22 0.04 270);
   --destructive: oklch(0.57 0.22 24);
   --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.895 0.014 268);
-  --input: oklch(0.895 0.014 268);
-  --ring: oklch(0.51 0.23 272);
-  --starlight: oklch(0.56 0.16 218);
-  --aurora: oklch(0.6 0.21 316);
-  --chart-1: oklch(0.54 0.23 272);
-  --chart-2: oklch(0.61 0.17 215);
-  --chart-3: oklch(0.64 0.2 325);
-  --chart-4: oklch(0.68 0.16 165);
+  --border: oklch(0.905 0.011 266);
+  --input: oklch(0.905 0.011 266);
+  --ring: oklch(0.52 0.22 270);
+  --starlight: oklch(0.58 0.15 222);
+  --aurora: oklch(0.6 0.19 312);
+  --chart-1: oklch(0.54 0.22 270);
+  --chart-2: oklch(0.61 0.16 220);
+  --chart-3: oklch(0.64 0.19 322);
+  --chart-4: oklch(0.68 0.15 165);
   --chart-5: oklch(0.73 0.16 70);
   --radius: 0.625rem;
 }
 
 .dark {
-  --background: oklch(0.115 0.024 268);
-  --foreground: oklch(0.962 0.008 265);
-  --card: oklch(0.158 0.027 268);
-  --card-foreground: oklch(0.962 0.008 265);
-  --popover: oklch(0.158 0.027 268);
-  --popover-foreground: oklch(0.962 0.008 265);
-  --primary: oklch(0.71 0.19 275);
-  --primary-foreground: oklch(0.12 0.024 268);
-  --secondary: oklch(0.215 0.032 270);
-  --secondary-foreground: oklch(0.945 0.01 265);
-  --muted: oklch(0.205 0.026 268);
-  --muted-foreground: oklch(0.69 0.026 268);
-  --accent: oklch(0.245 0.046 275);
-  --accent-foreground: oklch(0.965 0.01 265);
+  --background: oklch(0.118 0.02 266);
+  --foreground: oklch(0.962 0.007 264);
+  --card: oklch(0.156 0.022 266);
+  --card-foreground: oklch(0.962 0.007 264);
+  --popover: oklch(0.156 0.022 266);
+  --popover-foreground: oklch(0.962 0.007 264);
+  --primary: oklch(0.71 0.18 272);
+  --primary-foreground: oklch(0.12 0.022 266);
+  --secondary: oklch(0.21 0.026 266);
+  --secondary-foreground: oklch(0.945 0.009 264);
+  --muted: oklch(0.2 0.022 266);
+  --muted-foreground: oklch(0.68 0.022 266);
+  --accent: oklch(0.24 0.038 272);
+  --accent-foreground: oklch(0.965 0.008 264);
   --destructive: oklch(0.65 0.21 24);
   --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.265 0.032 270);
-  --input: oklch(0.265 0.032 270);
-  --ring: oklch(0.71 0.19 275);
-  --starlight: oklch(0.76 0.14 212);
-  --aurora: oklch(0.74 0.18 320);
-  --chart-1: oklch(0.71 0.19 275);
-  --chart-2: oklch(0.74 0.15 215);
-  --chart-3: oklch(0.74 0.18 322);
-  --chart-4: oklch(0.75 0.15 165);
+  --border: oklch(0.265 0.026 268);
+  --input: oklch(0.265 0.026 268);
+  --ring: oklch(0.71 0.18 272);
+  --starlight: oklch(0.76 0.13 218);
+  --aurora: oklch(0.74 0.16 316);
+  --chart-1: oklch(0.71 0.18 272);
+  --chart-2: oklch(0.74 0.14 218);
+  --chart-3: oklch(0.74 0.17 318);
+  --chart-4: oklch(0.75 0.14 165);
   --chart-5: oklch(0.79 0.15 70);
 }
 
@@ -123,79 +123,114 @@
 }
 
 @layer utilities {
-  /* 夜空星云柔光与微星点背景（深浅双态自适应） */
-  .yozora-starfield {
+  /* 一体化大尺度柔和光场画布（深浅双态自适应，无局部硬色斑） */
+  .yozora-canvas {
+    background-color: var(--background);
     background-image:
       radial-gradient(
-        65% 48% at 14% 0%,
-        color-mix(in oklch, var(--primary) 22%, transparent),
-        transparent 68%
-      ),
-      radial-gradient(
-        50% 42% at 88% 8%,
-        color-mix(in oklch, var(--starlight) 18%, transparent),
-        transparent 70%
-      ),
-      radial-gradient(
-        44% 38% at 52% 100%,
-        color-mix(in oklch, var(--aurora) 13%, transparent),
-        transparent 74%
-      ),
-      radial-gradient(
-        1px 1px at 18% 24%,
-        color-mix(in oklch, var(--foreground) 32%, transparent) 50%,
-        transparent 100%
-      ),
-      radial-gradient(
-        1px 1px at 74% 18%,
-        color-mix(in oklch, var(--starlight) 55%, transparent) 50%,
-        transparent 100%
-      ),
-      radial-gradient(
-        1.5px 1.5px at 84% 62%,
-        color-mix(in oklch, var(--primary) 45%, transparent) 50%,
-        transparent 100%
-      );
-  }
-
-  /* 管理端精密微格底纹与顶部柔光 */
-  .yozora-grid-bg {
-    background-image:
-      radial-gradient(
-        55% 38% at 50% 0%,
-        color-mix(in oklch, var(--primary) 11%, transparent),
+        82% 52% at 50% -12%,
+        color-mix(in oklch, var(--primary) 16%, transparent),
         transparent 72%
       ),
-      linear-gradient(
-        to right,
-        color-mix(in oklch, var(--border) 55%, transparent) 1px,
-        transparent 1px
-      ),
-      linear-gradient(
-        to bottom,
-        color-mix(in oklch, var(--border) 55%, transparent) 1px,
-        transparent 1px
+      radial-gradient(
+        58% 44% at 86% 6%,
+        color-mix(in oklch, var(--starlight) 12%, transparent),
+        transparent 74%
       );
-    background-size:
-      100% 100%,
-      32px 32px,
-      32px 32px;
+    background-attachment: fixed;
   }
 
-  /* 磨砂玻璃浮层 */
-  .yozora-glass {
-    background-color: color-mix(in oklch, var(--background) 74%, transparent);
-    backdrop-filter: blur(20px) saturate(150%);
-  }
-
-  /* 带顶部微光高光边与景深阴影的卡片材质 */
-  .yozora-surface {
-    background-color: color-mix(in oklch, var(--card) 86%, transparent);
-    backdrop-filter: blur(16px);
+  /* 液态玻璃材质：通透折射 + 顶部镜面高光缘 + 底部柔折射投影 */
+  .yozora-liquid-glass {
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklch, white 76%, transparent) 0%,
+      color-mix(in oklch, white 56%, transparent) 100%
+    );
+    border: 1px solid color-mix(in oklch, white 82%, var(--border));
+    backdrop-filter: blur(28px) saturate(185%);
+    -webkit-backdrop-filter: blur(28px) saturate(185%);
     box-shadow:
-      inset 0 1px 0 0 color-mix(in oklch, white 10%, transparent),
-      0 12px 32px -12px color-mix(in oklch, var(--primary) 14%, transparent),
-      0 2px 8px -2px color-mix(in oklch, black 12%, transparent);
+      inset 0 1px 1px 0 color-mix(in oklch, white 95%, transparent),
+      inset 0 -1px 1px 0 color-mix(in oklch, var(--primary) 8%, transparent),
+      0 10px 30px -12px color-mix(in oklch, var(--primary) 16%, transparent),
+      0 2px 6px -1px color-mix(in oklch, black 6%, transparent);
+  }
+
+  .dark .yozora-liquid-glass {
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklch, white 11%, var(--card)) 0%,
+      color-mix(in oklch, white 4%, var(--card)) 100%
+    );
+    border: 1px solid color-mix(in oklch, white 16%, transparent);
+    box-shadow:
+      inset 0 1px 0.5px 0 color-mix(in oklch, white 24%, transparent),
+      inset 0 -1px 1px 0 color-mix(in oklch, var(--starlight) 10%, transparent),
+      0 14px 36px -12px color-mix(in oklch, black 55%, transparent),
+      0 0 0 0.5px color-mix(in oklch, white 6%, transparent);
+  }
+
+  /* 液态玻璃交互态（悬停与聚焦时边缘高光自然提亮） */
+  .yozora-liquid-glass-interactive {
+    transition:
+      background 220ms ease,
+      border-color 220ms ease,
+      box-shadow 240ms ease,
+      transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .yozora-liquid-glass-interactive:hover {
+    border-color: color-mix(in oklch, var(--primary) 34%, white);
+    box-shadow:
+      inset 0 1px 1px 0 color-mix(in oklch, white 98%, transparent),
+      inset 0 -1px 1px 0 color-mix(in oklch, var(--primary) 12%, transparent),
+      0 14px 36px -12px color-mix(in oklch, var(--primary) 22%, transparent),
+      0 2px 8px -2px color-mix(in oklch, black 8%, transparent);
+  }
+
+  .yozora-liquid-glass-interactive:focus-within {
+    border-color: color-mix(in oklch, var(--primary) 55%, white);
+    box-shadow:
+      inset 0 1px 1px 0 color-mix(in oklch, white 98%, transparent),
+      0 0 0 3px color-mix(in oklch, var(--primary) 16%, transparent),
+      0 16px 40px -10px color-mix(in oklch, var(--primary) 24%, transparent);
+  }
+
+  .dark .yozora-liquid-glass-interactive:hover {
+    border-color: color-mix(in oklch, white 26%, transparent);
+    box-shadow:
+      inset 0 1px 1px 0 color-mix(in oklch, white 32%, transparent),
+      inset 0 -1px 1px 0 color-mix(in oklch, var(--starlight) 16%, transparent),
+      0 16px 40px -12px color-mix(in oklch, black 62%, transparent),
+      0 0 24px -8px color-mix(in oklch, var(--primary) 28%, transparent);
+  }
+
+  .dark .yozora-liquid-glass-interactive:focus-within {
+    border-color: color-mix(in oklch, var(--primary) 62%, white);
+    box-shadow:
+      inset 0 1px 1px 0 color-mix(in oklch, white 34%, transparent),
+      0 0 0 3px color-mix(in oklch, var(--primary) 22%, transparent),
+      0 18px 44px -10px color-mix(in oklch, black 65%, transparent),
+      0 0 28px -6px color-mix(in oklch, var(--starlight) 26%, transparent);
+  }
+
+  /* 滚动后平滑浮现的无硬线亚克力顶栏层 */
+  .yozora-acrylic-bar {
+    background-color: color-mix(in oklch, var(--background) 70%, transparent);
+    backdrop-filter: blur(22px) saturate(165%);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    box-shadow: 0 8px 28px -18px color-mix(in oklch, black 35%, transparent);
+  }
+
+  /* 克制低噪的内容表面材质 */
+  .yozora-surface {
+    background-color: color-mix(in oklch, var(--card) 74%, transparent);
+    border: 1px solid color-mix(in oklch, var(--border) 68%, transparent);
+    backdrop-filter: blur(12px);
+    box-shadow:
+      inset 0 1px 0 0 color-mix(in oklch, white 8%, transparent),
+      0 4px 20px -10px color-mix(in oklch, black 10%, transparent);
   }
 
   .font-display {
