@@ -2,8 +2,10 @@ package com.nep.yozora.file.work.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -91,7 +93,7 @@ class VideoTranscodeWorkerServiceTest {
     }
 
     @Test
-    void processPublishesSucceededEventViaOutbox() {
+    void processWritesToImmutableExecutionSubdirWithoutDeletingBasePrefix() {
         FileObject source = new FileObject();
         source.setId(9001L);
         source.setBucket("yozora-private");
@@ -103,16 +105,27 @@ class VideoTranscodeWorkerServiceTest {
                 .durationSeconds(1440)
                 .sourceWidth(1920)
                 .sourceHeight(1080)
-                .masterPlaylistKey("hls/2026/12/7001/master.m3u8")
+                .masterPlaylistKey("hls/2026/12/7001/exec/master.m3u8")
                 .variants(List.of())
                 .build();
         when(videoHlsService.transcodeToHls(
-                7001L, "yozora-private", "videos/2026/12/src.mp4", "yozora-public", "hls/2026/12/7001/"))
+                anyString(), eq("yozora-private"), eq("videos/2026/12/src.mp4"), eq("yozora-public"), anyString()))
                 .thenReturn(hlsResult);
 
         workerService.process(new VideoTranscodeRequestedEvent(7001L, 2, 9001L, "hls/2026/12/7001/"));
 
-        verify(storageTransferService).deleteByPrefix("yozora-public", "hls/2026/12/7001/");
+        verify(storageTransferService, never()).deleteByPrefix(anyString(), anyString());
+        ArgumentCaptor<String> workDirCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> prefixCaptor = ArgumentCaptor.forClass(String.class);
+        verify(videoHlsService).transcodeToHls(
+                workDirCaptor.capture(),
+                eq("yozora-private"),
+                eq("videos/2026/12/src.mp4"),
+                eq("yozora-public"),
+                prefixCaptor.capture());
+        assertThat(workDirCaptor.getValue()).matches("^7001-[0-9a-f]{12}$");
+        assertThat(prefixCaptor.getValue()).matches("^hls/2026/12/7001/[0-9a-f]{12}/$");
+
         ArgumentCaptor<VideoTranscodeFinishedEvent> captor = ArgumentCaptor.forClass(VideoTranscodeFinishedEvent.class);
         verify(outboxPublisher).publish(
                 eq(FileEventConstants.EXCHANGE),
@@ -127,7 +140,7 @@ class VideoTranscodeWorkerServiceTest {
     }
 
     @Test
-    void processCleansPartialOutputAndPublishesFailedEventOnException() {
+    void processCleansOnlyFailedExecutionSubdirAndPublishesFailedEventOnException() {
         FileObject source = new FileObject();
         source.setId(9002L);
         source.setBucket("yozora-private");
@@ -139,7 +152,11 @@ class VideoTranscodeWorkerServiceTest {
 
         workerService.process(new VideoTranscodeRequestedEvent(7002L, 1, 9002L, "hls/2026/12/7002/"));
 
-        verify(storageTransferService).deleteByPrefixQuietly("yozora-public", "hls/2026/12/7002/");
+        ArgumentCaptor<String> cleanedPrefixCaptor = ArgumentCaptor.forClass(String.class);
+        verify(storageTransferService).deleteByPrefixQuietly(eq("yozora-public"), cleanedPrefixCaptor.capture());
+        assertThat(cleanedPrefixCaptor.getValue()).matches("^hls/2026/12/7002/[0-9a-f]{12}/$");
+        verify(storageTransferService, never()).deleteByPrefixQuietly("yozora-public", "hls/2026/12/7002/");
+
         ArgumentCaptor<VideoTranscodeFinishedEvent> captor = ArgumentCaptor.forClass(VideoTranscodeFinishedEvent.class);
         verify(outboxPublisher).publish(
                 eq(FileEventConstants.EXCHANGE),

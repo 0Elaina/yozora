@@ -1,5 +1,7 @@
 package com.nep.yozora.file.work.service;
 
+import java.util.UUID;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
@@ -26,7 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 无状态视频 HLS 转码 Worker 服务
- * 执行源文件校验、输出目录幂等清理、FFmpeg 多清晰度转码并通过本地 Outbox 可靠广播终态事件
+ * 为每次执行分配独立的不可变产物子目录与本地工作目录，避免重投破坏已发布的在线播放产物
  */
 @Slf4j
 @Service
@@ -47,25 +49,25 @@ public class VideoTranscodeWorkerService {
      */
     public void process(VideoTranscodeRequestedEvent request) {
         String targetBucket = fileProperties.storage().publicBucket();
-        String outputPrefix = null;
+        String executionOutputPrefix = null;
 
         try {
-            outputPrefix = ObjectKeyUtils.normalizeHlsOutputPrefix(request.outputPrefix());
+            String baseOutputPrefix = ObjectKeyUtils.normalizeHlsOutputPrefix(request.outputPrefix());
+            String executionId = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+            executionOutputPrefix = baseOutputPrefix + executionId + "/";
+            String workDirName = request.videoId() + "-" + executionId;
 
             FileObject sourceFile = fileObjectMapper.selectById(request.sourceFileId());
             if (sourceFile == null || sourceFile.getStatus() != FileStatus.AVAILABLE) {
                 throw new IllegalStateException("源文件不存在或已不可用: sourceFileId=" + request.sourceFileId());
             }
 
-            // 执行前先清理目标输出目录残留对象，确保重试幂等
-            storageTransferService.deleteByPrefix(targetBucket, outputPrefix);
-
             VideoHlsResultDTO result = videoHlsService.transcodeToHls(
-                    request.videoId(),
+                    workDirName,
                     sourceFile.getBucket(),
                     sourceFile.getObjectKey(),
                     targetBucket,
-                    outputPrefix);
+                    executionOutputPrefix);
 
             publishFinishedViaOutbox(VideoTranscodeFinishedEvent.builder()
                     .videoId(request.videoId())
@@ -76,14 +78,15 @@ public class VideoTranscodeWorkerService {
                     .errorMessage(null)
                     .finishedAt(TimeUtils.utcNow())
                     .build());
-            log.info("视频 HLS 转码完成并已写入 Outbox: videoId={}, attempt={}, sourceFileId={}, outputPrefix={}",
-                    request.videoId(), request.attempt(), request.sourceFileId(), outputPrefix);
+            log.info("视频 HLS 转码完成并已写入 Outbox: videoId={}, attempt={}, sourceFileId={}, executionOutputPrefix={}",
+                    request.videoId(), request.attempt(), request.sourceFileId(), executionOutputPrefix);
         } catch (RuntimeException ex) {
-            log.error("视频 HLS 转码执行失败: videoId={}, attempt={}, sourceFileId={}, outputPrefix={}",
-                    request.videoId(), request.attempt(), request.sourceFileId(), outputPrefix, ex);
+            log.error("视频 HLS 转码执行失败: videoId={}, attempt={}, sourceFileId={}, executionOutputPrefix={}",
+                    request.videoId(), request.attempt(), request.sourceFileId(), executionOutputPrefix, ex);
 
-            if (outputPrefix != null) {
-                storageTransferService.deleteByPrefixQuietly(targetBucket, outputPrefix);
+            // 仅清理本次执行目录，不影响已发布到同父前缀下其他子目录的在线播放产物
+            if (executionOutputPrefix != null) {
+                storageTransferService.deleteByPrefixQuietly(targetBucket, executionOutputPrefix);
             }
             String rawError = StringUtils.hasText(ex.getMessage())
                     ? ex.getMessage().strip()

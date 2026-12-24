@@ -184,6 +184,30 @@ class FileUploadServiceTest {
     }
 
     @Test
+    void completeUploadCleansCopiedObjectWhenDatabaseInsertThrowsRuntimeException() {
+        AuthAccount user = new AuthAccount(1001L, AccountType.USER, "USER");
+        PendingUploadTicket ticket = buildTicket(5004L, user, TimeUtils.utcNow().plusMinutes(10));
+        String ticketKey = FileRedisConstants.uploadTicketKey(5004L);
+        when(fileObjectMapper.selectById(5004L)).thenReturn(null);
+        when(redisHelper.getJson(ticketKey, PendingUploadTicket.class)).thenReturn(Optional.of(ticket));
+        when(objectStorageService.headObject(eq("yozora-private"), any()))
+                .thenReturn(Optional.of(new StoredObjectMeta(2048L, "image/png", "\"etag-src\"")));
+        when(fileContentInspector.inspectAndVerify(eq("yozora-private"), any(), eq(FileType.PNG), eq("\"etag-src\"")))
+                .thenReturn(FileType.PNG);
+        when(objectStorageService.copyObject(
+                eq("yozora-private"), any(), eq("yozora-public"), eq("images/5004.png"), eq("image/png"), eq("\"etag-src\"")))
+                .thenReturn("\"etag-dst\"");
+        when(fileObjectMapper.insert(any(FileObject.class)))
+                .thenThrow(new IllegalStateException("db connection lost"));
+
+        assertThatThrownBy(() -> fileUploadService.completeUpload(5004L, user))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("db connection lost");
+        verify(objectStorageService).deleteObjectQuietly("yozora-public", "images/5004.png");
+        verify(redisHelper, never()).delete(ticketKey);
+    }
+
+    @Test
     void completeUploadRejectsWhenTicketExpiredOrMissing() {
         AuthAccount user = new AuthAccount(1001L, AccountType.USER, "USER");
         String ticketKey = FileRedisConstants.uploadTicketKey(5003L);

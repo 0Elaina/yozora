@@ -217,6 +217,10 @@ public class FileUploadService {
             }
             objectStorageService.deleteObjectQuietly(ticket.bucket(), ticket.objectKey());
             throw new BusinessException(FileApiCode.FILE_INVALID_STATUS);
+        } catch (RuntimeException ex) {
+            // 正式桶对象已拷贝但落库失败时立即补偿清理，避免残留失管对象
+            objectStorageService.deleteObjectQuietly(ticket.bucket(), ticket.objectKey());
+            throw ex;
         }
 
         redisHelper.delete(ticketKey);
