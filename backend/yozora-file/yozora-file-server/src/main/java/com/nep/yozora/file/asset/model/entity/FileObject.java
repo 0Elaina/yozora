@@ -36,7 +36,6 @@ public class FileObject {
     private Long uploaderId;
     private AccountType uploaderType;
 
-    private OffsetDateTime expiresAt;
     private OffsetDateTime boundAt;
     private OffsetDateTime deletedAt;
 

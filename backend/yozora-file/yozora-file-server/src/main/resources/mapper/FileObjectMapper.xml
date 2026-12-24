@@ -15,7 +15,6 @@
                status,
                uploader_id,
                uploader_type,
-               expires_at,
                bound_at,
                deleted_at,
                purged_at,
@@ -29,21 +28,6 @@
         ORDER BY id ASC
         FOR UPDATE
     </select>
-
-    <update id="expireTimeoutUploads">
-        UPDATE file_objects
-        SET status = 'EXPIRED',
-            updated_at = #{now}
-        WHERE id IN (
-            SELECT id
-            FROM file_objects
-            WHERE status = 'UPLOADING'
-              AND expires_at &lt; #{now}
-            ORDER BY expires_at ASC
-            LIMIT #{limit}
-        )
-          AND status = 'UPLOADING'
-    </update>
 
     <update id="softDeleteUnboundFiles">
         UPDATE file_objects

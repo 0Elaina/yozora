@@ -77,18 +77,14 @@ public class MultipartCompleteService {
             return fileAssetService.getFile(session.getFileId());
         }
 
-        if (session.getStatus() == UploadSessionStatus.EXPIRED) {
-            throw new BusinessException(FileApiCode.FILE_UPLOAD_EXPIRED);
-        }
-
         if (session.getStatus() != UploadSessionStatus.INITIATED) {
             log.warn("当前分片上传会话状态不允许确认合片: sessionId={}, status={}", sessionId, session.getStatus());
             throw new BusinessException(FileApiCode.FILE_INVALID_STATUS);
         }
 
-        // 会话已超期时收敛为过期并清理远端未合并分片
+        // 会话已超期时清理远端未合并分片与本地会话记录
         if (session.isExpired(TimeUtils.utcNow())) {
-            multipartSessionSupport.expireSession(session, true);
+            multipartSessionSupport.abortAndDeleteSession(session, true);
             throw new BusinessException(FileApiCode.FILE_UPLOAD_EXPIRED);
         }
 
@@ -112,7 +108,7 @@ public class MultipartCompleteService {
             }
             meta = objectStorageService.headObject(session.getBucket(), session.getObjectKey()).orElse(null);
             if (meta == null) {
-                multipartSessionSupport.expireSession(session, false);
+                multipartSessionSupport.abortAndDeleteSession(session, false);
                 throw new BusinessException(FileApiCode.FILE_UPLOAD_EXPIRED);
             }
             log.warn("远端分片会话已不存在但目标对象已合并，继续执行校验与转正恢复: sessionId={}, bucket={}, objectKey={}",
@@ -229,9 +225,6 @@ public class MultipartCompleteService {
      */
     private void failAndDiscardObject(FileUploadSession session) {
         objectStorageService.deleteObjectQuietly(session.getBucket(), session.getObjectKey());
-        multipartSessionSupport.markTerminalStatus(
-                session.getId(),
-                UploadSessionStatus.FAILED,
-                TimeUtils.utcNow());
+        multipartSessionSupport.deleteInitiatedSession(session.getId());
     }
 }

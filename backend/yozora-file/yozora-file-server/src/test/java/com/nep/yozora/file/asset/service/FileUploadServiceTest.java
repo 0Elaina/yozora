@@ -13,8 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import org.apache.ibatis.builder.MapperBuilderAssistant;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,24 +21,24 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.util.unit.DataSize;
 
-import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.incrementer.IdentifierGenerator;
-import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.nep.yozora.common.core.context.AccountType;
 import com.nep.yozora.common.core.context.AuthAccount;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.utils.TimeUtils;
+import com.nep.yozora.common.redis.helper.RedisHelper;
 import com.nep.yozora.file.api.constants.FileApiCode;
 import com.nep.yozora.file.api.model.enums.FileCategory;
 import com.nep.yozora.file.api.model.enums.FileStatus;
 import com.nep.yozora.file.api.model.enums.FileVisibility;
 import com.nep.yozora.file.asset.mapper.FileObjectMapper;
+import com.nep.yozora.file.asset.model.dto.PendingUploadTicket;
 import com.nep.yozora.file.asset.model.dto.PresignUploadRequest;
 import com.nep.yozora.file.asset.model.entity.FileObject;
 import com.nep.yozora.file.asset.model.vo.FileObjectVO;
 import com.nep.yozora.file.asset.model.vo.PresignUploadVO;
+import com.nep.yozora.file.common.constants.FileRedisConstants;
 import com.nep.yozora.file.common.enums.FileType;
 import com.nep.yozora.file.common.storage.ObjectStorageService;
 import com.nep.yozora.file.common.storage.model.PresignedUploadResult;
@@ -58,14 +56,11 @@ class FileUploadServiceTest {
     @Mock
     private FileContentInspector fileContentInspector;
     @Mock
+    private RedisHelper redisHelper;
+    @Mock
     private IdentifierGenerator identifierGenerator;
 
     private FileUploadService fileUploadService;
-
-    @BeforeAll
-    static void initTableInfo() {
-        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), FileObject.class);
-    }
 
     @BeforeEach
     void setUp() {
@@ -94,7 +89,7 @@ class FileUploadServiceTest {
                         Duration.ofHours(24),
                         Duration.ofMinutes(15)));
         fileUploadService = new FileUploadService(
-                fileObjectMapper, objectStorageService, fileContentInspector, properties, identifierGenerator);
+                fileObjectMapper, objectStorageService, fileContentInspector, redisHelper, properties, identifierGenerator);
     }
 
     @Test
@@ -106,11 +101,12 @@ class FileUploadServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(ApiCode.FORBIDDEN);
+        verify(redisHelper, never()).setJson(any(), any(), any());
         verify(fileObjectMapper, never()).insert(any(FileObject.class));
     }
 
     @Test
-    void presignUploadCreatesUploadingRecordInStagingBucket() {
+    void presignUploadStoresPendingTicketInRedisWithoutDatabaseInsert() {
         AuthAccount user = new AuthAccount(1001L, AccountType.USER, "USER");
         PresignUploadRequest request = new PresignUploadRequest("avatar.png", "image/png", 1024L, FileVisibility.PUBLIC);
         when(identifierGenerator.nextId(any())).thenReturn(5001L);
@@ -120,48 +116,50 @@ class FileUploadServiceTest {
         PresignUploadVO vo = fileUploadService.presignUpload(request, user);
 
         assertThat(vo.fileId()).isEqualTo("5001");
+        verify(fileObjectMapper, never()).insert(any(FileObject.class));
+
         ArgumentCaptor<String> stagingKeyCaptor = ArgumentCaptor.forClass(String.class);
         verify(objectStorageService).presignPutObject(
                 eq("yozora-private"), stagingKeyCaptor.capture(), eq("image/png"), eq(1024L));
-        ArgumentCaptor<FileObject> fileCaptor = ArgumentCaptor.forClass(FileObject.class);
-        verify(fileObjectMapper).insert(fileCaptor.capture());
-        FileObject inserted = fileCaptor.getValue();
-        assertThat(inserted.getStatus()).isEqualTo(FileStatus.UPLOADING);
-        assertThat(inserted.getBucket()).isEqualTo("yozora-public");
-        assertThat(stagingKeyCaptor.getValue()).isEqualTo("staging/" + inserted.getObjectKey());
+
+        ArgumentCaptor<PendingUploadTicket> ticketCaptor = ArgumentCaptor.forClass(PendingUploadTicket.class);
+        verify(redisHelper).setJson(
+                eq(FileRedisConstants.uploadTicketKey(5001L)),
+                ticketCaptor.capture(),
+                eq(Duration.ofMinutes(15)));
+        PendingUploadTicket ticket = ticketCaptor.getValue();
+        assertThat(ticket.bucket()).isEqualTo("yozora-public");
+        assertThat(stagingKeyCaptor.getValue()).isEqualTo("staging/" + ticket.objectKey());
     }
 
     @Test
-    void completeUploadMarksFailedWhenMagicInspectionRejectsContent() {
+    void completeUploadDeletesTicketWithoutInsertingFileWhenMagicInspectionRejects() {
         AuthAccount user = new AuthAccount(1001L, AccountType.USER, "USER");
-        FileObject uploading = buildUploadingFile(5001L, user);
-        when(fileObjectMapper.selectById(5001L)).thenReturn(uploading);
+        PendingUploadTicket ticket = buildTicket(5001L, user, TimeUtils.utcNow().plusMinutes(10));
+        String ticketKey = FileRedisConstants.uploadTicketKey(5001L);
+        when(fileObjectMapper.selectById(5001L)).thenReturn(null);
+        when(redisHelper.getJson(ticketKey, PendingUploadTicket.class)).thenReturn(Optional.of(ticket));
         when(objectStorageService.headObject(eq("yozora-private"), any()))
                 .thenReturn(Optional.of(new StoredObjectMeta(2048L, "image/png", "\"etag-1\"")));
         when(fileContentInspector.inspectAndVerify(eq("yozora-private"), any(), eq(FileType.PNG), eq("\"etag-1\"")))
                 .thenThrow(new BusinessException(FileApiCode.FILE_CONTENT_INVALID));
-        when(fileObjectMapper.update(eq(null), any())).thenReturn(1);
 
         assertThatThrownBy(() -> fileUploadService.completeUpload(5001L, user))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(FileApiCode.FILE_CONTENT_INVALID);
         verify(objectStorageService, never()).copyObject(any(), any(), any(), any(), any(), any());
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<LambdaUpdateWrapper<FileObject>> updateCaptor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
-        verify(fileObjectMapper).update(eq(null), updateCaptor.capture());
-        LambdaUpdateWrapper<FileObject> updateWrapper = updateCaptor.getValue();
-        assertThat(updateWrapper.getSqlSet()).contains("status");
-        assertThat(updateWrapper.getSqlSegment()).contains("id", "status");
-        assertThat(updateWrapper.getParamNameValuePairs().values())
-                .contains(5001L, FileStatus.UPLOADING, FileStatus.FAILED);
+        verify(fileObjectMapper, never()).insert(any(FileObject.class));
+        verify(redisHelper).delete(ticketKey);
     }
 
     @Test
-    void completeUploadCopiesAndTransitionsFileToAvailable() {
+    void completeUploadCopiesAndInsertsAvailableFile() {
         AuthAccount user = new AuthAccount(1001L, AccountType.USER, "USER");
-        FileObject uploading = buildUploadingFile(5002L, user);
-        when(fileObjectMapper.selectById(5002L)).thenReturn(uploading);
+        PendingUploadTicket ticket = buildTicket(5002L, user, TimeUtils.utcNow().plusMinutes(10));
+        String ticketKey = FileRedisConstants.uploadTicketKey(5002L);
+        when(fileObjectMapper.selectById(5002L)).thenReturn(null);
+        when(redisHelper.getJson(ticketKey, PendingUploadTicket.class)).thenReturn(Optional.of(ticket));
         when(objectStorageService.headObject(eq("yozora-private"), any()))
                 .thenReturn(Optional.of(new StoredObjectMeta(2048L, "image/png", "\"etag-src\"")));
         when(fileContentInspector.inspectAndVerify(eq("yozora-private"), any(), eq(FileType.PNG), eq("\"etag-src\"")))
@@ -169,7 +167,6 @@ class FileUploadServiceTest {
         when(objectStorageService.copyObject(
                 eq("yozora-private"), any(), eq("yozora-public"), eq("images/5002.png"), eq("image/png"), eq("\"etag-src\"")))
                 .thenReturn("\"etag-dst\"");
-        when(fileObjectMapper.update(eq(null), any())).thenReturn(1);
         when(objectStorageService.resolveAccessUrl(
                 FileStatus.AVAILABLE, FileVisibility.PUBLIC, "yozora-public", "images/5002.png", false))
                 .thenReturn("http://localhost:9000/yozora-public/images/5002.png");
@@ -178,15 +175,20 @@ class FileUploadServiceTest {
 
         assertThat(result.status()).isEqualTo(FileStatus.AVAILABLE);
         assertThat(result.url()).isEqualTo("http://localhost:9000/yozora-public/images/5002.png");
+
+        ArgumentCaptor<FileObject> insertedCaptor = ArgumentCaptor.forClass(FileObject.class);
+        verify(fileObjectMapper).insert(insertedCaptor.capture());
+        assertThat(insertedCaptor.getValue().getStatus()).isEqualTo(FileStatus.AVAILABLE);
+        assertThat(insertedCaptor.getValue().getEtag()).isEqualTo("etag-dst");
+        verify(redisHelper).delete(ticketKey);
     }
 
     @Test
-    void completeUploadMarksExpiredWhenPresignWindowElapsed() {
+    void completeUploadRejectsWhenTicketExpiredOrMissing() {
         AuthAccount user = new AuthAccount(1001L, AccountType.USER, "USER");
-        FileObject expired = buildUploadingFile(5003L, user);
-        expired.setExpiresAt(TimeUtils.utcNow().minusMinutes(1));
-        when(fileObjectMapper.selectById(5003L)).thenReturn(expired);
-        when(fileObjectMapper.update(eq(null), any())).thenReturn(1);
+        String ticketKey = FileRedisConstants.uploadTicketKey(5003L);
+        when(fileObjectMapper.selectById(5003L)).thenReturn(null);
+        when(redisHelper.getJson(ticketKey, PendingUploadTicket.class)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> fileUploadService.completeUpload(5003L, user))
                 .isInstanceOf(BusinessException.class)
@@ -195,20 +197,18 @@ class FileUploadServiceTest {
         verify(objectStorageService, never()).headObject(any(), any());
     }
 
-    private static FileObject buildUploadingFile(Long id, AuthAccount owner) {
-        FileObject file = new FileObject();
-        file.setId(id);
-        file.setCategory(FileCategory.IMAGE);
-        file.setVisibility(FileVisibility.PUBLIC);
-        file.setBucket("yozora-public");
-        file.setObjectKey("images/" + id + ".png");
-        file.setOriginalName("cover.png");
-        file.setContentType("image/png");
-        file.setFileSize(2048L);
-        file.setStatus(FileStatus.UPLOADING);
-        file.setUploaderId(owner.accountId());
-        file.setUploaderType(owner.accountType());
-        file.setExpiresAt(TimeUtils.utcNow().plusMinutes(10));
-        return file;
+    private static PendingUploadTicket buildTicket(Long id, AuthAccount owner, java.time.OffsetDateTime expiresAt) {
+        return new PendingUploadTicket(
+                id,
+                FileCategory.IMAGE,
+                FileVisibility.PUBLIC,
+                "yozora-public",
+                "images/" + id + ".png",
+                "cover.png",
+                "image/png",
+                2048L,
+                owner.accountId(),
+                owner.accountType(),
+                expiresAt);
     }
 }

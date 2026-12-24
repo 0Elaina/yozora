@@ -131,7 +131,7 @@ class MultipartCompleteServiceTest {
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(FileApiCode.FILE_CONTENT_INVALID);
         verify(objectStorageService).deleteObjectQuietly("yozora-private", "videos/900.mp4");
-        verify(multipartSessionSupport).markTerminalStatus(eq(900L), eq(UploadSessionStatus.FAILED), any());
+        verify(multipartSessionSupport).deleteInitiatedSession(900L);
     }
 
     @Test

@@ -157,14 +157,14 @@ public class MultipartUploadService {
                 session.getObjectKey(),
                 session.getUploadId()).orElse(null);
 
-        // 远端上传会话不存在时补查目标对象：已合并则保留会话供重试确认，未合并才收敛为已过期
+        // 远端上传会话不存在时补查目标对象：已合并则保留会话供重试确认，未合并才清理本地会话并返回过期
         if (uploadedPartMetas == null) {
             if (objectStorageService.headObject(session.getBucket(), session.getObjectKey()).isPresent()) {
                 log.warn("远端分片会话已不存在但目标对象已合并，保留会话等待重试合片确认: sessionId={}, bucket={}, objectKey={}",
                         sessionId, session.getBucket(), session.getObjectKey());
                 throw new BusinessException(FileApiCode.FILE_INVALID_STATUS, "分片对象已合并待确认，请直接重试合片确认");
             }
-            multipartSessionSupport.expireSession(session, false);
+            multipartSessionSupport.abortAndDeleteSession(session, false);
             throw new BusinessException(FileApiCode.FILE_UPLOAD_EXPIRED);
         }
 
@@ -178,59 +178,40 @@ public class MultipartUploadService {
      * @param authAccount 当前认证账号信息
      */
     public void abortUpload(Long sessionId, AuthAccount authAccount) {
-        // 校验会话存在性及当前账号的归属权
         FileUploadSession session = multipartSessionSupport.requireOwnedSession(sessionId, authAccount);
-        // 会话已处于中止状态时直接幂等返回
-        if (session.getStatus() == UploadSessionStatus.ABORTED) {
-            log.debug("分片上传会话已中止，幂等返回: sessionId={}", sessionId);
-            return;
-        }
-
-        // 校验会话是否处于允许中止的已初始化状态
         if (session.getStatus() != UploadSessionStatus.INITIATED) {
             log.warn("当前分片上传会话状态不允许中止: sessionId={}, status={}", sessionId, session.getStatus());
             throw new BusinessException(FileApiCode.FILE_INVALID_STATUS);
         }
 
-        // 调用对象存储服务中止远端分片上传任务
         multipartStorageService.abortMultipartUpload(
                 session.getBucket(),
                 session.getObjectKey(),
                 session.getUploadId());
-        // 将本地会话状态 CAS 更新为已中止
-        int updated = multipartSessionSupport.markTerminalStatus(
-                sessionId,
-                UploadSessionStatus.ABORTED,
-                TimeUtils.utcNow());
-        if (updated > 0) {
-            log.info("已中止分片上传会话: sessionId={}, uploaderId={}, objectKey={}", sessionId, authAccount.accountId(),
-                    session.getObjectKey());
+        int deleted = multipartSessionSupport.deleteInitiatedSession(sessionId);
+        if (deleted > 0) {
+            log.info("已中止并清理分片上传会话: sessionId={}, uploaderId={}, objectKey={}",
+                    sessionId, authAccount.accountId(), session.getObjectKey());
             return;
         }
 
-        // 更新未生效时回查最新状态以处理并发中止场景
         FileUploadSession latest = fileUploadSessionMapper.selectById(sessionId);
-        if (latest != null && latest.getStatus() == UploadSessionStatus.ABORTED) {
+        if (latest == null) {
             log.debug("并发中止分片上传会话已完成，幂等返回: sessionId={}", sessionId);
             return;
         }
-
         throw new BusinessException(FileApiCode.FILE_INVALID_STATUS);
     }
 
     private FileUploadSession requireActiveSession(Long sessionId, AuthAccount authAccount) {
         FileUploadSession session = multipartSessionSupport.requireOwnedSession(sessionId, authAccount);
-        if (session.getStatus() == UploadSessionStatus.EXPIRED) {
-            throw new BusinessException(FileApiCode.FILE_UPLOAD_EXPIRED);
-        }
-
         if (session.getStatus() != UploadSessionStatus.INITIATED) {
             log.warn("当前分片上传会话状态不允许操作: sessionId={}, status={}", sessionId, session.getStatus());
             throw new BusinessException(FileApiCode.FILE_INVALID_STATUS);
         }
 
         if (session.isExpired(TimeUtils.utcNow())) {
-            multipartSessionSupport.expireSession(session, true);
+            multipartSessionSupport.abortAndDeleteSession(session, true);
             throw new BusinessException(FileApiCode.FILE_UPLOAD_EXPIRED);
         }
         return session;
