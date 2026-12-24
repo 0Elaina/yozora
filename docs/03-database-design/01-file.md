@@ -24,7 +24,7 @@
 | `status` | `VARCHAR(32)` | `NOT NULL` | 文件生命周期状态：`AVAILABLE`=可用，`DELETED`=已逻辑删除 |
 | `uploader_id` | `BIGINT` | `NOT NULL` | 上传者账号 ID |
 | `uploader_type` | `VARCHAR(32)` | `NOT NULL` | 上传者账号类型：`USER`=普通用户，`ADMIN`=管理员 |
-| `bound_at` | `TIMESTAMPTZ` | — | 业务认领绑定时间（UTC，为空表示尚未被业务认领，超时由定时任务逻辑删除） |
+| `bound_at` | `TIMESTAMPTZ` | — | 业务认领绑定时间（UTC，为空表示尚未被业务认领，超时由定时任务逻辑删除；每次 `batch-claim` 均刷新最新时间，兼作异步清理防重绑误删围栏） |
 | `deleted_at` | `TIMESTAMPTZ` | — | 逻辑删除时间（UTC） |
 | `purged_at` | `TIMESTAMPTZ` | — | 底层对象存储物理清理完成时间（UTC，未清理前为空） |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
@@ -204,7 +204,7 @@ COMMENT ON COLUMN file_upload_sessions.updated_at IS '更新时间 (UTC)';
 | `event_type` | `VARCHAR(128)` | `NOT NULL` | 事件类型标识（如 `VIDEO_TRANSCODE_FINISHED`） |
 | `payload` | `JSONB` | `NOT NULL` | JSON 事件载荷 |
 | `request_id` | `VARCHAR(64)` | — | 写入时捕获的链路追踪 `X-Request-Id` |
-| `status` | `VARCHAR(16)` | `NOT NULL, DEFAULT 'PENDING'` | 投递状态：`PENDING`=待投递，`SENT`=已确认投递，`DEAD`=超重试上限 |
+| `status` | `VARCHAR(16)` | `NOT NULL, DEFAULT 'PENDING'` | 投递状态：`PENDING`=待投递（失败时按指数退避封顶重试并结合租约 CAS 围栏自愈，超告警阈值记 `ERROR` 日志），`SENT`=已确认投递 |
 | `retry_count` | `INTEGER` | `NOT NULL, DEFAULT 0` | 累计重试次数 |
 | `next_retry_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 下次允许投递或短事务租约到期时间（UTC） |
 | `last_error` | `VARCHAR(500)` | — | 最近一次投递失败摘要 |

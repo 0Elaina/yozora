@@ -413,7 +413,7 @@ COMMENT ON COLUMN episodes.updated_at IS '更新时间 (UTC)';
 | `episode_id` | `BIGINT` | `NOT NULL` | 所属分集 ID（逻辑关联 `episodes.id`） |
 | `source_file_id` | `BIGINT` | `NOT NULL` | 私有原片文件 ID（逻辑关联 `yozora_file.file_objects.id`） |
 | `attempt_count` | `INTEGER` | `NOT NULL, DEFAULT 1` | 累计转码尝试次数（每次重试递增 1，兼作回调防乱序围栏版本号） |
-| `output_prefix` | `VARCHAR(512)` | `NOT NULL` | 公开桶 HLS 转码产物目录前缀（格式 `hls/yyyy/MM/<videoId>/`，固定以 `/` 结尾） |
+| `output_prefix` | `VARCHAR(512)` | `NOT NULL` | 公开桶 HLS 转码产物父目录前缀（格式 `hls/yyyy/MM/<videoId>/`，固定以 `/` 结尾；单次转码写入其下不可变子目录 `<executionId>/`，废弃时按父前缀整体清理） |
 | `status` | `VARCHAR(32)` | `NOT NULL, DEFAULT 'PROCESSING'` | 视频处理状态：`PROCESSING`=转码中，`READY`=已就绪，`FAILED`=转码失败 |
 | `duration_seconds` | `INTEGER` | | 视频实际时长（秒，由转码探针产出，作为分集时长唯一数据源） |
 | `source_width` | `INTEGER` | | 原片宽度（像素） |
@@ -666,7 +666,7 @@ COMMENT ON COLUMN episode_external_mappings.updated_at IS '更新时间 (UTC)';
 | `event_type` | `VARCHAR(128)` | `NOT NULL` | 事件类型标识（如 `VIDEO_TRANSCODE_REQUESTED`、`MEDIA_CLEANUP_REQUESTED`） |
 | `payload` | `JSONB` | `NOT NULL` | JSON 事件载荷 |
 | `request_id` | `VARCHAR(64)` | — | 写入时捕获的链路追踪 `X-Request-Id` |
-| `status` | `VARCHAR(16)` | `NOT NULL, DEFAULT 'PENDING'` | 投递状态：`PENDING`=待投递，`SENT`=已确认投递，`DEAD`=超重试上限 |
+| `status` | `VARCHAR(16)` | `NOT NULL, DEFAULT 'PENDING'` | 投递状态：`PENDING`=待投递（失败时按指数退避封顶重试并结合租约 CAS 围栏自愈，超告警阈值记 `ERROR` 日志），`SENT`=已确认投递 |
 | `retry_count` | `INTEGER` | `NOT NULL, DEFAULT 0` | 累计重试次数 |
 | `next_retry_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 下次允许投递或短事务租约到期时间（UTC） |
 | `last_error` | `VARCHAR(500)` | — | 最近一次投递失败摘要 |

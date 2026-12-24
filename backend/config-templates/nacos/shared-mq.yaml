@@ -26,10 +26,11 @@ yozora:
     enabled: true
     poll-interval: 5s
     cleanup-interval: 1h
-    lease-duration: 60s
+    lease-duration: 120s
     confirm-timeout: 5s
     base-retry-delay: 5s
     max-retry-delay: 15m
     retention-period: 7d
-    batch-size: 50
-    max-retries: 8
+    batch-size: 20
+    alert-retry-threshold: 8
+    max-consecutive-failures: 3
