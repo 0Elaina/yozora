@@ -113,12 +113,22 @@ proc_matches_jar() {
   tr '\0' '\n' < "${cmdline_file}" 2>/dev/null | grep -Fqx -- "${expected_jar}"
 }
 
+proc_matches_identity() {
+  local pid="$1"
+  local expected_ticks="$2"
+  local expected_jar="$3"
+  [[ -n "${pid}" && -n "${expected_ticks}" && -n "${expected_jar}" ]] || return 1
+  kill -0 "${pid}" 2>/dev/null || return 1
+  local current_ticks=""
+  current_ticks="$(read_proc_start_ticks "${pid}" || true)"
+  [[ "${current_ticks}" == "${expected_ticks}" ]] && proc_matches_jar "${pid}" "${expected_jar}"
+}
+
 write_pid_record() {
   local svc="$1"
   local pid="$2"
-  local jar="$3"
-  local start_ticks
-  start_ticks="$(read_proc_start_ticks "${pid}" || true)"
+  local start_ticks="$3"
+  local jar="$4"
   printf '%s|%s|%s\n' "${pid}" "${start_ticks}" "${jar}" > "$(pid_file_of "${svc}")"
 }
 
@@ -133,19 +143,7 @@ read_live_pid() {
   local pid="" expected_ticks="" expected_jar=""
   IFS='|' read -r pid expected_ticks expected_jar < "${pf}" || true
 
-  if [[ -z "${pid}" || -z "${expected_ticks}" || -z "${expected_jar}" ]]; then
-    rm -f "${pf}"
-    return 1
-  fi
-
-  if ! kill -0 "${pid}" 2>/dev/null; then
-    rm -f "${pf}"
-    return 1
-  fi
-
-  local current_ticks=""
-  current_ticks="$(read_proc_start_ticks "${pid}" || true)"
-  if [[ "${current_ticks}" != "${expected_ticks}" ]] || ! proc_matches_jar "${pid}" "${expected_jar}"; then
+  if ! proc_matches_identity "${pid}" "${expected_ticks}" "${expected_jar}"; then
     rm -f "${pf}"
     return 1
   fi
@@ -205,23 +203,65 @@ start_services() {
     build_backend
   fi
 
-  local started=()
+  local started_records=()
   local managed_targets=()
   local java_opts=()
   read -r -a java_opts <<< "${JAVA_OPTS_STR}"
 
   rollback_started() {
-    if [[ ${#started[@]} -gt 0 ]]; then
-      echo "" >&2
-      echo "[WARN] 启动失败或被中断，正在回收本次拉起的服务: ${started[*]}" >&2
-      local to_rollback=("${started[@]}")
-      started=()
-      stop_services "${to_rollback[@]}" || true
+    if [[ ${#started_records[@]} -eq 0 ]]; then
+      return 0
     fi
+    local to_rollback=("${started_records[@]}")
+    started_records=()
+    echo "" >&2
+    echo "[WARN] 启动失败或被中断，正在回收本次拉起的 ${#to_rollback[@]} 个服务..." >&2
+
+    local entry
+    for entry in "${to_rollback[@]}"; do
+      local r_svc="" r_pid="" r_ticks="" r_jar=""
+      IFS='|' read -r r_svc r_pid r_ticks r_jar <<< "${entry}"
+      if proc_matches_identity "${r_pid}" "${r_ticks}" "${r_jar}"; then
+        kill -TERM "${r_pid}" 2>/dev/null || true
+      fi
+    done
+
+    local rb_deadline=$((SECONDS + 15))
+    local remaining=("${to_rollback[@]}")
+    while [[ ${#remaining[@]} -gt 0 ]]; do
+      local next_remaining=()
+      for entry in "${remaining[@]}"; do
+        local r_svc="" r_pid="" r_ticks="" r_jar=""
+        IFS='|' read -r r_svc r_pid r_ticks r_jar <<< "${entry}"
+        if proc_matches_identity "${r_pid}" "${r_ticks}" "${r_jar}"; then
+          next_remaining+=("${entry}")
+        else
+          rm -f "$(pid_file_of "${r_svc}")"
+        fi
+      done
+      remaining=("${next_remaining[@]}")
+      if [[ ${#remaining[@]} -eq 0 ]]; then
+        break
+      fi
+      if ((SECONDS >= rb_deadline)); then
+        for entry in "${remaining[@]}"; do
+          local r_svc="" r_pid="" r_ticks="" r_jar=""
+          IFS='|' read -r r_svc r_pid r_ticks r_jar <<< "${entry}"
+          if proc_matches_identity "${r_pid}" "${r_ticks}" "${r_jar}"; then
+            kill -KILL "${r_pid}" 2>/dev/null || true
+          fi
+          rm -f "$(pid_file_of "${r_svc}")"
+        done
+        break
+      fi
+      sleep 1
+    done
   }
 
-  trap 'rollback_started; exit 130' INT TERM
+  trap 'rollback_started' EXIT
+  trap 'exit 130' INT TERM
 
+  cd "${BACKEND_DIR}"
   for svc in "${targets[@]}"; do
     local port="${SERVICE_PORTS[${svc}]}"
     local pid=""
@@ -239,21 +279,17 @@ start_services() {
     jar="$(find_service_jar "${svc}")"
     if [[ -z "${jar}" ]]; then
       echo "[ERROR] 未找到 ${svc} 的可执行 JAR" >&2
-      rollback_started
-      trap - INT TERM
       exit 1
     fi
 
     local clog
     clog="$(console_log_of "${svc}")"
-    local launched_pid=""
-    (
-      cd "${BACKEND_DIR}"
-      nohup java "${java_opts[@]}" -jar "${jar}" > "${clog}" 2>&1 < /dev/null &
-      write_pid_record "${svc}" "$!" "${jar}"
-    )
-    launched_pid="$(cut -d'|' -f1 "$(pid_file_of "${svc}")" 2>/dev/null || true)"
-    started+=("${svc}")
+    nohup java "${java_opts[@]}" -jar "${jar}" > "${clog}" 2>&1 < /dev/null &
+    local launched_pid=$!
+    local start_ticks=""
+    start_ticks="$(read_proc_start_ticks "${launched_pid}" || true)"
+    started_records+=("${svc}|${launched_pid}|${start_ticks}|${jar}")
+    write_pid_record "${svc}" "${launched_pid}" "${start_ticks}" "${jar}"
     managed_targets+=("${svc}")
     echo "[START] ${svc} (PID=${launched_pid}, port=${port})"
   done
@@ -278,8 +314,6 @@ start_services() {
       if [[ "${is_managed}" == "true" ]] && ! read_live_pid "${svc}" >/dev/null; then
         echo "[ERROR] ${svc} 启动失败或已异常退出，最近日志如下：" >&2
         tail -n 30 "$(console_log_of "${svc}")" >&2 || true
-        rollback_started
-        trap - INT TERM
         exit 1
       fi
 
@@ -297,14 +331,13 @@ start_services() {
     if ((SECONDS >= deadline)); then
       echo "[ERROR] 以下服务在 ${HEALTH_TIMEOUT_SECONDS}s 内未就绪: ${pending[*]}" >&2
       echo "可使用 ./backend/scripts/dev.sh logs <服务名> 排查详情" >&2
-      rollback_started
-      trap - INT TERM
       exit 1
     fi
     sleep 1
   done
 
-  trap - INT TERM
+  started_records=()
+  trap - EXIT INT TERM
   echo ""
   print_status
   echo "聚合文档: http://localhost:8080/swagger-ui.html"
