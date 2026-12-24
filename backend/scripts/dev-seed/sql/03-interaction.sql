@@ -3,6 +3,7 @@
 BEGIN;
 
 TRUNCATE TABLE
+    outbox_events,
     content_likes,
     comments,
     anime_reviews,

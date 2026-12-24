@@ -168,7 +168,7 @@ COMMENT ON COLUMN tags.updated_at IS '更新时间 (UTC)';
 | N:1（无外键） | `categories`（同库 `yozora_anime`） | `animes.category_id` → `categories.id` | 每部番剧归属一个主分类 |
 | N:M（无外键） | `tags`（经由 `anime_tags`） | `animes.id` → `anime_tags.anime_id` | 一部番剧可关联最多 20 个标签 |
 | 1:N（无外键） | `episodes`（同库 `yozora_anime`） | `animes.id` → `episodes.anime_id` | 番剧逻辑删除时事务内级联逻辑删除关联分集 |
-| N:1（跨库逻辑引用） | `yozora-file` / `file_objects` | `cover_file_id`、`banner_file_id` | 关联公开图片资产，替换或逻辑删除番剧后静默触发旧文件逻辑删除 |
+| 1:1（跨库逻辑引用） | `yozora-file` / `file_objects` | `cover_file_id`、`banner_file_id` | 独占关联公开图片资产，替换或逻辑删除番剧时同事务写入 Outbox 通知回收旧文件 |
 
 **建表 SQL**
 
@@ -656,7 +656,7 @@ COMMENT ON COLUMN episode_external_mappings.updated_at IS '更新时间 (UTC)';
 
 ## outbox_events 表
 
-通用事务发件箱事件表（由 `yozora-common-outbox` 统一读写与中继），保证 `yozora-anime` 在更新 `episode_videos` 时与投递 `VideoTranscodeRequestedEvent`、`MediaCleanupRequestedEvent` 的原子一致性。
+通用事务发件箱事件表（由 `yozora-common-outbox` 统一读写与中继），保证 `yozora-anime` 在变更番剧/分类/标签/分集与 `episode_videos` 时，与投递 `AnimeChangedEvent`、`VideoTranscodeRequestedEvent`、`MediaCleanupRequestedEvent` 的原子一致性。
 
 **字段**
 
@@ -665,7 +665,7 @@ COMMENT ON COLUMN episode_external_mappings.updated_at IS '更新时间 (UTC)';
 | `id` | `BIGINT` | `PK` | 主键 ID（应用层雪花算法生成，复用为 AMQP `messageId`） |
 | `exchange` | `VARCHAR(128)` | `NOT NULL` | 目标 RabbitMQ 交换机 |
 | `routing_key` | `VARCHAR(128)` | `NOT NULL` | 目标路由键 |
-| `event_type` | `VARCHAR(128)` | `NOT NULL` | 事件类型标识（如 `VIDEO_TRANSCODE_REQUESTED`、`MEDIA_CLEANUP_REQUESTED`） |
+| `event_type` | `VARCHAR(128)` | `NOT NULL` | 事件类型标识（如 `ANIME_CHANGED`、`VIDEO_TRANSCODE_REQUESTED`、`MEDIA_CLEANUP_REQUESTED`） |
 | `payload` | `JSONB` | `NOT NULL` | JSON 事件载荷 |
 | `request_id` | `VARCHAR(64)` | — | 写入时捕获的链路追踪 `X-Request-Id` |
 | `status` | `VARCHAR(16)` | `NOT NULL, DEFAULT 'PENDING'` | 投递状态：`PENDING`=待投递（失败时按指数退避封顶重试并结合租约 CAS 围栏自愈，超告警阈值记 `ERROR` 日志），`SENT`=已确认投递 |
@@ -686,7 +686,7 @@ COMMENT ON COLUMN episode_external_mappings.updated_at IS '更新时间 (UTC)';
 
 | 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
 | :--- | :--- | :--- | :--- |
-| 异步事件投递（无外键） | RabbitMQ `yozora.file.work` | `exchange`, `routing_key` | 中继按 Broker Confirm 确认后标 `SENT`，由 `yozora-file` 无状态 Worker 消费 |
+| 异步事件投递（无外键） | RabbitMQ `yozora.anime.events` / `yozora.file.work` | `exchange`, `routing_key` | 中继按 Broker Confirm 确认后标 `SENT`，分别由 `yozora-search` 与 `yozora-file` 幂等消费 |
 
 **建表 SQL**
 
