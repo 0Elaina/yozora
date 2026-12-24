@@ -21,10 +21,14 @@ export function RequireUserAuth() {
   return <Outlet />;
 }
 
-/** C 端访客专属路由（登录/注册页）：已登录时自动回跳至目标页 */
+/** C 端访客专属路由（登录/注册页）：等待冷启动续期完成后再放行，已登录则自动回跳 */
 export function GuestOnlyRoute() {
   const status = useWebAuth((state) => state.status);
   const [searchParams] = useSearchParams();
+
+  if (status === "hydrating") {
+    return <PageLoading />;
+  }
 
   if (status === "authenticated") {
     const target = sanitizeRedirectPath(searchParams.get("redirect"), "/");

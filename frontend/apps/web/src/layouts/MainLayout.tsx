@@ -85,11 +85,15 @@ export function MainLayout() {
   }, []);
 
   const logoutMutation = useMutation({
+    meta: { silentError: true },
     mutationFn: () => webAuthApi.logout(),
-    onSettled() {
+    onSuccess() {
       webAuthStore.getState().clearSession(true);
       void webQueryClient.invalidateQueries();
       toast.success("已退出登录");
+    },
+    onError() {
+      toast.error("退出失败，当前会话可能仍有效，请重试");
     },
   });
 

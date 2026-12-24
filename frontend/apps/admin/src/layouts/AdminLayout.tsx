@@ -144,11 +144,15 @@ export function AdminLayout() {
   const match = findAdminNavMatch(location.pathname);
 
   const logoutMutation = useMutation({
+    meta: { silentError: true },
     mutationFn: () => adminAuthApi.logout(),
-    onSettled() {
+    onSuccess() {
       adminAuthStore.getState().clearSession(true);
       adminQueryClient.clear();
       toast.success("已退出登录");
+    },
+    onError() {
+      toast.error("退出失败，当前会话可能仍有效，请重试");
     },
   });
 

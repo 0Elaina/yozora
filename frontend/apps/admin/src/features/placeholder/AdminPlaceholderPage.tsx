@@ -1,29 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@yozora/ui/components/badge";
 import { Button } from "@yozora/ui/components/button";
 import { StateView } from "@yozora/ui/components/state-view";
 import { ArrowUpRight, SearchX } from "lucide-react";
 import { motion } from "motion/react";
-import { useEffect } from "react";
 import { Link } from "react-router";
 import { ADMIN_NAV_GROUPS, type AdminNavItem } from "@/layouts/nav-config";
-import { adminAuthApi, adminAuthStore, useAdminAuth } from "@/lib/client";
+import { useAdminAuth } from "@/lib/client";
 
 export function AdminDashboardPlaceholder() {
   const account = useAdminAuth((state) => state.account);
-
-  const meQuery = useQuery({
-    queryKey: ["admin", "auth", "me"],
-    queryFn: () => adminAuthApi.getMe(),
-  });
-
-  useEffect(() => {
-    if (meQuery.data) {
-      adminAuthStore.getState().setAccount(meQuery.data);
-    }
-  }, [meQuery.data]);
-
-  const currentAccount = meQuery.data ?? account;
 
   return (
     <div className="space-y-8">
@@ -39,14 +24,14 @@ export function AdminDashboardPlaceholder() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">统计图表建设中</p>
         </div>
-        {currentAccount && (
+        {account && (
           <div className="flex items-center gap-2 rounded-full border border-border/70 bg-muted/45 px-3.5 py-1.5 text-sm">
-            <span className="font-medium">{currentAccount.nickname}</span>
+            <span className="font-medium">{account.nickname}</span>
             <span className="font-mono text-xs text-muted-foreground">
-              @{currentAccount.username}
+              @{account.username}
             </span>
             <Badge variant="secondary" className="font-mono text-[11px]">
-              {currentAccount.role}
+              {account.role}
             </Badge>
           </div>
         )}
