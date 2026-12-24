@@ -102,8 +102,7 @@ CREATE TABLE tags (
     sort_order INTEGER NOT NULL DEFAULT 0,
     status VARCHAR(32) NOT NULL DEFAULT 'ENABLED',
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uk_episode_videos_source_file UNIQUE (source_file_id)
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE UNIQUE INDEX uk_tags_name_lower ON tags (LOWER(name));
@@ -196,8 +195,7 @@ CREATE TABLE animes (
     publish_status VARCHAR(32) NOT NULL DEFAULT 'DRAFT',
     deleted_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uk_episode_videos_source_file UNIQUE (source_file_id)
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX idx_animes_public_latest ON animes (
@@ -367,8 +365,7 @@ CREATE TABLE episodes (
     publish_status VARCHAR(32) NOT NULL DEFAULT 'DRAFT',
     deleted_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uk_episode_videos_source_file UNIQUE (source_file_id)
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE UNIQUE INDEX uk_episodes_anime_type_number ON episodes (
@@ -447,7 +444,7 @@ COMMENT ON COLUMN episodes.updated_at IS '更新时间 (UTC)';
 | 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
 | :--- | :--- | :--- | :--- |
 | N:1（无外键） | `episodes`（同库 `yozora_anime`） | `episode_videos.episode_id` → `episodes.id` | 每个视频版本归属一个分集，生效版本由 `episodes.active_video_id` 指向 |
-| N:1（跨库逻辑引用） | `yozora-file` / `file_objects` | `episode_videos.source_file_id` → `file_objects.id` | 一对一独占关联私有原片资产，废弃锁定后直接通过 Outbox 通知清理 |
+| 1:1（跨库逻辑引用） | `yozora-file` / `file_objects` | `episode_videos.source_file_id` → `file_objects.id` | 一对一独占关联私有原片资产，废弃锁定后直接通过 Outbox 通知清理 |
 
 **建表 SQL**
 

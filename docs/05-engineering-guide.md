@@ -86,15 +86,18 @@
 - **网络信任边界与端口绑定**：`yozora-gateway`（`8080`）为唯一对外 HTTP 入口；5 个业务服务（`8081`~`8085`）信任网关验签后透传的 `X-Account-*` 身份头，本地开发默认在 `application.yml` 绑定 `server.address: ${SERVER_ADDRESS:127.0.0.1}` 与 `spring.cloud.nacos.discovery.ip: ${NACOS_DISCOVERY_IP:127.0.0.1}` 防止局域网绕过网关直连；容器或服务器部署时按需通过环境变量切换绑定地址并由内网/安全组严格限制仅允许网关与同网段微服务访问业务端口。
 - **本地启动顺序**：`dev-infra` 基础设施（含 `--profile microservice`） → 业务微服务（`user` / `anime` / `file` / `interaction` / `search`） → `yozora-gateway` → 前端应用。
 - **开发环境可重置演示数据（两阶段）**：首次使用前将 `backend/scripts/dev-seed/.env.example` 复制为 `.env.local`（已入 `.gitignore`）并填入本机凭据（或通过命令行环境变量覆盖）：
-  1. **阶段 1（离线重置）**：先确保全部后端服务进程已完全退出，执行 `./backend/scripts/dev-seed/reset-dev-data.sh --yes`。脚本强制校验 `PG_HOST`/`REDIS_HOST` 为本机、Docker 回退仅允许本机 `unix://` daemon 与 `dev_infra_network` 容器、确认无运行中或停机收尾中的 Yozora 进程与监听端口，并前置校验 PG/Redis 鉴权连通后，重置 4 个逻辑库（保留管理员账号与头像引用，旧 `file_objects` 标记为已过宽限期软删待 `yozora-file` 的 `FileCleanupTask` 物理回收，清空 `file_upload_sessions` 且未合并分片依赖 `yozora-file` 启动时在 `auto-init-buckets=true` 下自动配置的私有桶 S3 `AbortIncompleteMultipartUpload` 生命周期规则回收；`yozora_anime` 在单一事务内完成旧 HLS 目录前缀采集、数据重置与清理事件写入 `outbox_events`，待服务启动后经媒体清理链路自动回收公开桶旧 HLS）并安全清理 `yozora:*` 缓存。
+  1. **阶段 1（离线重置）**：先确保全部后端服务进程已完全退出（并确认 `yozora-file.dlq` 无历史遗留的旧清理死信，尤其是使用 `--keep-files` 时，避免重置后误重放旧清理消息），执行 `./backend/scripts/dev-seed/reset-dev-data.sh --yes`。脚本强制校验 `PG_HOST`/`REDIS_HOST` 为本机、Docker 回退仅允许本机 `unix://` daemon 与 `dev_infra_network` 容器、确认无运行中或停机收尾中的 Yozora 进程与监听端口，并前置校验 PG/Redis 鉴权连通后，重置 4 个逻辑库（保留管理员账号与头像引用，旧 `file_objects` 标记为已过宽限期软删待 `yozora-file` 的 `FileCleanupTask` 物理回收，清空 `file_upload_sessions` 且未合并分片依赖 `yozora-file` 启动时在 `auto-init-buckets=true` 下自动配置的私有桶 S3 `AbortIncompleteMultipartUpload` 生命周期规则回收；`yozora_anime` 在单一事务内完成旧 HLS 目录前缀采集、数据重置与清理事件写入 `outbox_events`，待服务启动后经媒体清理链路自动回收公开桶旧 HLS）并安全清理 `yozora:*` 缓存。
   2. **阶段 2（在线灌入与重建）**：启动后端服务与网关后，执行 `./backend/scripts/dev-seed/seed-media.sh`（仅限本机 `GATEWAY_URL`），自动通过 `ffmpeg` 生成占位封面与 5 秒测试视频走正式接口入 RustFS 并触发 HLS 转码，随后触发 ES 全量重建与排行榜刷新（传 `--reindex-only` 可仅触发索引重建）。
-- **RabbitMQ 死信队列（DLQ）重放流程**：全服务消费端统一通过公共死信交换机 `yozora.dlx` 将重试耗尽消息路由至 `<service-name>.dlq`（例如 `yozora-file.dlq` 承接媒体清理与转码死信，各消费端均幂等）。若因 RustFS 等下游短暂离线导致清理消息进入 `yozora-file.dlq`，待故障恢复后先在管理台（`http://localhost:15672`）确认死信消息的 `x-first-death-queue`（如 `yozora-file.work.media-cleanup.queue`），再启用 RabbitMQ 原生 Shovel 插件一键重放（仅 `yozora-file.dlq` 全为同类待重放消息时适用；混合死信时建议在管理台按消息逐条重发至对应原队列）：
+- **RabbitMQ 死信队列（DLQ）重放流程**：全服务消费端统一通过公共死信交换机 `yozora.dlx` 将重试耗尽消息路由至 `<service-name>.dlq`（例如 `yozora-file.dlq` 承接媒体清理与转码死信，各消费端均幂等）。若因 RustFS 等下游短暂离线导致清理消息进入 `yozora-file.dlq`，待故障恢复后先在管理台（`http://localhost:15672`）确认死信消息的 `x-first-death-queue`（如 `yozora-file.work.media-cleanup.queue`），再启用 RabbitMQ 原生 Shovel 插件一键重放（仅 `yozora-file.dlq` 全为同类待重放消息时适用；混合死信时建议在管理台按消息逐条重发至对应原队列；URI 须使用具备目标 vhost 权限的账号密码，本地 `dev-infra` 默认用户为 `devadmin`，密码见 `backend/config/application-common-dev.yml`，含特殊字符须 URL 编码）：
   ```bash
-  # 在 dev-infra RabbitMQ 容器内一次性启用 Shovel 插件（已启用可跳过）
+  # 1. 在 dev-infra RabbitMQ 容器内一次性启用 Shovel 插件（已启用可跳过）
   docker exec <rabbitmq-container> rabbitmq-plugins enable rabbitmq_shovel rabbitmq_shovel_management
-  # 将 yozora-file.dlq 现有消息一次性重放回媒体清理队列，队列排空后自动停止删除 Shovel
+  # 2. 将 yozora-file.dlq 现有消息一次性重放回媒体清理队列，队列排空后自动停止删除 Shovel
   docker exec <rabbitmq-container> rabbitmqctl set_parameter shovel replay-file-media-cleanup \
-    '{"src-protocol":"amqp091","src-uri":"amqp://localhost","src-queue":"yozora-file.dlq","dest-protocol":"amqp091","dest-uri":"amqp://localhost","dest-queue":"yozora-file.work.media-cleanup.queue","src-delete-after":"queue-length"}'
+    '{"src-protocol":"amqp091","src-uri":"amqp://<RABBITMQ_USER>:<RABBITMQ_PASSWORD>@localhost/%2f","src-queue":"yozora-file.dlq","dest-protocol":"amqp091","dest-uri":"amqp://<RABBITMQ_USER>:<RABBITMQ_PASSWORD>@localhost/%2f","dest-queue":"yozora-file.work.media-cleanup.queue","src-delete-after":"queue-length"}'
+  # 3. 核验 Shovel 运行状态与队列消息数（确认无 auth 报错且 yozora-file.dlq 已转移清空）
+  docker exec <rabbitmq-container> rabbitmqctl shovel_status
+  docker exec <rabbitmq-container> rabbitmqctl list_queues name messages
   ```
 
 ---
