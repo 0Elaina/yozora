@@ -21,6 +21,11 @@ public final class ObjectKeyUtils {
     public static final String STAGING_PREFIX = "staging/";
 
     /**
+     * HLS 转码产物目录根前缀
+     */
+    public static final String HLS_PREFIX = "hls/";
+
+    /**
      * 按文件分类、年月与文件 ID 生成标准对象键
      *
      * @param fileType  文件类型
@@ -138,6 +143,30 @@ public final class ObjectKeyUtils {
             throw new IllegalArgumentException("对象目录前缀不合法: " + prefix);
         }
 
+        return normalized;
+    }
+
+    /**
+     * 规范化并严格校验 HLS 产物目录前缀安全护栏
+     * 强制要求以 hls/ 开头、以 / 结尾、不含路径穿越且至少包含 hls/yyyy/MM/id/ 四级目录，防止误删父级或整桶对象
+     *
+     * @param prefix 原始 HLS 产物目录前缀
+     * @return 校验通过并规范化后的目录前缀
+     */
+    public static String normalizeHlsOutputPrefix(String prefix) {
+        String normalized = normalizeDirectoryPrefix(prefix);
+        if (!normalized.startsWith(HLS_PREFIX)) {
+            throw new IllegalArgumentException("HLS 产物目录前缀必须以 " + HLS_PREFIX + " 开头: " + prefix);
+        }
+        String[] segments = normalized.split("/");
+        if (segments.length < 4) {
+            throw new IllegalArgumentException("HLS 产物目录前缀层级不足，拒绝操作: " + prefix);
+        }
+        for (String segment : segments) {
+            if (!StringUtils.hasText(segment)) {
+                throw new IllegalArgumentException("HLS 产物目录前缀包含空路径段: " + prefix);
+            }
+        }
         return normalized;
     }
 
