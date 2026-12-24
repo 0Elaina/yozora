@@ -4,7 +4,6 @@ import java.time.OffsetDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -12,7 +11,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.anime.common.config.properties.AnimeVideoProperties;
 import com.nep.yozora.anime.episode.constants.EpisodeRedisConstants;
@@ -72,31 +70,15 @@ public class EpisodeVideoCleanupTask {
                 return 0;
             }
 
-            Set<Long> candidateFileIds = new LinkedHashSet<>();
+            Set<Long> deletableFileIds = new LinkedHashSet<>();
             Set<String> prefixes = new LinkedHashSet<>();
             for (EpisodeVideo video : lockedVideos) {
                 if (video.getSourceFileId() != null) {
-                    candidateFileIds.add(video.getSourceFileId());
+                    deletableFileIds.add(video.getSourceFileId());
                 }
                 if (StringUtils.hasText(video.getOutputPrefix())) {
                     prefixes.add(video.getOutputPrefix());
                 }
-            }
-
-            // 仅通知清理无任何未删视频版本复用的私有原片
-            List<Long> deletableFileIds = List.of();
-            if (!candidateFileIds.isEmpty()) {
-                Set<Long> activeReferencedFileIds = episodeVideoMapper.selectList(
-                        new LambdaQueryWrapper<EpisodeVideo>()
-                                .select(EpisodeVideo::getSourceFileId)
-                                .isNull(EpisodeVideo::getDeletedAt)
-                                .in(EpisodeVideo::getSourceFileId, candidateFileIds))
-                        .stream()
-                        .map(EpisodeVideo::getSourceFileId)
-                        .collect(Collectors.toSet());
-                deletableFileIds = candidateFileIds.stream()
-                        .filter(fileId -> !activeReferencedFileIds.contains(fileId))
-                        .toList();
             }
 
             episodeVideoOutboxHelper.publishMediaCleanupRequested(deletableFileIds, prefixes);

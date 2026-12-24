@@ -18,7 +18,8 @@ WHERE output_prefix IS NULL;
 ALTER TABLE episode_videos
     ALTER COLUMN output_prefix SET NOT NULL,
     DROP COLUMN IF EXISTS job_id,
-    DROP COLUMN IF EXISTS cleaned_at;
+    DROP COLUMN IF EXISTS cleaned_at,
+    ADD CONSTRAINT uk_episode_videos_source_file UNIQUE (source_file_id);
 
 CREATE INDEX idx_episode_videos_admin_list ON episode_videos (status, created_at DESC, id DESC)
 WHERE deleted_at IS NULL;

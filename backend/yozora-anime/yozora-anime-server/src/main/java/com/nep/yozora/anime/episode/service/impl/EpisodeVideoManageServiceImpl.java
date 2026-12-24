@@ -68,6 +68,12 @@ public class EpisodeVideoManageServiceImpl implements EpisodeVideoManageService 
             throw new BusinessException(AnimeApiCode.EPISODE_VIDEO_TRANSCODING);
         }
 
+        // 单个私有视频原片仅允许绑定一条视频版本生命周期，禁止跨版本或删后复用
+        if (episodeVideoMapper.exists(new LambdaQueryWrapper<EpisodeVideo>()
+                .eq(EpisodeVideo::getSourceFileId, request.sourceFileId()))) {
+            throw new BusinessException(AnimeApiCode.EPISODE_VIDEO_FILE_INVALID, "该视频源文件已绑定其他视频版本");
+        }
+
         // 事务外校验并原子认领私有视频原片，避免外部 RPC 占用数据库连接
         fileAssetHelper.claimPrivateAsset(
                 request.sourceFileId(),
@@ -93,6 +99,10 @@ public class EpisodeVideoManageServiceImpl implements EpisodeVideoManageService 
                 episodeVideoOutboxHelper.publishTranscodeRequested(videoId, 1, request.sourceFileId(), outputPrefix);
             });
         } catch (DuplicateKeyException ex) {
+            if (episodeVideoMapper.exists(new LambdaQueryWrapper<EpisodeVideo>()
+                    .eq(EpisodeVideo::getSourceFileId, request.sourceFileId()))) {
+                throw new BusinessException(AnimeApiCode.EPISODE_VIDEO_FILE_INVALID, "该视频源文件已绑定其他视频版本");
+            }
             throw new BusinessException(AnimeApiCode.EPISODE_VIDEO_TRANSCODING);
         }
 
@@ -341,16 +351,10 @@ public class EpisodeVideoManageServiceImpl implements EpisodeVideoManageService 
                 throw new BusinessException(AnimeApiCode.EPISODE_VIDEO_DELETE_FORBIDDEN);
             }
 
-            // 仅当原片无其他未删视频版本引用时一并纳入清理，防止误删复用原片
-            List<Long> deletableFileIds = List.of();
-            if (episodeVideo.getSourceFileId() != null) {
-                boolean stillReferenced = episodeVideoMapper.exists(new LambdaQueryWrapper<EpisodeVideo>()
-                        .eq(EpisodeVideo::getSourceFileId, episodeVideo.getSourceFileId())
-                        .isNull(EpisodeVideo::getDeletedAt));
-                if (!stillReferenced) {
-                    deletableFileIds = List.of(episodeVideo.getSourceFileId());
-                }
-            }
+            // 单个私有原片与分集视频版本严格一对一，废弃后可直接纳入清理
+            List<Long> deletableFileIds = episodeVideo.getSourceFileId() != null
+                    ? List.of(episodeVideo.getSourceFileId())
+                    : List.of();
 
             List<String> prefixes = episodeVideo.getOutputPrefix() != null
                     ? List.of(episodeVideo.getOutputPrefix())

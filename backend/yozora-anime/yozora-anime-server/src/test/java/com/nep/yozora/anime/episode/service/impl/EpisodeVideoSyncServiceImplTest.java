@@ -3,11 +3,13 @@ package com.nep.yozora.anime.episode.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -32,6 +35,7 @@ import com.nep.yozora.anime.episode.model.entity.EpisodeVideo;
 import com.nep.yozora.anime.episode.model.enums.EpisodePublishStatus;
 import com.nep.yozora.anime.episode.model.enums.EpisodeVideoStatus;
 import com.nep.yozora.anime.episode.support.EpisodeCacheHelper;
+import com.nep.yozora.anime.episode.support.EpisodeVideoOutboxHelper;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.file.api.model.dto.VideoHlsResultDTO;
 import com.nep.yozora.file.api.model.enums.VideoTranscodeStatus;
@@ -49,6 +53,8 @@ class EpisodeVideoSyncServiceImplTest {
     @Mock
     private EpisodeCacheHelper episodeCacheHelper;
     @Mock
+    private EpisodeVideoOutboxHelper episodeVideoOutboxHelper;
+    @Mock
     private TransactionTemplate transactionTemplate;
 
     private EpisodeVideoSyncServiceImpl syncService;
@@ -64,7 +70,7 @@ class EpisodeVideoSyncServiceImplTest {
     @BeforeEach
     void setUp() {
         syncService = new EpisodeVideoSyncServiceImpl(
-                episodeVideoMapper, episodeMapper, animeMapper, episodeCacheHelper, transactionTemplate);
+                episodeVideoMapper, episodeMapper, animeMapper, episodeCacheHelper, episodeVideoOutboxHelper, transactionTemplate);
     }
 
     @Test
@@ -175,7 +181,7 @@ class EpisodeVideoSyncServiceImplTest {
     }
 
     @Test
-    void syncTranscodeResultIgnoresLateSucceededCallbackAfterTimeoutMarkedFailed() {
+    void syncTranscodeResultIgnoresLateSucceededCallbackAfterTimeoutMarkedFailedAndQueuesCleanup() {
         EpisodeVideo timedOut = new EpisodeVideo();
         timedOut.setId(503L);
         timedOut.setEpisodeId(10L);
@@ -191,18 +197,114 @@ class EpisodeVideoSyncServiceImplTest {
                         .durationSeconds(1440)
                         .sourceWidth(1920)
                         .sourceHeight(1080)
-                        .masterPlaylistKey("hls/2026/12/503/exec1/master.m3u8")
+                        .masterPlaylistKey("hls/2026/12/503/a1b2c3d4e5f6/master.m3u8")
                         .variants(List.of())
                         .build())
                 .finishedAt(TimeUtils.utcNow())
                 .build();
 
         when(episodeVideoMapper.selectOne(any())).thenReturn(timedOut);
+        stubExecuteWithoutResult();
 
         syncService.syncTranscodeResult(lateSucceeded);
 
         verify(episodeVideoMapper, never()).update(eq(null), any());
         verify(episodeMapper, never()).update(eq(null), any());
         verify(episodeCacheHelper, never()).evictByAnime(any(), any(), eq(false));
+        verify(episodeVideoOutboxHelper).publishMediaCleanupRequested(
+                List.of(), List.of("hls/2026/12/503/a1b2c3d4e5f6/"));
+    }
+
+    @Test
+    void syncTranscodeResultQueuesCleanupForDeletedVersionLateSucceededCallback() {
+        VideoTranscodeFinishedEvent deletedSucceeded = VideoTranscodeFinishedEvent.builder()
+                .videoId(504L)
+                .attempt(1)
+                .sourceFileId(100L)
+                .status(VideoTranscodeStatus.SUCCEEDED)
+                .result(VideoHlsResultDTO.builder()
+                        .durationSeconds(1440)
+                        .masterPlaylistKey("hls/2026/12/504/deadbeef1234/master.m3u8")
+                        .variants(List.of())
+                        .build())
+                .finishedAt(TimeUtils.utcNow())
+                .build();
+
+        when(episodeVideoMapper.selectOne(any())).thenReturn(null);
+        stubExecuteWithoutResult();
+
+        syncService.syncTranscodeResult(deletedSucceeded);
+
+        verify(episodeVideoOutboxHelper).publishMediaCleanupRequested(
+                List.of(), List.of("hls/2026/12/504/deadbeef1234/"));
+    }
+
+    @Test
+    void syncTranscodeResultDoesNotCleanupWhenDuplicateCallbackMatchesAdoptedMasterPlaylist() {
+        EpisodeVideo ready = new EpisodeVideo();
+        ready.setId(505L);
+        ready.setEpisodeId(10L);
+        ready.setAttemptCount(1);
+        ready.setStatus(EpisodeVideoStatus.READY);
+        ready.setMasterPlaylistKey("hls/2026/12/505/111122223333/master.m3u8");
+
+        VideoTranscodeFinishedEvent duplicateEvent = VideoTranscodeFinishedEvent.builder()
+                .videoId(505L)
+                .attempt(1)
+                .sourceFileId(101L)
+                .status(VideoTranscodeStatus.SUCCEEDED)
+                .result(VideoHlsResultDTO.builder()
+                        .durationSeconds(1440)
+                        .masterPlaylistKey("hls/2026/12/505/111122223333/master.m3u8")
+                        .variants(List.of())
+                        .build())
+                .finishedAt(TimeUtils.utcNow())
+                .build();
+
+        when(episodeVideoMapper.selectOne(any())).thenReturn(ready);
+
+        syncService.syncTranscodeResult(duplicateEvent);
+
+        verify(episodeVideoOutboxHelper, never()).publishMediaCleanupRequested(any(), any());
+    }
+
+    @Test
+    void syncTranscodeResultQueuesCleanupForRedundantDuplicateExecutionSubdirOnReadyVideo() {
+        EpisodeVideo ready = new EpisodeVideo();
+        ready.setId(505L);
+        ready.setEpisodeId(10L);
+        ready.setAttemptCount(1);
+        ready.setStatus(EpisodeVideoStatus.READY);
+        ready.setMasterPlaylistKey("hls/2026/12/505/111122223333/master.m3u8");
+
+        VideoTranscodeFinishedEvent duplicateRunEvent = VideoTranscodeFinishedEvent.builder()
+                .videoId(505L)
+                .attempt(1)
+                .sourceFileId(101L)
+                .status(VideoTranscodeStatus.SUCCEEDED)
+                .result(VideoHlsResultDTO.builder()
+                        .durationSeconds(1440)
+                        .masterPlaylistKey("hls/2026/12/505/444455556666/master.m3u8")
+                        .variants(List.of())
+                        .build())
+                .finishedAt(TimeUtils.utcNow())
+                .build();
+
+        when(episodeVideoMapper.selectOne(any())).thenReturn(ready);
+        stubExecuteWithoutResult();
+
+        syncService.syncTranscodeResult(duplicateRunEvent);
+
+        verify(episodeVideoOutboxHelper).publishMediaCleanupRequested(
+                List.of(), List.of("hls/2026/12/505/444455556666/"));
+    }
+
+    private void stubExecuteWithoutResult() {
+        doAnswer(invocation -> {
+            @SuppressWarnings("unchecked")
+            Consumer<TransactionStatus> action = invocation.getArgument(0);
+            action.accept(org.mockito.Mockito.mock(TransactionStatus.class));
+            return null;
+        }).when(transactionTemplate).executeWithoutResult(any());
     }
 }

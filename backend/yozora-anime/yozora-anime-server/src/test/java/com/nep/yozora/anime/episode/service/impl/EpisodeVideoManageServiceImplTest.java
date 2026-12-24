@@ -91,6 +91,21 @@ class EpisodeVideoManageServiceImplTest {
     }
 
     @Test
+    void bindVideoRejectsWhenSourceFileAlreadyBoundToAnotherVersion() {
+        Episode episode = buildEpisode(10L, 1L, null, EpisodePublishStatus.PUBLISHED);
+        when(episodeMapper.selectOne(any())).thenReturn(episode);
+        when(animeMapper.exists(any())).thenReturn(true);
+        when(episodeVideoMapper.exists(any())).thenReturn(false, true);
+
+        assertThatThrownBy(() -> service.bindVideo(10L, new BindEpisodeVideoRequest(99L)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(AnimeApiCode.EPISODE_VIDEO_FILE_INVALID);
+        verify(fileAssetHelper, never()).claimPrivateAsset(any(), any(), any());
+        verify(episodeVideoMapper, never()).insert(any(EpisodeVideo.class));
+    }
+
+    @Test
     void bindVideoRejectsWhenPrivateVideoAssetClaimFails() {
         Episode episode = buildEpisode(10L, 1L, null, EpisodePublishStatus.PUBLISHED);
         when(episodeMapper.selectOne(any())).thenReturn(episode);
@@ -217,7 +232,6 @@ class EpisodeVideoManageServiceImplTest {
         when(animeMapper.exists(any())).thenReturn(true);
         when(episodeVideoMapper.selectOne(any())).thenReturn(oldVideo);
         when(episodeVideoMapper.update(eq(null), any())).thenReturn(1);
-        when(episodeVideoMapper.exists(any())).thenReturn(false);
 
         service.deleteVideo(10L, 503L);
 
