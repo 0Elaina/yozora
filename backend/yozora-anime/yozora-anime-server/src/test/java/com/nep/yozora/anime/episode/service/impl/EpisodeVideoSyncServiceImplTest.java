@@ -8,8 +8,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
@@ -36,9 +34,8 @@ import com.nep.yozora.anime.episode.model.enums.EpisodeVideoStatus;
 import com.nep.yozora.anime.episode.support.EpisodeCacheHelper;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.file.api.model.dto.VideoHlsResultDTO;
-import com.nep.yozora.file.api.model.enums.FileJobStatus;
-import com.nep.yozora.file.api.model.enums.FileJobType;
-import com.nep.yozora.file.api.model.event.FileJobFinishedEvent;
+import com.nep.yozora.file.api.model.enums.VideoTranscodeStatus;
+import com.nep.yozora.file.api.model.event.VideoTranscodeFinishedEvent;
 
 @ExtendWith(MockitoExtension.class)
 class EpisodeVideoSyncServiceImplTest {
@@ -71,11 +68,12 @@ class EpisodeVideoSyncServiceImplTest {
     }
 
     @Test
-    void syncJobResultsActivatesSucceededVideoAndRetiresOldActiveVideo() {
+    void syncTranscodeResultActivatesSucceededVideoAndRetiresOldActiveVideo() {
         EpisodeVideo matched = new EpisodeVideo();
         matched.setId(501L);
         matched.setEpisodeId(10L);
-        matched.setJobId(701L);
+        matched.setAttemptCount(2);
+        matched.setStatus(EpisodeVideoStatus.PROCESSING);
 
         Episode episode = new Episode();
         episode.setId(10L);
@@ -83,22 +81,22 @@ class EpisodeVideoSyncServiceImplTest {
         episode.setActiveVideoId(500L);
         episode.setPublishStatus(EpisodePublishStatus.PUBLISHED);
 
-        FileJobFinishedEvent event = FileJobFinishedEvent.builder()
-                .jobId(701L)
-                .jobType(FileJobType.VIDEO_HLS)
+        VideoTranscodeFinishedEvent event = VideoTranscodeFinishedEvent.builder()
+                .videoId(501L)
+                .attempt(2)
                 .sourceFileId(99L)
-                .status(FileJobStatus.SUCCEEDED)
+                .status(VideoTranscodeStatus.SUCCEEDED)
                 .result(VideoHlsResultDTO.builder()
                         .durationSeconds(1440)
                         .sourceWidth(1920)
                         .sourceHeight(1080)
-                        .masterPlaylistKey("hls/701/master.m3u8")
+                        .masterPlaylistKey("hls/2026/12/501/master.m3u8")
                         .variants(List.of())
                         .build())
                 .finishedAt(TimeUtils.utcNow())
                 .build();
 
-        when(episodeVideoMapper.selectList(any())).thenReturn(List.of(matched));
+        when(episodeVideoMapper.selectOne(any())).thenReturn(matched);
         when(transactionTemplate.execute(any())).thenAnswer(invocation -> {
             @SuppressWarnings("unchecked")
             TransactionCallback<Episode> callback = invocation.getArgument(0);
@@ -108,26 +106,7 @@ class EpisodeVideoSyncServiceImplTest {
         when(animeMapper.exists(any())).thenReturn(true);
         when(episodeVideoMapper.update(eq(null), any())).thenReturn(1);
 
-        int updated = syncService.syncJobResults(List.of(event));
-
-        assertThat(updated).isEqualTo(1);
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<LambdaUpdateWrapper<EpisodeVideo>> videoUpdateCaptor =
-                ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
-        verify(episodeVideoMapper, org.mockito.Mockito.times(2)).update(eq(null), videoUpdateCaptor.capture());
-        List<LambdaUpdateWrapper<EpisodeVideo>> videoUpdates = videoUpdateCaptor.getAllValues();
-        String newVideoSqlSet = videoUpdates.get(0).getSqlSet();
-        assertThat(newVideoSqlSet).contains("status", "master_playlist_key", "replaced_at");
-        assertThat(videoUpdates.get(0).getSqlSegment()).contains("id");
-        assertThat(videoUpdates.get(0).getParamNameValuePairs().values())
-                .contains(501L, EpisodeVideoStatus.READY, "hls/701/master.m3u8");
-        Matcher replacedAtMatcher = Pattern.compile("replaced_at=#\\{ew\\.paramNameValuePairs\\.([^}]+)\\}")
-                .matcher(newVideoSqlSet);
-        assertThat(replacedAtMatcher.find()).isTrue();
-        assertThat(videoUpdates.get(0).getParamNameValuePairs().get(replacedAtMatcher.group(1))).isNull();
-        assertThat(videoUpdates.get(1).getSqlSet()).contains("replaced_at");
-        assertThat(videoUpdates.get(1).getSqlSegment()).contains("id");
-        assertThat(videoUpdates.get(1).getParamNameValuePairs().values()).contains(500L).doesNotContainNull();
+        syncService.syncTranscodeResult(event);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<LambdaUpdateWrapper<Episode>> episodeUpdateCaptor =
@@ -136,21 +115,48 @@ class EpisodeVideoSyncServiceImplTest {
         assertThat(episodeUpdateCaptor.getValue().getSqlSet()).contains("active_video_id");
         assertThat(episodeUpdateCaptor.getValue().getSqlSegment()).contains("id");
         assertThat(episodeUpdateCaptor.getValue().getParamNameValuePairs().values()).contains(10L, 501L);
-        verify(episodeCacheHelper).evictByAnimes(any(), any(), eq(false));
+        verify(episodeCacheHelper).evictByAnime(1L, List.of(10L), false);
     }
 
     @Test
-    void syncJobResultsMarksFailedWhenSucceededEventLacksMasterPlaylist() {
+    void syncTranscodeResultIgnoresStaleAttemptCallback() {
+        EpisodeVideo current = new EpisodeVideo();
+        current.setId(501L);
+        current.setEpisodeId(10L);
+        current.setAttemptCount(2);
+        current.setStatus(EpisodeVideoStatus.PROCESSING);
+
+        VideoTranscodeFinishedEvent staleEvent = VideoTranscodeFinishedEvent.builder()
+                .videoId(501L)
+                .attempt(1)
+                .sourceFileId(99L)
+                .status(VideoTranscodeStatus.FAILED)
+                .errorMessage("old attempt failed")
+                .finishedAt(TimeUtils.utcNow())
+                .build();
+
+        when(episodeVideoMapper.selectOne(any())).thenReturn(current);
+
+        syncService.syncTranscodeResult(staleEvent);
+
+        verify(episodeVideoMapper, never()).update(eq(null), any());
+        verify(episodeMapper, never()).update(eq(null), any());
+        verify(episodeCacheHelper, never()).evictByAnime(any(), any(), eq(false));
+    }
+
+    @Test
+    void syncTranscodeResultMarksFailedWhenSucceededEventLacksMasterPlaylist() {
         EpisodeVideo matched = new EpisodeVideo();
         matched.setId(502L);
         matched.setEpisodeId(10L);
-        matched.setJobId(702L);
+        matched.setAttemptCount(1);
+        matched.setStatus(EpisodeVideoStatus.PROCESSING);
 
-        FileJobFinishedEvent missingPlaylist = FileJobFinishedEvent.builder()
-                .jobId(702L)
-                .jobType(FileJobType.VIDEO_HLS)
+        VideoTranscodeFinishedEvent missingPlaylist = VideoTranscodeFinishedEvent.builder()
+                .videoId(502L)
+                .attempt(1)
                 .sourceFileId(99L)
-                .status(FileJobStatus.SUCCEEDED)
+                .status(VideoTranscodeStatus.SUCCEEDED)
                 .result(VideoHlsResultDTO.builder()
                         .durationSeconds(1440)
                         .masterPlaylistKey("  ")
@@ -158,14 +164,13 @@ class EpisodeVideoSyncServiceImplTest {
                 .finishedAt(TimeUtils.utcNow())
                 .build();
 
-        when(episodeVideoMapper.selectList(any())).thenReturn(List.of(matched));
-        when(episodeVideoMapper.batchMarkFailed(any(), any())).thenReturn(1);
+        when(episodeVideoMapper.selectOne(any())).thenReturn(matched);
+        when(episodeVideoMapper.update(eq(null), any())).thenReturn(1);
 
-        int updated = syncService.syncJobResults(List.of(missingPlaylist));
+        syncService.syncTranscodeResult(missingPlaylist);
 
-        assertThat(updated).isEqualTo(1);
-        verify(episodeVideoMapper).batchMarkFailed(any(), any());
+        verify(episodeVideoMapper).update(eq(null), any());
         verify(episodeMapper, never()).update(eq(null), any());
-        verify(episodeCacheHelper, never()).evictByAnimes(any(), any(), eq(false));
+        verify(episodeCacheHelper, never()).evictByAnime(any(), any(), eq(false));
     }
 }

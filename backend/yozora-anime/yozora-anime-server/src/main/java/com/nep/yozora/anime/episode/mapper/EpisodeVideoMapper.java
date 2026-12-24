@@ -7,7 +7,6 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.nep.yozora.anime.episode.mapper.model.EpisodeVideoFailUpdate;
 import com.nep.yozora.anime.episode.model.entity.EpisodeVideo;
 
 /**
@@ -17,13 +16,17 @@ import com.nep.yozora.anime.episode.model.entity.EpisodeVideo;
 public interface EpisodeVideoMapper extends BaseMapper<EpisodeVideo> {
 
     /**
-     * 批量将非就绪且未删除的分集视频标记为失败状态
+     * 原子锁定超过冷却期或失败保留期的未删除视频记录并返回本次实际锁定的主键、原片与产物前缀
      *
-     * @param items     失败更新项列表
-     * @param updatedAt 更新时间
-     * @return 实际更新行数
+     * @param replaceDeadline 冷却期淘汰截止时间 (UTC)
+     * @param failedDeadline  失败记录保留截止时间 (UTC)
+     * @param now             当前基准时间 (UTC)
+     * @param limit           单批最大锁定条数
+     * @return 本次实际完成逻辑锁定的分集视频列表
      */
-    int batchMarkFailed(
-            @Param("items") List<EpisodeVideoFailUpdate> items,
-            @Param("updatedAt") OffsetDateTime updatedAt);
+    List<EpisodeVideo> lockExpiredVideosForCleanup(
+            @Param("replaceDeadline") OffsetDateTime replaceDeadline,
+            @Param("failedDeadline") OffsetDateTime failedDeadline,
+            @Param("now") OffsetDateTime now,
+            @Param("limit") int limit);
 }

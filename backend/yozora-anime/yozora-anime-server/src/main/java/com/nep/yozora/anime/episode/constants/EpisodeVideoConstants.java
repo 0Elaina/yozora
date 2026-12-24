@@ -8,5 +8,5 @@ public final class EpisodeVideoConstants {
     private EpisodeVideoConstants() {
     }
 
-    public static final String FILE_JOB_FINISHED_QUEUE = "yozora.anime.file-job-finished.queue";
+    public static final String VIDEO_TRANSCODE_FINISHED_QUEUE = "yozora.anime.video-transcode-finished.queue";
 }
