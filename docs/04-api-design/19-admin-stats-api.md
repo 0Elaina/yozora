@@ -49,7 +49,7 @@
 
 ## GET /api/v1/admin/animes/stats
 
-查询番剧目录、分集可播性、分类标签及外部数据源同步异常概览统计。其中 `playableEpisodes` 与公开播放接口保持一致，仅统计所属番剧已上架、分集已上架且当前生效视频就绪（`READY`、未删除、存在主播放清单）的记录。
+查询番剧目录、分集可播性、视频转码积压/失败、分类标签及外部数据源同步异常概览统计。其中 `playableEpisodes` 与公开播放接口保持一致，仅统计所属番剧已上架、分集已上架且当前生效视频就绪（`READY`、未删除、存在主播放清单）的记录；`processingVideos` 与 `failedVideos` 统计未逻辑删除的分集视频版本。
 
 **请求参数**
 
@@ -70,6 +70,8 @@
     "totalEpisodes": 1200,
     "publishedEpisodes": 1100,
     "playableEpisodes": 950,
+    "processingVideos": 3,
+    "failedVideos": 1,
     "totalCategories": 5,
     "totalTags": 48,
     "linkedExternalAnimes": 60,
@@ -89,7 +91,7 @@
 
 ## GET /api/v1/admin/files/stats
 
-查询可用文件资产数量、总占用空间及异步转码任务各状态分布统计。
+查询可用文件资产数量与总占用空间统计。
 
 **请求参数**
 
@@ -107,11 +109,7 @@
     "imageFiles": 35,
     "videoFiles": 15,
     "totalAvailableBytes": 104857600,
-    "totalBoundBytes": 94371840,
-    "pendingJobs": 2,
-    "processingJobs": 1,
-    "succeededJobs": 30,
-    "failedJobs": 3
+    "totalBoundBytes": 94371840
   }
 }
 ```
