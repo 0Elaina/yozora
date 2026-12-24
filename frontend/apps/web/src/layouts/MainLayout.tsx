@@ -114,16 +114,16 @@ export function MainLayout() {
 
   return (
     <div className="yozora-canvas flex min-h-screen flex-col text-foreground">
-      {/* 无硬分割线的一体化顶栏：初始透明融入画布，滚动后平滑浮现亚克力层 */}
+      {/* 无硬分割线的一体化顶栏：初始透明融入天光画布，滚动后平滑浮现亚克力层 */}
       <header
         className={cn(
           "sticky top-0 z-40 transition-all duration-300",
-          scrolled ? "yozora-acrylic-bar py-2.5" : "bg-transparent py-4",
+          scrolled ? "yozora-acrylic-bar py-3" : "bg-transparent py-5",
         )}
       >
-        <div className="mx-auto grid max-w-7xl grid-cols-[auto_1fr_auto] items-center gap-4 px-5 sm:px-8 lg:grid-cols-[1fr_minmax(320px,460px)_1fr] lg:gap-8">
-          {/* 左区：品牌 + 极简纯文字导航 */}
-          <div className="flex items-center gap-7">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-6 px-5 sm:px-8 lg:gap-10">
+          {/* 左区：品牌 + 不换行纯文字导航 */}
+          <div className="flex shrink-0 items-center gap-7">
             <Link
               to="/"
               className="shrink-0 transition-opacity hover:opacity-80"
@@ -133,7 +133,7 @@ export function MainLayout() {
 
             <nav
               aria-label="主导航"
-              className="hidden items-center gap-5 lg:flex"
+              className="hidden items-center gap-6 md:flex"
             >
               {NAV_ITEMS.map(({ to, label, end }) => (
                 <NavLink
@@ -142,7 +142,7 @@ export function MainLayout() {
                   end={end}
                   className={({ isActive }) =>
                     cn(
-                      "relative py-1 text-[14px] font-medium transition-colors",
+                      "relative shrink-0 whitespace-nowrap py-1 text-[14px] font-medium transition-colors",
                       isActive
                         ? "text-foreground"
                         : "text-muted-foreground hover:text-foreground",
@@ -170,13 +170,13 @@ export function MainLayout() {
             </nav>
           </div>
 
-          {/* 中区：液态玻璃搜索胶囊（顶部核心视觉焦点） */}
+          {/* 中区：宽幅真透明液态玻璃搜索胶囊（顶部核心视觉焦点） */}
           <form
             onSubmit={handleSearch}
-            className="hidden w-full justify-center md:flex"
+            className="mx-auto hidden max-w-xl flex-1 md:flex"
           >
-            <div className="yozora-liquid-glass yozora-liquid-glass-interactive group relative flex h-11 w-full items-center rounded-full px-4">
-              <Search className="mr-2.5 size-4 shrink-0 text-muted-foreground transition-colors group-focus-within:text-primary" />
+            <div className="yozora-liquid-glass yozora-liquid-glass-interactive group relative flex h-12 w-full items-center rounded-full px-5">
+              <Search className="mr-3 size-4.5 shrink-0 text-foreground/65 transition-colors group-focus-within:text-primary" />
               <input
                 ref={searchInputRef}
                 type="search"
@@ -184,10 +184,10 @@ export function MainLayout() {
                 onChange={(event) => setKeyword(event.target.value)}
                 placeholder="搜索番剧"
                 aria-label="搜索番剧"
-                className="h-full w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground/80 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+                className="h-full w-full bg-transparent text-[15px] text-foreground placeholder:text-foreground/50 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
               />
               {keyword ? (
-                <div className="ml-2 flex items-center gap-1">
+                <div className="ml-2 flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
                     aria-label="清空搜索"
@@ -195,20 +195,20 @@ export function MainLayout() {
                       setKeyword("");
                       searchInputRef.current?.focus();
                     }}
-                    className="flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/8 hover:text-foreground"
+                    className="flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
                   >
                     <X className="size-3.5" />
                   </button>
                   <button
                     type="submit"
                     aria-label="提交搜索"
-                    className="flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105"
+                    className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-transform hover:scale-105"
                   >
-                    <ArrowRight className="size-3.5" />
+                    <ArrowRight className="size-4" />
                   </button>
                 </div>
               ) : (
-                <kbd className="pointer-events-none ml-2 hidden h-5 min-w-5 items-center justify-center rounded-md border border-foreground/12 bg-foreground/5 px-1.5 font-mono text-[11px] text-muted-foreground/80 sm:inline-flex">
+                <kbd className="pointer-events-none ml-3 hidden h-6 min-w-6 shrink-0 items-center justify-center rounded-md border border-foreground/15 bg-foreground/6 px-1.5 font-mono text-xs text-foreground/55 sm:inline-flex">
                   /
                 </kbd>
               )}
@@ -216,24 +216,24 @@ export function MainLayout() {
           </form>
 
           {/* 右区：主题切换 + 账号入口 */}
-          <div className="flex items-center justify-end gap-2">
-            <ThemeToggle className="rounded-full text-muted-foreground hover:text-foreground" />
+          <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
+            <ThemeToggle className="rounded-full text-foreground/75 hover:text-foreground" />
 
             {status === "hydrating" && (
               <Skeleton className="h-9 w-22 rounded-full" />
             )}
 
             {status === "unauthenticated" && (
-              <div className="hidden items-center gap-1.5 sm:flex">
+              <div className="hidden items-center gap-2 sm:flex">
                 <Button
                   variant="ghost"
                   size="sm"
                   asChild
-                  className="rounded-full px-3.5 text-muted-foreground hover:text-foreground"
+                  className="rounded-full px-4 text-foreground/80 hover:text-foreground"
                 >
                   <Link to={loginHref}>登录</Link>
                 </Button>
-                <Button size="sm" asChild className="rounded-full px-4">
+                <Button size="sm" asChild className="rounded-full px-4.5">
                   <Link to={registerHref}>注册</Link>
                 </Button>
               </div>
@@ -244,9 +244,9 @@ export function MainLayout() {
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost"
-                    className="yozora-liquid-glass yozora-liquid-glass-interactive h-9 gap-2 rounded-full pr-3 pl-1.5 hover:bg-transparent"
+                    className="yozora-liquid-glass yozora-liquid-glass-interactive h-10 gap-2 rounded-full pr-3.5 pl-1.5 hover:bg-transparent"
                   >
-                    <Avatar className="size-6">
+                    <Avatar className="size-6.5">
                       <AvatarImage
                         src={account.avatarUrl ?? undefined}
                         alt={account.nickname}
@@ -315,7 +315,7 @@ export function MainLayout() {
                   variant="ghost"
                   size="icon"
                   aria-label="打开导航菜单"
-                  className="rounded-full lg:hidden"
+                  className="rounded-full md:hidden"
                 >
                   <Menu className="size-5" />
                 </Button>
@@ -329,9 +329,9 @@ export function MainLayout() {
                 <div className="mt-6 flex flex-col gap-5 px-4">
                   <form
                     onSubmit={handleSearch}
-                    className="yozora-liquid-glass flex h-10 items-center rounded-full px-3.5"
+                    className="yozora-liquid-glass flex h-11 items-center rounded-full px-4"
                   >
-                    <Search className="mr-2 size-4 text-muted-foreground" />
+                    <Search className="mr-2.5 size-4 text-muted-foreground" />
                     <input
                       type="search"
                       value={keyword}
