@@ -36,4 +36,20 @@ public interface AnimeMapper extends BaseMapper<Anime> {
      * @return 追番日历番剧列表
      */
     List<Anime> selectCalendarAnimes();
+
+    /**
+     * 行锁查询单条未逻辑删除的番剧记录
+     *
+     * @param animeId 番剧 ID
+     * @return 番剧实体（不存在或已删除时返回 null）
+     */
+    Anime selectActiveByIdForUpdate(@Param("animeId") Long animeId);
+
+    /**
+     * 按主键升序行锁查询多条未逻辑删除的番剧记录（防并发批量删除交叉死锁）
+     *
+     * @param animeIds 番剧 ID 列表
+     * @return 番剧实体列表
+     */
+    List<Anime> selectActiveByIdsForUpdate(@Param("animeIds") List<Long> animeIds);
 }

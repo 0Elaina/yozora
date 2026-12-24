@@ -174,8 +174,8 @@ public class FileAssetService {
     }
 
     /**
-     * 供内部服务批量校验并原子认领文件资产（任意一项不符合条件时整体拒绝）
-     * 通过主键升序行锁与条件更新确保与未认领清理任务严格互斥
+     * 供内部服务批量校验并原子独占认领未绑定文件资产（任意一项不符合条件、重复 ID 或已被绑定时整体拒绝）
+     * 通过主键升序行锁与 bound_at IS NULL 条件更新确保一次性独占认领及与未认领清理任务严格互斥
      *
      * @param items 待认领文件校验项列表
      * @return 已认领的文件数据传输对象列表
@@ -186,18 +186,22 @@ public class FileAssetService {
             return List.of();
         }
 
-        // 去重并按主键升序排列，避免并发批量认领交叉加锁引发死锁
+        // 校验批次内无重复文件 ID 并按主键升序排列，避免并发批量认领交叉加锁引发死锁
         List<Long> distinctIds = items.stream()
                 .map(FileClaimItem::fileId)
                 .distinct()
                 .sorted()
                 .toList();
+        if (distinctIds.size() != items.size()) {
+            log.warn("内部批量认领包含重复文件 ID: itemCount={}, distinctCount={}", items.size(), distinctIds.size());
+            throw new BusinessException(FileApiCode.FILE_INVALID_STATUS, "认领请求包含重复的文件 ID");
+        }
 
         List<FileObject> lockedFiles = fileObjectMapper.selectByIdsForUpdate(distinctIds);
         Map<Long, FileObject> fileMap = lockedFiles.stream()
                 .collect(Collectors.toMap(FileObject::getId, Function.identity()));
 
-        // 在行级排他锁保护下逐项核验存在性、可用状态及调用方前置断言
+        // 在行级排他锁保护下逐项核验存在性、可用状态、未绑定独占性及调用方前置断言
         for (FileClaimItem item : items) {
             FileObject file = fileMap.get(item.fileId());
             if (file == null) {
@@ -208,6 +212,10 @@ public class FileAssetService {
                 log.warn("内部批量认领文件状态不可用: fileId={}, status={}", file.getId(), file.getStatus());
                 throw new BusinessException(FileApiCode.FILE_INVALID_STATUS);
             }
+            if (file.getBoundAt() != null) {
+                log.warn("内部批量认领文件已被其他业务绑定，拒绝重复认领: fileId={}, boundAt={}", file.getId(), file.getBoundAt());
+                throw new BusinessException(FileApiCode.FILE_INVALID_STATUS, "文件已被其他业务认领");
+            }
             if (!matchesClaimItem(file, item)) {
                 log.warn("内部批量认领文件不符合前置条件: fileId={}, expectedCategory={}, actualCategory={}, expectedVisibility={}, actualVisibility={}, expectedUploaderId={}, actualUploaderId={}, expectedUploaderType={}, actualUploaderType={}",
                         file.getId(), item.category(), file.getCategory(), item.visibility(), file.getVisibility(),
@@ -216,24 +224,19 @@ public class FileAssetService {
             }
         }
 
-        // 仅对尚未认领的记录回写认领时间（已认领记录幂等放行，不依赖更新受影响行数判断成功）
-        List<Long> unboundIds = lockedFiles.stream()
-                .filter(file -> file.getBoundAt() == null)
-                .map(FileObject::getId)
-                .toList();
-        if (!unboundIds.isEmpty()) {
-            OffsetDateTime now = TimeUtils.utcNow();
-            fileObjectMapper.update(null, new LambdaUpdateWrapper<FileObject>()
-                    .in(FileObject::getId, unboundIds)
-                    .eq(FileObject::getStatus, FileStatus.AVAILABLE)
-                    .isNull(FileObject::getBoundAt)
-                    .set(FileObject::getBoundAt, now)
-                    .set(FileObject::getUpdatedAt, now));
-            lockedFiles.stream()
-                    .filter(file -> file.getBoundAt() == null)
-                    .forEach(file -> file.setBoundAt(now));
-            log.info("内部批量原子认领文件完成: totalCount={}, newlyBoundCount={}", distinctIds.size(), unboundIds.size());
+        // 原子回写全部待认领文件的 bound_at，确保单文件全局仅可被成功认领一次
+        OffsetDateTime now = TimeUtils.utcNow();
+        int updated = fileObjectMapper.update(null, new LambdaUpdateWrapper<FileObject>()
+                .in(FileObject::getId, distinctIds)
+                .eq(FileObject::getStatus, FileStatus.AVAILABLE)
+                .isNull(FileObject::getBoundAt)
+                .set(FileObject::getBoundAt, now)
+                .set(FileObject::getUpdatedAt, now));
+        if (updated != distinctIds.size()) {
+            throw new BusinessException(FileApiCode.FILE_INVALID_STATUS, "文件已被其他业务认领");
         }
+        lockedFiles.forEach(file -> file.setBoundAt(now));
+        log.info("内部批量原子独占认领文件完成: claimedCount={}", distinctIds.size());
 
         return lockedFiles.stream().map(file -> file.toDTO(resolveAccessUrl(file, false))).toList();
     }

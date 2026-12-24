@@ -86,7 +86,7 @@ class FavoriteServiceImplTest {
         favoriteService.addFavorite(10L, 100L);
 
         verify(animeStatsMapper).incrementFavoriteCount(eq(100L), any());
-        verify(interactionEventPublisher).publishAnimeStatsChangedQuietly(100L);
+        verify(interactionEventPublisher).publishAnimeStatsChanged(100L);
     }
 
     @Test
@@ -97,6 +97,6 @@ class FavoriteServiceImplTest {
 
         verify(animeInternalClient, never()).getAnime(any());
         verify(animeStatsMapper).decrementFavoriteCount(eq(999L), any());
-        verify(interactionEventPublisher).publishAnimeStatsChangedQuietly(999L);
+        verify(interactionEventPublisher).publishAnimeStatsChanged(999L);
     }
 }

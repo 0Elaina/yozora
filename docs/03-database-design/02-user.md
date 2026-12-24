@@ -189,3 +189,78 @@ COMMENT ON COLUMN auth_sessions.revoked_at IS '吊销时间 (UTC)';
 COMMENT ON COLUMN auth_sessions.created_at IS '创建时间 (UTC)';
 COMMENT ON COLUMN auth_sessions.updated_at IS '更新时间 (UTC)';
 ```
+
+---
+
+## outbox_events 表
+
+通用事务发件箱事件表（由 `yozora-common-outbox` 统一读写与中继），保证 `yozora-user` 在替换或移除用户头像时与通知 `yozora-file` 清理旧头像的原子一致性。
+
+**字段**
+
+| 字段名 | 类型 | 约束 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | `PK` | 主键 ID（应用层雪花算法生成，复用为 AMQP `messageId`） |
+| `exchange` | `VARCHAR(128)` | `NOT NULL` | 目标 RabbitMQ 交换机 |
+| `routing_key` | `VARCHAR(128)` | `NOT NULL` | 目标路由键 |
+| `event_type` | `VARCHAR(128)` | `NOT NULL` | 事件类型标识（如 `MEDIA_CLEANUP_REQUESTED`） |
+| `payload` | `JSONB` | `NOT NULL` | JSON 事件载荷 |
+| `request_id` | `VARCHAR(64)` | — | 写入时捕获的链路追踪 `X-Request-Id` |
+| `status` | `VARCHAR(16)` | `NOT NULL, DEFAULT 'PENDING'` | 投递状态：`PENDING`=待投递（失败时按指数退避封顶重试并结合租约 CAS 围栏自愈，超告警阈值记 `ERROR` 日志），`SENT`=已确认投递 |
+| `retry_count` | `INTEGER` | `NOT NULL, DEFAULT 0` | 累计重试次数 |
+| `next_retry_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 下次允许投递或短事务租约到期时间（UTC） |
+| `last_error` | `VARCHAR(500)` | — | 最近一次投递失败摘要 |
+| `sent_at` | `TIMESTAMPTZ` | — | Broker Publisher Confirm 确认时间（UTC） |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
+
+**索引**
+
+| 索引名 | 类型 | 字段 | 理由 |
+| :--- | :--- | :--- | :--- |
+| `idx_outbox_events_pending_due` | 部分索引 | `(next_retry_at ASC, id ASC) WHERE status = 'PENDING'` | 专供 `OutboxRelay` 使用 `FOR UPDATE SKIP LOCKED` 按到期时间顺序批量抢占待投递事件 |
+| `idx_outbox_events_sent_cleanup` | 部分索引 | `(sent_at ASC) WHERE status = 'SENT'` | 专供定时清理任务按确认时间分批物理回收超过保留期的历史已发事件 |
+
+**关系**
+
+| 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
+| :--- | :--- | :--- | :--- |
+| 异步事件投递（无外键） | RabbitMQ `yozora.file.work` | `exchange`, `routing_key` | 中继按 Broker Confirm 确认后标 `SENT`，由 `yozora-file` 无状态消费清理旧头像 |
+
+**建表 SQL**
+
+```sql
+CREATE TABLE outbox_events (
+    id BIGINT PRIMARY KEY,
+    exchange VARCHAR(128) NOT NULL,
+    routing_key VARCHAR(128) NOT NULL,
+    event_type VARCHAR(128) NOT NULL,
+    payload JSONB NOT NULL,
+    request_id VARCHAR(64),
+    status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+    retry_count INTEGER NOT NULL DEFAULT 0,
+    next_retry_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_error VARCHAR(500),
+    sent_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_outbox_events_pending_due ON outbox_events (next_retry_at ASC, id ASC)
+WHERE status = 'PENDING';
+
+CREATE INDEX idx_outbox_events_sent_cleanup ON outbox_events (sent_at ASC)
+WHERE status = 'SENT';
+
+COMMENT ON TABLE outbox_events IS '通用事务发件箱事件表';
+COMMENT ON COLUMN outbox_events.id IS '主键 ID (雪花算法, 复用为 AMQP messageId)';
+COMMENT ON COLUMN outbox_events.exchange IS '目标 RabbitMQ 交换机';
+COMMENT ON COLUMN outbox_events.routing_key IS '目标路由键';
+COMMENT ON COLUMN outbox_events.event_type IS '事件类型标识';
+COMMENT ON COLUMN outbox_events.payload IS 'JSON 事件载荷';
+COMMENT ON COLUMN outbox_events.request_id IS '链路追踪请求 ID';
+COMMENT ON COLUMN outbox_events.status IS '投递状态';
+COMMENT ON COLUMN outbox_events.retry_count IS '累计重试次数';
+COMMENT ON COLUMN outbox_events.next_retry_at IS '下次允许投递或租约到期时间 (UTC)';
+COMMENT ON COLUMN outbox_events.last_error IS '最近一次投递失败摘要';
+COMMENT ON COLUMN outbox_events.sent_at IS 'Broker 确认投递时间 (UTC)';
+COMMENT ON COLUMN outbox_events.created_at IS '创建时间 (UTC)';
+```

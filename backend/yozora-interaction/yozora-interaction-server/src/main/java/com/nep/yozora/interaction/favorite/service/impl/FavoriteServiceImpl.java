@@ -61,7 +61,7 @@ public class FavoriteServiceImpl implements FavoriteService {
             int inserted = favoriteMapper.insertIgnore(userId, animeId, now);
             if (inserted > 0) {
                 animeStatsMapper.incrementFavoriteCount(animeId, now);
-                interactionEventPublisher.publishAnimeStatsChangedQuietly(animeId);
+                interactionEventPublisher.publishAnimeStatsChanged(animeId);
             }
         });
     }
@@ -81,7 +81,7 @@ public class FavoriteServiceImpl implements FavoriteService {
                 .eq(UserFavorite::getAnimeId, animeId));
         if (deleted > 0) {
             animeStatsMapper.decrementFavoriteCount(animeId, TimeUtils.utcNow());
-            interactionEventPublisher.publishAnimeStatsChangedQuietly(animeId);
+            interactionEventPublisher.publishAnimeStatsChanged(animeId);
         }
     }
 

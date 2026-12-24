@@ -1,1 +1,2 @@
 com.nep.yozora.file.api.autoconfigure.FileApiAutoConfiguration
+com.nep.yozora.file.api.autoconfigure.FileCleanupOutboxAutoConfiguration

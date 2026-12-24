@@ -211,7 +211,7 @@ public class CommentManageServiceImpl implements CommentManageService {
             } else {
                 animeStatsMapper.batchDecrementCommentCount(rootDeltas, now);
             }
-            interactionEventPublisher.publishAnimeStatsChangedQuietly(
+            interactionEventPublisher.publishAnimeStatsChanged(
                     rootDeltas.stream().map(AnimeCountDelta::animeId).toList());
         }
     }
@@ -236,7 +236,7 @@ public class CommentManageServiceImpl implements CommentManageService {
         }
         if (!rootDeltas.isEmpty()) {
             animeStatsMapper.batchDecrementCommentCount(rootDeltas, now);
-            interactionEventPublisher.publishAnimeStatsChangedQuietly(
+            interactionEventPublisher.publishAnimeStatsChanged(
                     rootDeltas.stream().map(AnimeCountDelta::animeId).toList());
         }
     }

@@ -7,6 +7,7 @@ import java.util.Optional;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -54,6 +55,7 @@ public class CategoryServiceImpl implements CategoryService {
     private final AnimeCacheProperties animeCacheProperties;
     private final AnimeMapper animeMapper;
     private final AnimeEventPublisher animeEventPublisher;
+    private final TransactionTemplate transactionTemplate;
 
     /**
      * 查询公开可用的番剧分类选项列表，优先读取缓存
@@ -164,45 +166,44 @@ public class CategoryServiceImpl implements CategoryService {
         String name = request.name().strip();
         int sortOrder = request.sortOrder() != null ? request.sortOrder() : 0;
 
-        int updated;
-        try {
-            // 更新分类基础信息与更新时间，唯一键冲突时抛出分类已存在异常
-            updated = categoryMapper.update(null, new LambdaUpdateWrapper<Category>()
-                    .eq(Category::getId, categoryId)
-                    .set(Category::getCode, code)
-                    .set(Category::getName, name)
-                    .set(Category::getSortOrder, sortOrder)
-                    .set(Category::getUpdatedAt, TimeUtils.utcNow()));
-        } catch (DuplicateKeyException ex) {
-            throw new BusinessException(AnimeApiCode.CATEGORY_ALREADY_EXISTS);
-        }
-
-        // 并发删除兜底：未命中任何记录时抛出分类不存在异常
-        if (updated == 0) {
-            throw new BusinessException(AnimeApiCode.CATEGORY_NOT_FOUND);
-        }
-
-        // 清理公开分类缓存；仅当编码或名称变化时联动清理关联已上架番剧的目录缓存并解耦广播变更事件
         boolean displayChanged = !Objects.equals(existing.getCode(), code) || !Objects.equals(existing.getName(), name);
-        List<Long> affectedAnimeIds = displayChanged
-                ? animeMapper.selectList(new LambdaQueryWrapper<Anime>()
+        List<Long> affectedAnimeIds;
+        try {
+            // 在同一事务内更新分类并在编码或名称变化时写入受影响已上架番剧的 Outbox 变更事件
+            affectedAnimeIds = transactionTemplate.execute(status -> {
+                int updated = categoryMapper.update(null, new LambdaUpdateWrapper<Category>()
+                        .eq(Category::getId, categoryId)
+                        .set(Category::getCode, code)
+                        .set(Category::getName, name)
+                        .set(Category::getSortOrder, sortOrder)
+                        .set(Category::getUpdatedAt, TimeUtils.utcNow()));
+                if (updated == 0) {
+                    throw new BusinessException(AnimeApiCode.CATEGORY_NOT_FOUND);
+                }
+                if (!displayChanged) {
+                    return List.of();
+                }
+                List<Long> ids = animeMapper.selectList(new LambdaQueryWrapper<Anime>()
                                 .select(Anime::getId)
                                 .eq(Anime::getCategoryId, categoryId)
                                 .eq(Anime::getPublishStatus, PublishStatus.PUBLISHED)
                                 .isNull(Anime::getDeletedAt))
                         .stream()
                         .map(Anime::getId)
-                        .toList()
-                : List.of();
-        try {
-            redisHelper.delete(CategoryRedisConstants.PUBLIC_LIST_KEY);
-            if (!affectedAnimeIds.isEmpty()) {
-                redisHelper.delete(CatalogRedisConstants.publicKeys(affectedAnimeIds));
-            }
-        } finally {
-            if (!affectedAnimeIds.isEmpty()) {
-                animeEventPublisher.publishAnimeChangedQuietly(affectedAnimeIds);
-            }
+                        .toList();
+                if (!ids.isEmpty()) {
+                    animeEventPublisher.publishAnimeChanged(ids);
+                }
+                return ids;
+            });
+        } catch (DuplicateKeyException ex) {
+            throw new BusinessException(AnimeApiCode.CATEGORY_ALREADY_EXISTS);
+        }
+
+        // 事务提交后清理公开分类缓存与关联番剧目录缓存
+        redisHelper.delete(CategoryRedisConstants.PUBLIC_LIST_KEY);
+        if (affectedAnimeIds != null && !affectedAnimeIds.isEmpty()) {
+            redisHelper.delete(CatalogRedisConstants.publicKeys(affectedAnimeIds));
         }
         log.info("管理端编辑分类成功: operatorId={}, categoryId={}, code={}, name={}",
                 AuthContext.currentAccountId(), categoryId, code, name);

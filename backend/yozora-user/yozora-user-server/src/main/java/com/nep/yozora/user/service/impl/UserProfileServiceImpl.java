@@ -1,9 +1,11 @@
 package com.nep.yozora.user.service.impl;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -12,6 +14,7 @@ import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.web.file.FileUrlResolver;
 import com.nep.yozora.file.api.helper.FileAssetHelper;
+import com.nep.yozora.file.api.helper.FileCleanupOutboxHelper;
 import com.nep.yozora.file.api.model.dto.FileObjectDTO;
 import com.nep.yozora.file.api.model.enums.FileCategory;
 import com.nep.yozora.user.api.constants.UserApiCode;
@@ -32,7 +35,9 @@ public class UserProfileServiceImpl implements UserProfileService {
     private final UserAccountMapper userAccountMapper;
     private final UserProfileMapper userProfileMapper;
     private final FileAssetHelper fileAssetHelper;
+    private final FileCleanupOutboxHelper fileCleanupOutboxHelper;
     private final FileUrlResolver fileUrlResolver;
+    private final TransactionTemplate transactionTemplate;
 
     /**
      * 获取当前用户的个人资料
@@ -86,64 +91,70 @@ public class UserProfileServiceImpl implements UserProfileService {
     }
 
     /**
-     * 更新用户头像并清理旧头像文件
+     * 更新用户头像并在同一事务内写入旧头像清理 Outbox 事件
      *
      * @param userId  用户 ID
      * @param request 更新头像请求参数
      */
     @Override
     public void updateAvatar(Long userId, UpdateAvatarRequest request) {
-        // 校验并获取正常状态的用户账号及新旧头像文件 ID
+        // 前置校验正常状态账号，若新旧头像文件 ID 一致直接幂等返回
         UserAccount account = requireActiveUserAccount(userId);
         Long newAvatarFileId = request.avatarFileId();
-        Long oldAvatarFileId = account.getAvatarFileId();
-
-        // 新旧头像文件 ID 一致时无需更新
-        if (newAvatarFileId.equals(oldAvatarFileId)) {
+        if (newAvatarFileId.equals(account.getAvatarFileId())) {
             return;
         }
 
-        // 原子校验并认领当前用户上传的公开图片头像资源
+        // 事务外原子校验并独占认领当前用户上传的公开图片头像资源
         FileObjectDTO file = fileAssetHelper.claimPublicAsset(
                 newAvatarFileId, FileCategory.IMAGE, userId, AccountType.USER, UserApiCode.AVATAR_FILE_INVALID);
-        OffsetDateTime now = TimeUtils.utcNow();
 
-        // 更新账号表中的头像文件 ID、对象相对路径与更新时间
-        userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
-                .eq(UserAccount::getId, userId)
-                .set(UserAccount::getAvatarFileId, file.id())
-                .set(UserAccount::getAvatarObjectKey, file.objectKey())
-                .set(UserAccount::getUpdatedAt, now));
+        // 本地短事务内行锁账号记录、更新头像并同事务写入旧头像清理 Outbox；仅在明确回滚时补偿新头像
+        fileCleanupOutboxHelper.executeWithoutResultWithRollbackCompensation(
+                transactionTemplate,
+                List.of(file.id()),
+                "userId=" + userId,
+                () -> {
+                    UserAccount locked = assertActiveUserAccount(userAccountMapper.selectByIdForUpdate(userId));
+                    Long oldAvatarFileId = locked.getAvatarFileId();
+                    OffsetDateTime now = TimeUtils.utcNow();
 
-        // 存在旧头像文件时静默清理
-        fileAssetHelper.deleteQuietly(oldAvatarFileId);
+                    userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
+                            .eq(UserAccount::getId, userId)
+                            .set(UserAccount::getAvatarFileId, file.id())
+                            .set(UserAccount::getAvatarObjectKey, file.objectKey())
+                            .set(UserAccount::getUpdatedAt, now));
+
+                    if (oldAvatarFileId != null && !oldAvatarFileId.equals(file.id())) {
+                        fileCleanupOutboxHelper.publishFileIdInTransaction(oldAvatarFileId);
+                    }
+                });
     }
 
     /**
-     * 移除用户头像并清理旧头像文件
+     * 移除用户头像并在同一事务内写入旧头像清理 Outbox 事件
      *
      * @param userId 用户 ID
      */
     @Override
     public void removeAvatar(Long userId) {
-        // 校验并获取正常状态的用户账号及旧头像文件 ID
-        UserAccount account = requireActiveUserAccount(userId);
-        Long oldAvatarFileId = account.getAvatarFileId();
+        transactionTemplate.executeWithoutResult(status -> {
+            UserAccount locked = assertActiveUserAccount(userAccountMapper.selectByIdForUpdate(userId));
+            Long oldAvatarFileId = locked.getAvatarFileId();
+            if (oldAvatarFileId == null && locked.getAvatarObjectKey() == null) {
+                return;
+            }
 
-        // 当前无头像信息时直接返回
-        if (oldAvatarFileId == null && account.getAvatarObjectKey() == null) {
-            return;
-        }
+            userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
+                    .eq(UserAccount::getId, userId)
+                    .set(UserAccount::getAvatarFileId, null)
+                    .set(UserAccount::getAvatarObjectKey, null)
+                    .set(UserAccount::getUpdatedAt, TimeUtils.utcNow()));
 
-        // 清空账号表中的头像文件 ID、对象相对路径并更新时间戳
-        userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
-                .eq(UserAccount::getId, userId)
-                .set(UserAccount::getAvatarFileId, null)
-                .set(UserAccount::getAvatarObjectKey, null)
-                .set(UserAccount::getUpdatedAt, TimeUtils.utcNow()));
-
-        // 存在旧头像文件时静默清理
-        fileAssetHelper.deleteQuietly(oldAvatarFileId);
+            if (oldAvatarFileId != null) {
+                fileCleanupOutboxHelper.publishFileIdInTransaction(oldAvatarFileId);
+            }
+        });
     }
 
     /**
@@ -153,8 +164,10 @@ public class UserProfileServiceImpl implements UserProfileService {
      * @return 正常状态的用户账号
      */
     private UserAccount requireActiveUserAccount(Long userId) {
-        // 查询账号并校验是否为普通用户类型
-        UserAccount account = userAccountMapper.selectById(userId);
+        return assertActiveUserAccount(userAccountMapper.selectById(userId));
+    }
+
+    private UserAccount assertActiveUserAccount(UserAccount account) {
         if (account == null || account.getAccountType() != AccountType.USER) {
             throw new BusinessException(UserApiCode.USER_NOT_FOUND);
         }

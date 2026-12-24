@@ -188,34 +188,34 @@ public class EpisodeManageServiceImpl implements EpisodeManageService {
         String summary = StrUtils.stripToNull(request.summary());
         int sortOrder = request.sortOrder() != null ? request.sortOrder() : episode.getSortOrder();
 
-        // 执行更新，集数唯一索引冲突时转为业务异常
+        boolean mainCountChanged = episode.getPublishStatus() == EpisodePublishStatus.PUBLISHED
+                && (episode.getEpisodeType() == EpisodeType.MAIN) != (request.episodeType() == EpisodeType.MAIN);
+
+        // 在事务内更新分集信息并在已上架正片数量变化时写入番剧变更 Outbox 事件
         try {
-            episodeMapper.update(null, new LambdaUpdateWrapper<Episode>()
-                    .eq(Episode::getId, episodeId)
-                    .isNull(Episode::getDeletedAt)
-                    .set(Episode::getEpisodeType, request.episodeType())
-                    .set(Episode::getEpisodeNumber, episodeNumber)
-                    .set(Episode::getTitle, title)
-                    .set(Episode::getOriginalTitle, originalTitle)
-                    .set(Episode::getSummary, summary)
-                    .set(Episode::getAirDate, request.airDate())
-                    .set(Episode::getSortOrder, sortOrder)
-                    .set(Episode::getUpdatedAt, TimeUtils.utcNow()));
+            transactionTemplate.executeWithoutResult(status -> {
+                episodeMapper.update(null, new LambdaUpdateWrapper<Episode>()
+                        .eq(Episode::getId, episodeId)
+                        .isNull(Episode::getDeletedAt)
+                        .set(Episode::getEpisodeType, request.episodeType())
+                        .set(Episode::getEpisodeNumber, episodeNumber)
+                        .set(Episode::getTitle, title)
+                        .set(Episode::getOriginalTitle, originalTitle)
+                        .set(Episode::getSummary, summary)
+                        .set(Episode::getAirDate, request.airDate())
+                        .set(Episode::getSortOrder, sortOrder)
+                        .set(Episode::getUpdatedAt, TimeUtils.utcNow()));
+                if (mainCountChanged) {
+                    animeEventPublisher.publishAnimeChanged(List.of(episode.getAnimeId()));
+                }
+            });
         } catch (DuplicateKeyException ex) {
             throw new BusinessException(AnimeApiCode.EPISODE_NUMBER_ALREADY_EXISTS);
         }
 
-        // 已发布剧集更新后清理对应缓存，并判断正片数量是否发生变化
+        // 事务提交后清理已发布剧集的对应缓存
         if (episode.getPublishStatus() == EpisodePublishStatus.PUBLISHED) {
-            boolean mainCountChanged = (episode.getEpisodeType() == EpisodeType.MAIN) != (request
-                    .episodeType() == EpisodeType.MAIN);
-            try {
-                episodeCacheHelper.evictByAnime(episode.getAnimeId(), List.of(episodeId), mainCountChanged);
-            } finally {
-                if (mainCountChanged) {
-                    animeEventPublisher.publishAnimeChangedQuietly(List.of(episode.getAnimeId()));
-                }
-            }
+            episodeCacheHelper.evictByAnime(episode.getAnimeId(), List.of(episodeId), mainCountChanged);
         }
         log.info("管理端编辑分集成功: operatorId={}, animeId={}, episodeId={}, episodeType={}, episodeNumber={}",
                 AuthContext.currentAccountId(), episode.getAnimeId(), episodeId, request.episodeType(), episodeNumber);

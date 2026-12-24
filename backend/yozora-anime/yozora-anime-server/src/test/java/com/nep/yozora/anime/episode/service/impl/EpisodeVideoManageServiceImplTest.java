@@ -44,6 +44,7 @@ import com.nep.yozora.anime.episode.support.EpisodeCacheHelper;
 import com.nep.yozora.anime.episode.support.EpisodeVideoOutboxHelper;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.file.api.helper.FileAssetHelper;
+import com.nep.yozora.file.api.helper.FileCleanupOutboxHelper;
 import com.nep.yozora.file.api.model.dto.FileObjectDTO;
 import com.nep.yozora.file.api.model.enums.FileCategory;
 
@@ -60,6 +61,8 @@ class EpisodeVideoManageServiceImplTest {
     private EpisodeVideoMapper episodeVideoMapper;
     @Mock
     private FileAssetHelper fileAssetHelper;
+    @Mock
+    private FileCleanupOutboxHelper fileCleanupOutboxHelper;
     @Mock
     private EpisodeVideoOutboxHelper episodeVideoOutboxHelper;
     @Mock
@@ -85,6 +88,7 @@ class EpisodeVideoManageServiceImplTest {
                 animeMapper,
                 episodeVideoMapper,
                 fileAssetHelper,
+                fileCleanupOutboxHelper,
                 episodeVideoOutboxHelper,
                 identifierGenerator,
                 transactionTemplate);
@@ -132,13 +136,15 @@ class EpisodeVideoManageServiceImplTest {
                 .thenReturn(FileObjectDTO.builder().id(99L).build());
         when(identifierGenerator.nextId(any())).thenReturn(500L);
         when(episodeVideoOutboxHelper.generateHlsOutputPrefix(eq(500L), any())).thenReturn("hls/2026/12/500/");
-        stubExecuteWithoutResult();
+        stubExecuteWithRollbackCompensation();
         when(episodeVideoMapper.insert(any(EpisodeVideo.class))).thenThrow(new DuplicateKeyException("dup"));
 
         assertThatThrownBy(() -> service.bindVideo(10L, new BindEpisodeVideoRequest(99L)))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(AnimeApiCode.EPISODE_VIDEO_TRANSCODING);
+        verify(fileCleanupOutboxHelper).executeWithoutResultWithRollbackCompensation(
+                eq(transactionTemplate), eq(List.of(99L)), eq("bindVideo:episodeId=10,videoId=500"), any());
         verify(episodeVideoOutboxHelper, never()).publishTranscodeRequested(any(), eq(1), any(), any());
     }
 
@@ -152,7 +158,7 @@ class EpisodeVideoManageServiceImplTest {
                 .thenReturn(FileObjectDTO.builder().id(99L).build());
         when(identifierGenerator.nextId(any())).thenReturn(501L);
         when(episodeVideoOutboxHelper.generateHlsOutputPrefix(eq(501L), any())).thenReturn("hls/2026/12/501/");
-        stubExecuteWithoutResult();
+        stubExecuteWithRollbackCompensation();
 
         BindEpisodeVideoVO result = service.bindVideo(10L, new BindEpisodeVideoRequest(99L));
 
@@ -178,7 +184,7 @@ class EpisodeVideoManageServiceImplTest {
         when(animeMapper.exists(any())).thenReturn(true);
         when(episodeVideoMapper.selectOne(any())).thenReturn(failed);
         when(episodeVideoMapper.exists(any())).thenReturn(false);
-        when(fileAssetHelper.claimPrivateAsset(99L, FileCategory.VIDEO, AnimeApiCode.EPISODE_VIDEO_FILE_INVALID))
+        when(fileAssetHelper.verifyAvailablePrivateAsset(99L, FileCategory.VIDEO, AnimeApiCode.EPISODE_VIDEO_FILE_INVALID))
                 .thenReturn(FileObjectDTO.builder().id(99L).build());
         stubExecuteWithoutResult();
         when(episodeVideoMapper.update(eq(null), any())).thenReturn(1);
@@ -245,6 +251,14 @@ class EpisodeVideoManageServiceImplTest {
             action.accept(org.mockito.Mockito.mock(TransactionStatus.class));
             return null;
         }).when(transactionTemplate).executeWithoutResult(any());
+    }
+
+    private void stubExecuteWithRollbackCompensation() {
+        doAnswer(invocation -> {
+            Runnable action = invocation.getArgument(3);
+            action.run();
+            return null;
+        }).when(fileCleanupOutboxHelper).executeWithoutResultWithRollbackCompensation(any(), any(), any(), any());
     }
 
     private static Episode buildEpisode(Long id, Long animeId, Long activeVideoId, EpisodePublishStatus status) {

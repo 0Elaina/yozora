@@ -29,6 +29,7 @@ import com.nep.yozora.common.core.context.AuthContext;
 import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.file.api.helper.FileAssetHelper;
+import com.nep.yozora.file.api.helper.FileCleanupOutboxHelper;
 import com.nep.yozora.file.api.model.enums.FileCategory;
 
 import lombok.RequiredArgsConstructor;
@@ -46,6 +47,7 @@ public class EpisodeVideoManageServiceImpl implements EpisodeVideoManageService 
     private final AnimeMapper animeMapper;
     private final EpisodeVideoMapper episodeVideoMapper;
     private final FileAssetHelper fileAssetHelper;
+    private final FileCleanupOutboxHelper fileCleanupOutboxHelper;
     private final EpisodeVideoOutboxHelper episodeVideoOutboxHelper;
     private final IdentifierGenerator identifierGenerator;
     private final TransactionTemplate transactionTemplate;
@@ -94,10 +96,15 @@ public class EpisodeVideoManageServiceImpl implements EpisodeVideoManageService 
         episodeVideo.setVariants(List.of());
 
         try {
-            transactionTemplate.executeWithoutResult(status -> {
-                episodeVideoMapper.insert(episodeVideo);
-                episodeVideoOutboxHelper.publishTranscodeRequested(videoId, 1, request.sourceFileId(), outputPrefix);
-            });
+            fileCleanupOutboxHelper.executeWithoutResultWithRollbackCompensation(
+                    transactionTemplate,
+                    List.of(request.sourceFileId()),
+                    "bindVideo:episodeId=" + episodeId + ",videoId=" + videoId,
+                    () -> {
+                        episodeVideoMapper.insert(episodeVideo);
+                        episodeVideoOutboxHelper.publishTranscodeRequested(
+                                videoId, 1, request.sourceFileId(), outputPrefix);
+                    });
         } catch (DuplicateKeyException ex) {
             if (episodeVideoMapper.exists(new LambdaQueryWrapper<EpisodeVideo>()
                     .eq(EpisodeVideo::getSourceFileId, request.sourceFileId()))) {
@@ -144,8 +151,8 @@ public class EpisodeVideoManageServiceImpl implements EpisodeVideoManageService 
             throw new BusinessException(AnimeApiCode.EPISODE_VIDEO_TRANSCODING);
         }
 
-        // 重试前校验原片仍处于可用状态
-        fileAssetHelper.claimPrivateAsset(
+        // 重试前只读校验已绑定原片仍处于可用状态（不重复认领）
+        fileAssetHelper.verifyAvailablePrivateAsset(
                 episodeVideo.getSourceFileId(),
                 FileCategory.VIDEO,
                 AnimeApiCode.EPISODE_VIDEO_FILE_INVALID);

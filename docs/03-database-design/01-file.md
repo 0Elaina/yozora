@@ -45,7 +45,7 @@
 | 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
 | :--- | :--- | :--- | :--- |
 | 逻辑关联（无外键） | `yozora_user` 账号体系 | `uploader_id`, `uploader_type` | 标识文件上传者归属，跨库不建物理外键 |
-| 被逻辑引用（无外键） | `yozora_user` / `yozora_anime` 等下游业务表 | 下游业务表存 `file_id` + 冗余 `object_key` | 下游写时经 `yozora-file-api` 原子校验并认领（回写 `bound_at`），读时直接拼公开前缀零 RPC |
+| 被逻辑引用（无外键） | `yozora_user` / `yozora_anime` 等下游业务表 | 下游业务表存 `file_id` + 冗余 `object_key` | 下游写时经 `yozora-file-api` 原子校验并一次性独占认领（仅允许 `bound_at IS NULL`，回写 `bound_at`），读时直接拼公开前缀零 RPC，替换/废弃时同事务走 Outbox 异步回收 |
 
 **建表 SQL**
 

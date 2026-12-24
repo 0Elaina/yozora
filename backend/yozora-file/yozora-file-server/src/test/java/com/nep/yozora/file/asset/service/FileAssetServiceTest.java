@@ -73,15 +73,29 @@ class FileAssetServiceTest {
     }
 
     @Test
-    void batchClaimFilesLocksSortedIdsAndSkipsUpdateForAlreadyBoundFiles() {
+    void batchClaimFilesRejectsAlreadyBoundFile() {
         FileObject alreadyBound = buildFile(100L, FileCategory.IMAGE, FileVisibility.PUBLIC, FileStatus.AVAILABLE, 1L, AccountType.ADMIN);
         alreadyBound.setBoundAt(TimeUtils.utcNow().minusDays(1));
         when(fileObjectMapper.selectByIdsForUpdate(List.of(100L))).thenReturn(List.of(alreadyBound));
 
         FileClaimItem claim = new FileClaimItem(100L, FileCategory.IMAGE, FileVisibility.PUBLIC, 1L, AccountType.ADMIN);
-        List<FileObjectDTO> result = fileAssetService.batchClaimFiles(List.of(claim, claim));
 
-        assertThat(result).hasSize(1);
+        assertThatThrownBy(() -> fileAssetService.batchClaimFiles(List.of(claim)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(FileApiCode.FILE_INVALID_STATUS);
+        verify(fileObjectMapper, never()).update(eq(null), any());
+    }
+
+    @Test
+    void batchClaimFilesRejectsDuplicateFileIdsInSameRequest() {
+        FileClaimItem claim = new FileClaimItem(100L, FileCategory.IMAGE, FileVisibility.PUBLIC, 1L, AccountType.ADMIN);
+
+        assertThatThrownBy(() -> fileAssetService.batchClaimFiles(List.of(claim, claim)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(FileApiCode.FILE_INVALID_STATUS);
+        verify(fileObjectMapper, never()).selectByIdsForUpdate(any());
         verify(fileObjectMapper, never()).update(eq(null), any());
     }
 
@@ -90,12 +104,15 @@ class FileAssetServiceTest {
         FileObject fileA = buildFile(101L, FileCategory.IMAGE, FileVisibility.PUBLIC, FileStatus.AVAILABLE, 2L, AccountType.USER);
         FileObject fileB = buildFile(102L, FileCategory.IMAGE, FileVisibility.PUBLIC, FileStatus.AVAILABLE, 2L, AccountType.USER);
         when(fileObjectMapper.selectByIdsForUpdate(List.of(101L, 102L))).thenReturn(List.of(fileA, fileB));
+        when(fileObjectMapper.update(eq(null), any())).thenReturn(2);
 
         List<FileObjectDTO> result = fileAssetService.batchClaimFiles(List.of(
                 new FileClaimItem(102L, FileCategory.IMAGE, FileVisibility.PUBLIC, 2L, AccountType.USER),
                 new FileClaimItem(101L, FileCategory.IMAGE, FileVisibility.PUBLIC, 2L, AccountType.USER)));
 
         assertThat(result).hasSize(2);
+        assertThat(fileA.getBoundAt()).isNotNull();
+        assertThat(fileB.getBoundAt()).isNotNull();
         verify(fileObjectMapper).update(eq(null), any());
     }
 

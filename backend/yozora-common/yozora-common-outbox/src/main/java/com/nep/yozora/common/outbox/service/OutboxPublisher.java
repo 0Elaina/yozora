@@ -4,12 +4,13 @@ import java.time.OffsetDateTime;
 import java.util.Objects;
 
 import org.slf4j.MDC;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 import com.baomidou.mybatisplus.core.incrementer.IdentifierGenerator;
 import com.nep.yozora.common.core.context.TraceHeaders;
 import com.nep.yozora.common.core.utils.TimeUtils;
-import com.nep.yozora.common.mq.utils.MqEventUtils;
 import com.nep.yozora.common.outbox.model.OutboxEvent;
 import com.nep.yozora.common.outbox.model.OutboxStatus;
 import com.nep.yozora.common.outbox.repository.OutboxEventRepository;
@@ -65,7 +66,17 @@ public class OutboxPublisher {
         repository.insert(event);
 
         // 事务提交后再投递至异步执行器，避免阻塞业务请求或读取未提交记录
-        MqEventUtils.runAfterCommit(() -> relay.dispatchAsync(eventId));
+        if (TransactionSynchronizationManager.isActualTransactionActive()
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    relay.dispatchAsync(eventId);
+                }
+            });
+        } else {
+            relay.dispatchAsync(eventId);
+        }
         return eventId;
     }
 }

@@ -3,6 +3,8 @@
 
 BEGIN;
 
+TRUNCATE TABLE outbox_events;
+
 DELETE FROM auth_sessions
 WHERE account_type = 'USER';
 

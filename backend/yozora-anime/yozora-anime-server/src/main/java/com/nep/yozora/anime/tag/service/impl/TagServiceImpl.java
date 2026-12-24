@@ -225,26 +225,31 @@ public class TagServiceImpl implements TagService {
         boolean featured = Boolean.TRUE.equals(request.featured());
         int sortOrder = request.sortOrder() != null ? request.sortOrder() : 0;
 
-        int updated;
+        List<Long> boundAnimeIds;
         try {
-            // 更新标签基础信息与更新时间，唯一键冲突时抛出名称已存在异常
-            updated = tagMapper.update(null, new LambdaUpdateWrapper<Tag>()
-                    .eq(Tag::getId, tagId)
-                    .set(Tag::getName, name)
-                    .set(Tag::getFeatured, featured)
-                    .set(Tag::getSortOrder, sortOrder)
-                    .set(Tag::getUpdatedAt, TimeUtils.utcNow()));
+            // 事务内更新标签基础信息并同步写入关联番剧变更 Outbox 事件
+            boundAnimeIds = transactionTemplate.execute(status -> {
+                int updated = tagMapper.update(null, new LambdaUpdateWrapper<Tag>()
+                        .eq(Tag::getId, tagId)
+                        .set(Tag::getName, name)
+                        .set(Tag::getFeatured, featured)
+                        .set(Tag::getSortOrder, sortOrder)
+                        .set(Tag::getUpdatedAt, TimeUtils.utcNow()));
+                if (updated == 0) {
+                    throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
+                }
+                List<Long> animeIds = findBoundAnimeIds(List.of(tagId));
+                if (!animeIds.isEmpty()) {
+                    animeEventPublisher.publishAnimeChanged(animeIds);
+                }
+                return animeIds;
+            });
         } catch (DuplicateKeyException ex) {
             throw new BusinessException(AnimeApiCode.TAG_NAME_ALREADY_EXISTS);
         }
 
-        // 未命中任何记录时抛出标签不存在异常
-        if (updated == 0) {
-            throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
-        }
-
-        // 清理公开标签缓存、关联番剧目录缓存并解耦广播变更事件
-        evictTagAndNotifyAnimes(findBoundAnimeIds(List.of(tagId)));
+        // 事务提交后清理公开标签缓存与关联番剧目录缓存
+        evictTagAndAnimeCaches(boundAnimeIds);
         log.info("管理端编辑标签成功: operatorId={}, tagId={}, name={}, featured={}",
                 AuthContext.currentAccountId(), tagId, name, featured);
     }
@@ -324,14 +329,25 @@ public class TagServiceImpl implements TagService {
             throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
         }
 
-        // 仅更新状态发生变化的标签记录
-        int updated = tagMapper.update(null, new LambdaUpdateWrapper<Tag>()
-                .in(Tag::getId, distinctIds)
-                .ne(Tag::getStatus, targetStatus)
-                .set(Tag::getStatus, targetStatus)
-                .set(Tag::getUpdatedAt, TimeUtils.utcNow()));
+        List<Long> boundAnimeIds = new ArrayList<>();
+        Integer updatedResult = transactionTemplate.execute(status -> {
+            boundAnimeIds.clear();
+            int count = tagMapper.update(null, new LambdaUpdateWrapper<Tag>()
+                    .in(Tag::getId, distinctIds)
+                    .ne(Tag::getStatus, targetStatus)
+                    .set(Tag::getStatus, targetStatus)
+                    .set(Tag::getUpdatedAt, TimeUtils.utcNow()));
+            if (count > 0) {
+                boundAnimeIds.addAll(findBoundAnimeIds(distinctIds));
+                if (!boundAnimeIds.isEmpty()) {
+                    animeEventPublisher.publishAnimeChanged(boundAnimeIds);
+                }
+            }
+            return count;
+        });
+        int updated = updatedResult != null ? updatedResult : 0;
         if (updated > 0) {
-            evictTagAndNotifyAnimes(findBoundAnimeIds(distinctIds));
+            evictTagAndAnimeCaches(boundAnimeIds);
         }
 
         log.info("管理端更新标签状态完成: operatorId={}, requestedCount={}, updatedCount={}, targetStatus={}",
@@ -351,14 +367,25 @@ public class TagServiceImpl implements TagService {
             throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
         }
 
-        // 仅更新推荐状态发生变化的标签记录
-        int updated = tagMapper.update(null, new LambdaUpdateWrapper<Tag>()
-                .in(Tag::getId, distinctIds)
-                .ne(Tag::getFeatured, targetFeatured)
-                .set(Tag::getFeatured, targetFeatured)
-                .set(Tag::getUpdatedAt, TimeUtils.utcNow()));
+        List<Long> boundAnimeIds = new ArrayList<>();
+        Integer updatedResult = transactionTemplate.execute(status -> {
+            boundAnimeIds.clear();
+            int count = tagMapper.update(null, new LambdaUpdateWrapper<Tag>()
+                    .in(Tag::getId, distinctIds)
+                    .ne(Tag::getFeatured, targetFeatured)
+                    .set(Tag::getFeatured, targetFeatured)
+                    .set(Tag::getUpdatedAt, TimeUtils.utcNow()));
+            if (count > 0) {
+                boundAnimeIds.addAll(findBoundAnimeIds(distinctIds));
+                if (!boundAnimeIds.isEmpty()) {
+                    animeEventPublisher.publishAnimeChanged(boundAnimeIds);
+                }
+            }
+            return count;
+        });
+        int updated = updatedResult != null ? updatedResult : 0;
         if (updated > 0) {
-            evictTagAndNotifyAnimes(findBoundAnimeIds(distinctIds));
+            evictTagAndAnimeCaches(boundAnimeIds);
         }
 
         log.info("管理端更新标签推荐状态完成: operatorId={}, requestedCount={}, updatedCount={}, targetFeatured={}",
@@ -375,7 +402,7 @@ public class TagServiceImpl implements TagService {
         List<Long> distinctIds = tagIds.stream().distinct().toList();
         List<Long> boundAnimeIds = new ArrayList<>();
 
-        // 在事务内删除标签、记录受影响番剧并解绑关联
+        // 在事务内删除标签、解绑关联并同步写入受影响番剧的 Outbox 变更事件
         Integer deleted = transactionTemplate.execute(status -> {
             boundAnimeIds.clear();
             int count = tagMapper.deleteByIds(distinctIds);
@@ -384,6 +411,7 @@ public class TagServiceImpl implements TagService {
                 if (!boundAnimeIds.isEmpty()) {
                     animeTagMapper.delete(new LambdaQueryWrapper<AnimeTag>()
                             .in(AnimeTag::getTagId, distinctIds));
+                    animeEventPublisher.publishAnimeChanged(boundAnimeIds);
                 }
             }
             return count;
@@ -394,9 +422,9 @@ public class TagServiceImpl implements TagService {
             throw new BusinessException(AnimeApiCode.TAG_NOT_FOUND);
         }
 
-        // 事务提交后存在实际删除时清理公开标签与关联番剧目录缓存并解耦广播变更事件
+        // 事务提交后存在实际删除时清理公开标签与关联番剧目录缓存
         if (deletedCount > 0) {
-            evictTagAndNotifyAnimes(boundAnimeIds);
+            evictTagAndAnimeCaches(boundAnimeIds);
         }
 
         log.info("管理端删除标签完成: operatorId={}, requestedCount={}, deletedCount={}",
@@ -423,20 +451,14 @@ public class TagServiceImpl implements TagService {
     }
 
     /**
-     * 清理受标签变更影响的番剧放送日历与详情缓存
+     * 清理公开标签与受影响番剧的放送日历及详情缓存
      *
      * @param animeIds 受影响的番剧 ID 集合
      */
-    private void evictTagAndNotifyAnimes(Collection<Long> animeIds) {
-        try {
-            redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
-            if (animeIds != null && !animeIds.isEmpty()) {
-                redisHelper.delete(CatalogRedisConstants.publicKeys(animeIds));
-            }
-        } finally {
-            if (animeIds != null && !animeIds.isEmpty()) {
-                animeEventPublisher.publishAnimeChangedQuietly(animeIds);
-            }
+    private void evictTagAndAnimeCaches(Collection<Long> animeIds) {
+        redisHelper.delete(TagRedisConstants.PUBLIC_LIST_KEY);
+        if (animeIds != null && !animeIds.isEmpty()) {
+            redisHelper.delete(CatalogRedisConstants.publicKeys(animeIds));
         }
     }
 }

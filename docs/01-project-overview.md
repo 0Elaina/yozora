@@ -70,6 +70,8 @@ flowchart TB
 
     Anime -. RabbitMQ .-> Search
     Inter -. RabbitMQ .-> Search
+    User -. RabbitMQ .-> File
+    Anime -. RabbitMQ .-> File
     File -. RabbitMQ .-> Anime
 ```
 
@@ -99,7 +101,7 @@ flowchart TB
 - 4 个持有关系型数据的业务服务各自拥有独立的 PostgreSQL 逻辑库，严禁跨库 JOIN 与跨服务外键；跨服务关联仅保留目标业务主键 ID。
 - 主键采用雪花 ID（MyBatis-Plus `DefaultIdentifierGenerator`，不设默认节点号，`datacenter-id` 统一配置、各服务显式声明各自 `worker-id`）；**对外 VO 统一显式将 ID 转为 `String`**，不做全局 `Long → String` 序列化。
 - 不建公共实体父类；公共时间字段统一使用 UTC `OffsetDateTime`（对应 PG `TIMESTAMPTZ`），由 `strictInsertFill` / `strictUpdateFill` 自动填充 `createdAt` 与 `updatedAt`。
-- 跨服务联动统一采用**本地事务 + RabbitMQ 异步事件 + 消费幂等**保证最终一致。
+- 跨服务联动统一采用**本地事务 + 通用 Outbox（`outbox_events`）+ RabbitMQ 异步事件 + 消费幂等**保证最终一致。
 
 ### 中间件归属与访问约定
 
