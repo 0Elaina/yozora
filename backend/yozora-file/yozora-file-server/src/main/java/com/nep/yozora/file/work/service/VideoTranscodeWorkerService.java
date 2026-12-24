@@ -50,6 +50,7 @@ public class VideoTranscodeWorkerService {
     public void process(VideoTranscodeRequestedEvent request) {
         String targetBucket = fileProperties.storage().publicBucket();
         String executionOutputPrefix = null;
+        VideoHlsResultDTO result;
 
         try {
             String baseOutputPrefix = ObjectKeyUtils.normalizeHlsOutputPrefix(request.outputPrefix());
@@ -62,29 +63,17 @@ public class VideoTranscodeWorkerService {
                 throw new IllegalStateException("源文件不存在或已不可用: sourceFileId=" + request.sourceFileId());
             }
 
-            VideoHlsResultDTO result = videoHlsService.transcodeToHls(
+            result = videoHlsService.transcodeToHls(
                     workDirName,
                     sourceFile.getBucket(),
                     sourceFile.getObjectKey(),
                     targetBucket,
                     executionOutputPrefix);
-
-            publishFinishedViaOutbox(VideoTranscodeFinishedEvent.builder()
-                    .videoId(request.videoId())
-                    .attempt(request.attempt())
-                    .sourceFileId(request.sourceFileId())
-                    .status(VideoTranscodeStatus.SUCCEEDED)
-                    .result(result)
-                    .errorMessage(null)
-                    .finishedAt(TimeUtils.utcNow())
-                    .build());
-            log.info("视频 HLS 转码完成并已写入 Outbox: videoId={}, attempt={}, sourceFileId={}, executionOutputPrefix={}",
-                    request.videoId(), request.attempt(), request.sourceFileId(), executionOutputPrefix);
         } catch (RuntimeException ex) {
             log.error("视频 HLS 转码执行失败: videoId={}, attempt={}, sourceFileId={}, executionOutputPrefix={}",
                     request.videoId(), request.attempt(), request.sourceFileId(), executionOutputPrefix, ex);
 
-            // 仅清理本次执行目录，不影响已发布到同父前缀下其他子目录的在线播放产物
+            // 仅在媒体处理阶段失败时清理本次执行目录，不影响已发布到同父前缀下其他子目录的在线播放产物
             if (executionOutputPrefix != null) {
                 storageTransferService.deleteByPrefixQuietly(targetBucket, executionOutputPrefix);
             }
@@ -102,7 +91,21 @@ public class VideoTranscodeWorkerService {
                     .errorMessage(errorMessage)
                     .finishedAt(TimeUtils.utcNow())
                     .build());
+            return;
         }
+
+        // 媒体处理已完成后再持久化 SUCCEEDED 事件；若提交结果不明严禁删除产物，交由消费重试与上游未采纳产物清理链路收敛
+        publishFinishedViaOutbox(VideoTranscodeFinishedEvent.builder()
+                .videoId(request.videoId())
+                .attempt(request.attempt())
+                .sourceFileId(request.sourceFileId())
+                .status(VideoTranscodeStatus.SUCCEEDED)
+                .result(result)
+                .errorMessage(null)
+                .finishedAt(TimeUtils.utcNow())
+                .build());
+        log.info("视频 HLS 转码完成并已写入 Outbox: videoId={}, attempt={}, sourceFileId={}, executionOutputPrefix={}",
+                request.videoId(), request.attempt(), request.sourceFileId(), executionOutputPrefix);
     }
 
     private void publishFinishedViaOutbox(VideoTranscodeFinishedEvent event) {

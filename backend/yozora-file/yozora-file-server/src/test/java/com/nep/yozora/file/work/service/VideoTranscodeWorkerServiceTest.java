@@ -1,10 +1,12 @@
 package com.nep.yozora.file.work.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -84,16 +86,11 @@ class VideoTranscodeWorkerServiceTest {
                 outboxPublisher,
                 transactionTemplate,
                 properties);
-
-        doAnswer(invocation -> {
-            java.util.function.Consumer<TransactionStatus> consumer = invocation.getArgument(0);
-            consumer.accept(org.mockito.Mockito.mock(TransactionStatus.class));
-            return null;
-        }).when(transactionTemplate).executeWithoutResult(any());
     }
 
     @Test
     void processWritesToImmutableExecutionSubdirWithoutDeletingBasePrefix() {
+        stubExecuteWithoutResult();
         FileObject source = new FileObject();
         source.setId(9001L);
         source.setBucket("yozora-private");
@@ -141,6 +138,7 @@ class VideoTranscodeWorkerServiceTest {
 
     @Test
     void processCleansOnlyFailedExecutionSubdirAndPublishesFailedEventOnException() {
+        stubExecuteWithoutResult();
         FileObject source = new FileObject();
         source.setId(9002L);
         source.setBucket("yozora-private");
@@ -168,5 +166,44 @@ class VideoTranscodeWorkerServiceTest {
         assertThat(published.attempt()).isEqualTo(1);
         assertThat(published.status()).isEqualTo(VideoTranscodeStatus.FAILED);
         assertThat(published.errorMessage()).isEqualTo("ffmpeg exit code 1");
+    }
+
+    @Test
+    void processPreservesUploadedOutputAndRethrowsWhenSucceededOutboxCommitFails() {
+        FileObject source = new FileObject();
+        source.setId(9003L);
+        source.setBucket("yozora-private");
+        source.setObjectKey("videos/2026/12/ok.mp4");
+        source.setStatus(FileStatus.AVAILABLE);
+        when(fileObjectMapper.selectById(9003L)).thenReturn(source);
+
+        VideoHlsResultDTO hlsResult = VideoHlsResultDTO.builder()
+                .durationSeconds(1440)
+                .masterPlaylistKey("hls/2026/12/7003/aabbccddeeff/master.m3u8")
+                .variants(List.of())
+                .build();
+        when(videoHlsService.transcodeToHls(
+                anyString(), eq("yozora-private"), eq("videos/2026/12/ok.mp4"), eq("yozora-public"), anyString()))
+                .thenReturn(hlsResult);
+        doThrow(new IllegalStateException("commit outcome unknown"))
+                .when(transactionTemplate).executeWithoutResult(any());
+
+        assertThatThrownBy(() -> workerService.process(
+                new VideoTranscodeRequestedEvent(7003L, 1, 9003L, "hls/2026/12/7003/")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("commit outcome unknown");
+
+        verify(storageTransferService, never()).deleteByPrefix(anyString(), anyString());
+        verify(storageTransferService, never()).deleteByPrefixQuietly(anyString(), anyString());
+        verify(outboxPublisher, never()).publish(
+                anyString(), eq(FileEventConstants.ROUTING_KEY_VIDEO_TRANSCODE_FAILED), anyString(), any());
+    }
+
+    private void stubExecuteWithoutResult() {
+        doAnswer(invocation -> {
+            java.util.function.Consumer<TransactionStatus> consumer = invocation.getArgument(0);
+            consumer.accept(org.mockito.Mockito.mock(TransactionStatus.class));
+            return null;
+        }).when(transactionTemplate).executeWithoutResult(any());
     }
 }
