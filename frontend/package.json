@@ -8,6 +8,7 @@
     "pnpm": ">=10.0.0"
   },
   "scripts": {
+    "dev": "pnpm --parallel --filter './apps/*' dev",
     "dev:web": "pnpm --filter @yozora/web dev",
     "dev:admin": "pnpm --filter @yozora/admin dev",
     "build": "pnpm -r --filter './apps/*' build",

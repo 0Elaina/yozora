@@ -69,7 +69,7 @@
 | 用户端（`@yozora/web`） | `http://web.localhost:5173` | 面向普通用户的追番与播放站（`frontend/` 下执行 `pnpm dev:web`） |
 | 管理端（`@yozora/admin`） | `http://admin.localhost:5174` | 面向管理员的资料、视频与内容治理后台（`frontend/` 下执行 `pnpm dev:admin`） |
 
-双端本地采用对称 `.localhost` 子域（`web.localhost` 与 `admin.localhost`，现代系统与浏览器原生解析免改 `hosts`）以配合 host-only Cookie 隔离会话（生产部署对应使用独立子域如 `www.` 与 `admin.`）；双端 Vite 开发服务默认将 `/api` 代理至本地网关 `http://localhost:8080`（可通过各应用 `.env.local` 中的 `VITE_API_PROXY_TARGET` 覆盖）。在 `frontend/` 根目录可统一执行 `pnpm typecheck`、`pnpm lint`、`pnpm test` 与 `pnpm build`。
+双端本地采用对称 `.localhost` 子域（`web.localhost` 与 `admin.localhost`，现代系统与浏览器原生解析免改 `hosts`）以配合 host-only Cookie 隔离会话（生产部署对应使用独立子域如 `www.` 与 `admin.`）；双端 Vite 开发服务默认将 `/api` 代理至本地网关 `http://localhost:8080`（可通过各应用 `.env.local` 中的 `VITE_API_PROXY_TARGET` 覆盖）。在 `frontend/` 根目录可执行 `pnpm dev` 同时启动双端开发服务，或统一执行 `pnpm typecheck`、`pnpm lint`、`pnpm test` 与 `pnpm build`。
 
 ---
 
