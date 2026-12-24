@@ -15,7 +15,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@yozora/ui/components/dropdown-menu";
-import { Input } from "@yozora/ui/components/input";
 import {
   Sheet,
   SheetContent,
@@ -27,19 +26,17 @@ import { Skeleton } from "@yozora/ui/components/skeleton";
 import { ThemeToggle } from "@yozora/ui/components/theme-provider";
 import { cn } from "@yozora/ui/lib/utils";
 import {
+  ArrowRight,
   Bookmark,
-  CalendarDays,
-  Compass,
-  Flame,
   History,
-  Home,
   LogOut,
   Menu,
   Search,
   User,
+  X,
 } from "lucide-react";
 import { motion } from "motion/react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import {
@@ -50,10 +47,10 @@ import {
 } from "@/lib/client";
 
 const NAV_ITEMS = [
-  { to: "/", label: "首页", icon: Home, end: true },
-  { to: "/animes", label: "番剧", icon: Compass, end: false },
-  { to: "/calendar", label: "时间表", icon: CalendarDays, end: false },
-  { to: "/rankings", label: "排行榜", icon: Flame, end: false },
+  { to: "/", label: "首页", end: true },
+  { to: "/animes", label: "番剧", end: false },
+  { to: "/calendar", label: "时间表", end: false },
+  { to: "/rankings", label: "排行榜", end: false },
 ] as const;
 
 export function MainLayout() {
@@ -63,6 +60,29 @@ export function MainLayout() {
   const account = useWebAuth((state) => state.account);
   const [keyword, setKeyword] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      event.preventDefault();
+      searchInputRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const logoutMutation = useMutation({
     mutationFn: () => webAuthApi.logout(),
@@ -93,26 +113,36 @@ export function MainLayout() {
   };
 
   return (
-    <div className="yozora-starfield flex min-h-screen flex-col bg-background text-foreground">
-      <header className="yozora-glass sticky top-0 z-40 border-b border-border/60">
-        <div className="mx-auto flex h-15 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-6">
-            <Link to="/" className="transition-opacity hover:opacity-85">
+    <div className="yozora-canvas flex min-h-screen flex-col text-foreground">
+      {/* 无硬分割线的一体化顶栏：初始透明融入画布，滚动后平滑浮现亚克力层 */}
+      <header
+        className={cn(
+          "sticky top-0 z-40 transition-all duration-300",
+          scrolled ? "yozora-acrylic-bar py-2.5" : "bg-transparent py-4",
+        )}
+      >
+        <div className="mx-auto grid max-w-7xl grid-cols-[auto_1fr_auto] items-center gap-4 px-5 sm:px-8 lg:grid-cols-[1fr_minmax(320px,460px)_1fr] lg:gap-8">
+          {/* 左区：品牌 + 极简纯文字导航 */}
+          <div className="flex items-center gap-7">
+            <Link
+              to="/"
+              className="shrink-0 transition-opacity hover:opacity-80"
+            >
               <BrandLogo />
             </Link>
 
             <nav
               aria-label="主导航"
-              className="hidden items-center gap-1 md:flex"
+              className="hidden items-center gap-5 lg:flex"
             >
-              {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+              {NAV_ITEMS.map(({ to, label, end }) => (
                 <NavLink
                   key={to}
                   to={to}
                   end={end}
                   className={({ isActive }) =>
                     cn(
-                      "relative flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
+                      "relative py-1 text-[14px] font-medium transition-colors",
                       isActive
                         ? "text-foreground"
                         : "text-muted-foreground hover:text-foreground",
@@ -121,19 +151,18 @@ export function MainLayout() {
                 >
                   {({ isActive }) => (
                     <>
+                      <span>{label}</span>
                       {isActive && (
                         <motion.span
-                          layoutId="web-nav-pill"
+                          layoutId="web-nav-indicator"
                           transition={{
                             type: "spring",
-                            stiffness: 420,
+                            stiffness: 460,
                             damping: 34,
                           }}
-                          className="absolute inset-0 rounded-full border border-primary/25 bg-primary/12"
+                          className="absolute right-0 -bottom-0.5 left-0 h-[2px] rounded-full bg-linear-to-r from-primary to-starlight"
                         />
                       )}
-                      <Icon className="relative size-3.5" />
-                      <span className="relative">{label}</span>
                     </>
                   )}
                 </NavLink>
@@ -141,33 +170,66 @@ export function MainLayout() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            <form
-              onSubmit={handleSearch}
-              className="relative hidden w-56 lg:block xl:w-64"
-            >
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
+          {/* 中区：液态玻璃搜索胶囊（顶部核心视觉焦点） */}
+          <form
+            onSubmit={handleSearch}
+            className="hidden w-full justify-center md:flex"
+          >
+            <div className="yozora-liquid-glass yozora-liquid-glass-interactive group relative flex h-11 w-full items-center rounded-full px-4">
+              <Search className="mr-2.5 size-4 shrink-0 text-muted-foreground transition-colors group-focus-within:text-primary" />
+              <input
+                ref={searchInputRef}
+                type="search"
                 value={keyword}
                 onChange={(event) => setKeyword(event.target.value)}
                 placeholder="搜索番剧"
-                className="h-9 rounded-full border-border/70 bg-secondary/55 pl-9 text-sm focus-visible:bg-background"
+                aria-label="搜索番剧"
+                className="h-full w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground/80 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
               />
-            </form>
+              {keyword ? (
+                <div className="ml-2 flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="清空搜索"
+                    onClick={() => {
+                      setKeyword("");
+                      searchInputRef.current?.focus();
+                    }}
+                    className="flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/8 hover:text-foreground"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                  <button
+                    type="submit"
+                    aria-label="提交搜索"
+                    className="flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105"
+                  >
+                    <ArrowRight className="size-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <kbd className="pointer-events-none ml-2 hidden h-5 min-w-5 items-center justify-center rounded-md border border-foreground/12 bg-foreground/5 px-1.5 font-mono text-[11px] text-muted-foreground/80 sm:inline-flex">
+                  /
+                </kbd>
+              )}
+            </div>
+          </form>
 
-            <ThemeToggle className="rounded-full" />
+          {/* 右区：主题切换 + 账号入口 */}
+          <div className="flex items-center justify-end gap-2">
+            <ThemeToggle className="rounded-full text-muted-foreground hover:text-foreground" />
 
             {status === "hydrating" && (
-              <Skeleton className="h-9 w-24 rounded-full" />
+              <Skeleton className="h-9 w-22 rounded-full" />
             )}
 
             {status === "unauthenticated" && (
-              <div className="hidden items-center gap-2 sm:flex">
+              <div className="hidden items-center gap-1.5 sm:flex">
                 <Button
                   variant="ghost"
                   size="sm"
                   asChild
-                  className="rounded-full px-4"
+                  className="rounded-full px-3.5 text-muted-foreground hover:text-foreground"
                 >
                   <Link to={loginHref}>登录</Link>
                 </Button>
@@ -182,7 +244,7 @@ export function MainLayout() {
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost"
-                    className="h-9 gap-2 rounded-full border border-border/70 bg-card/70 pr-3 pl-1.5 hover:bg-accent"
+                    className="yozora-liquid-glass yozora-liquid-glass-interactive h-9 gap-2 rounded-full pr-3 pl-1.5 hover:bg-transparent"
                   >
                     <Avatar className="size-6">
                       <AvatarImage
@@ -253,29 +315,33 @@ export function MainLayout() {
                   variant="ghost"
                   size="icon"
                   aria-label="打开导航菜单"
-                  className="rounded-full md:hidden"
+                  className="rounded-full lg:hidden"
                 >
                   <Menu className="size-5" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="right" className="w-72">
+              <SheetContent side="right" className="w-76">
                 <SheetHeader>
                   <SheetTitle>
                     <BrandLogo />
                   </SheetTitle>
                 </SheetHeader>
                 <div className="mt-6 flex flex-col gap-5 px-4">
-                  <form onSubmit={handleSearch} className="relative">
-                    <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
+                  <form
+                    onSubmit={handleSearch}
+                    className="yozora-liquid-glass flex h-10 items-center rounded-full px-3.5"
+                  >
+                    <Search className="mr-2 size-4 text-muted-foreground" />
+                    <input
+                      type="search"
                       value={keyword}
                       onChange={(event) => setKeyword(event.target.value)}
                       placeholder="搜索番剧"
-                      className="pl-9"
+                      className="h-full w-full bg-transparent text-sm focus:outline-none"
                     />
                   </form>
                   <nav className="flex flex-col gap-1">
-                    {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+                    {NAV_ITEMS.map(({ to, label, end }) => (
                       <NavLink
                         key={to}
                         to={to}
@@ -283,14 +349,13 @@ export function MainLayout() {
                         onClick={() => setMobileOpen(false)}
                         className={({ isActive }) =>
                           cn(
-                            "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                            "rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                             isActive
                               ? "bg-primary/12 text-primary"
                               : "text-muted-foreground hover:bg-muted hover:text-foreground",
                           )
                         }
                       >
-                        <Icon className="size-4" />
                         {label}
                       </NavLink>
                     ))}
@@ -322,12 +387,12 @@ export function MainLayout() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-5 pt-6 pb-16 sm:px-8">
         <Outlet />
       </main>
 
-      <footer className="border-t border-border/50 py-5">
-        <div className="mx-auto max-w-7xl px-4 text-xs text-muted-foreground sm:px-6 lg:px-8">
+      <footer className="py-6">
+        <div className="mx-auto max-w-7xl px-5 text-xs text-muted-foreground/75 sm:px-8">
           © Yozora
         </div>
       </footer>

@@ -67,27 +67,22 @@ export function AdminLoginPage() {
   });
 
   return (
-    <div className="yozora-grid-bg relative flex min-h-screen flex-col justify-between overflow-hidden bg-background p-6 text-foreground">
-      <div className="pointer-events-none fixed inset-0 flex items-center justify-center">
-        <div className="size-[460px] rounded-full bg-primary/12 blur-[100px]" />
-      </div>
-
-      <div className="relative z-10 flex justify-end">
-        <ThemeToggle />
+    <div className="yozora-canvas flex min-h-screen flex-col justify-between p-6 text-foreground">
+      <div className="flex justify-end">
+        <ThemeToggle className="rounded-full" />
       </div>
 
       <motion.div
-        initial={{ opacity: 0, y: 14, scale: 0.985 }}
+        initial={{ opacity: 0, y: 12, scale: 0.99 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 mx-auto my-auto flex w-full max-w-[396px] flex-col items-center py-10"
+        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        className="mx-auto my-auto flex w-full max-w-[396px] flex-col items-center py-10"
       >
         <div className="mb-7">
           <BrandLogo badge="Admin" />
         </div>
 
-        <div className="yozora-surface relative w-full overflow-hidden rounded-2xl border border-border/85 p-7 sm:p-8">
-          <div className="pointer-events-none absolute inset-x-8 top-0 h-px bg-linear-to-r from-transparent via-primary/70 to-transparent" />
+        <div className="yozora-liquid-glass w-full rounded-3xl p-7 sm:p-8">
           <h1 className="mb-6 font-display text-xl font-semibold tracking-tight text-foreground">
             管理员登录
           </h1>

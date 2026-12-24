@@ -26,24 +26,21 @@ export function AdminDashboardPlaceholder() {
   const currentAccount = meQuery.data ?? account;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <motion.section
-        initial={{ opacity: 0, y: 10 }}
+        initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.25, ease: "easeOut" }}
-        className="yozora-surface relative flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-border/80 p-6 sm:p-7"
+        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        className="flex flex-wrap items-end justify-between gap-4 pb-2"
       >
-        <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-linear-to-r from-transparent via-primary/50 to-transparent" />
-        <div className="pointer-events-none absolute -top-20 -right-10 size-56 rounded-full bg-primary/12 blur-3xl" />
-
-        <div className="relative">
+        <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight">
             概览
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">统计图表建设中</p>
         </div>
         {currentAccount && (
-          <div className="relative flex items-center gap-2 rounded-xl border border-border/75 bg-background/70 px-3.5 py-2 text-sm backdrop-blur-sm">
+          <div className="flex items-center gap-2 rounded-full border border-border/70 bg-muted/45 px-3.5 py-1.5 text-sm">
             <span className="font-medium">{currentAccount.nickname}</span>
             <span className="font-mono text-xs text-muted-foreground">
               @{currentAccount.username}
@@ -55,22 +52,22 @@ export function AdminDashboardPlaceholder() {
         )}
       </motion.section>
 
-      <div className="space-y-5">
+      <div className="space-y-6">
         {ADMIN_NAV_GROUPS.filter((group) => group.id !== "overview").map(
           (group) => (
-            <section key={group.id} className="space-y-2.5">
+            <section key={group.id} className="space-y-3">
               <h2 className="text-xs font-medium text-muted-foreground">
                 {group.label}
               </h2>
-              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {group.items.map(({ path, label, icon: Icon }) => (
                   <Link
                     key={path}
                     to={path}
-                    className="yozora-surface group relative flex items-center justify-between overflow-hidden rounded-xl border border-border/80 px-4 py-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/45 hover:shadow-md hover:shadow-primary/8"
+                    className="yozora-surface group flex items-center justify-between rounded-xl px-4 py-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35"
                   >
                     <div className="flex items-center gap-3">
-                      <div className="flex size-9 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary transition-colors duration-200 group-hover:bg-primary group-hover:text-primary-foreground">
+                      <div className="flex size-8.5 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors duration-200 group-hover:bg-primary group-hover:text-primary-foreground">
                         <Icon className="size-4" />
                       </div>
                       <span className="text-sm font-medium text-foreground">
