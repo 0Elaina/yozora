@@ -11,6 +11,7 @@ import {
   userProfileFormSchema,
 } from "@yozora/shared";
 import { Button } from "@yozora/ui/components/button";
+import { DatePicker } from "@yozora/ui/components/date-picker";
 import { Input } from "@yozora/ui/components/input";
 import { Label } from "@yozora/ui/components/label";
 import {
@@ -21,8 +22,7 @@ import {
   SelectValue,
 } from "@yozora/ui/components/select";
 import { Textarea } from "@yozora/ui/components/textarea";
-import dayjs from "dayjs";
-import { Loader2, X } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { webAuthStore, webQueryClient, webUserApi } from "@/lib/client";
@@ -113,8 +113,6 @@ export function ProfileForm({
   });
 
   const bioValue = form.watch("bio");
-  const birthdayValue = form.watch("birthday");
-  const todayIso = dayjs().format("YYYY-MM-DD");
 
   return (
     <form
@@ -180,28 +178,22 @@ export function ProfileForm({
 
           <div className="space-y-1.5">
             <Label htmlFor="profile-birthday">生日</Label>
-            <div className="flex items-center gap-1.5">
-              <Input
-                id="profile-birthday"
-                type="date"
-                max={todayIso}
-                aria-invalid={Boolean(form.formState.errors.birthday)}
-                {...form.register("birthday")}
-              />
-              {birthdayValue && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label="清空生日"
-                  onClick={() =>
-                    form.setValue("birthday", "", { shouldDirty: true })
-                  }
-                >
-                  <X className="size-4" />
-                </Button>
+            <Controller
+              control={form.control}
+              name="birthday"
+              render={({ field }) => (
+                <DatePicker
+                  id="profile-birthday"
+                  value={field.value}
+                  onChange={field.onChange}
+                  placeholder="选择生日"
+                  allowClear
+                  disableFuture
+                  disabled={updateMutation.isPending}
+                  aria-invalid={Boolean(form.formState.errors.birthday)}
+                />
               )}
-            </div>
+            />
             {form.formState.errors.birthday && (
               <p className="text-xs text-destructive">
                 {form.formState.errors.birthday.message}
