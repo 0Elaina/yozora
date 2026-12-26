@@ -7,8 +7,8 @@ import { Skeleton } from "@yozora/ui/components/skeleton";
 import { StateView } from "@yozora/ui/components/state-view";
 import { AlertCircle } from "lucide-react";
 import { useWebAuth, webUserApi } from "@/lib/client";
-import { AvatarUploader } from "./AvatarUploader";
-import { ProfileForm } from "./ProfileForm";
+import { AvatarUploader } from "./components/AvatarUploader";
+import { ProfileForm } from "./components/ProfileForm";
 
 export function ProfilePage() {
   const accountId = useWebAuth((state) => state.account?.id);

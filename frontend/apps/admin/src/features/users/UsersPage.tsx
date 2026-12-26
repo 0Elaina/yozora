@@ -13,13 +13,13 @@ import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { DataTable } from "@/components/DataTable";
 import { adminQueryClient, adminUserApi } from "@/lib/client";
-import { UserDetailSheet } from "./UserDetailSheet";
+import { UserDetailSheet } from "./components/UserDetailSheet";
 import {
   type PendingStatusAction,
   UserStatusConfirmDialog,
-} from "./UserStatusConfirmDialog";
-import { UsersToolbar } from "./UsersToolbar";
-import { createUserColumns } from "./user-columns";
+} from "./components/UserStatusConfirmDialog";
+import { UsersToolbar } from "./components/UsersToolbar";
+import { createUserColumns } from "./components/user-columns";
 
 const VALID_PAGE_SIZES = new Set([10, 20, 50, 100]);
 

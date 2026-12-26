@@ -1,5 +1,5 @@
-import { ActiveSessionsCard } from "./ActiveSessionsCard";
-import { ChangePasswordCard } from "./ChangePasswordCard";
+import { ActiveSessionsCard } from "./components/ActiveSessionsCard";
+import { ChangePasswordCard } from "./components/ChangePasswordCard";
 
 export function SecurityPage() {
   return (
