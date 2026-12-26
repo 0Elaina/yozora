@@ -89,7 +89,11 @@ export function ProfilePage() {
 
       <Separator />
 
-      <ProfileForm key={profile.id} profile={profile} />
+      <ProfileForm
+        key={profile.id}
+        profile={profile}
+        submitDisabled={profileQuery.isError}
+      />
     </section>
   );
 }

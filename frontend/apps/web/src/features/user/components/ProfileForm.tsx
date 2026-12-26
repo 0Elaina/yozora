@@ -29,10 +29,14 @@ import { webAuthStore, webQueryClient, webUserApi } from "@/lib/client";
 
 export interface ProfileFormProps {
   profile: UserProfile;
+  submitDisabled?: boolean;
 }
 
 /** 独立资料编辑表单：接收最新服务端资料并保留用户正在编辑的脏字段 */
-export function ProfileForm({ profile }: ProfileFormProps) {
+export function ProfileForm({
+  profile,
+  submitDisabled = false,
+}: ProfileFormProps) {
   const form = useForm<UserProfileFormValues>({
     resolver: zodResolver(userProfileFormSchema),
     values: {
@@ -114,117 +118,126 @@ export function ProfileForm({ profile }: ProfileFormProps) {
 
   return (
     <form
-      onSubmit={form.handleSubmit((values) => updateMutation.mutate(values))}
+      onSubmit={form.handleSubmit((values) => {
+        if (submitDisabled) return;
+        updateMutation.mutate(values);
+      })}
       className="max-w-lg space-y-5"
       noValidate
     >
-      <div className="space-y-1.5">
-        <Label htmlFor="profile-username">用户名</Label>
-        <Input
-          id="profile-username"
-          value={profile.username}
-          disabled
-          className="font-mono"
-        />
-      </div>
-
-      <div className="space-y-1.5">
-        <Label htmlFor="profile-nickname">昵称</Label>
-        <Input
-          id="profile-nickname"
-          maxLength={48}
-          aria-invalid={Boolean(form.formState.errors.nickname)}
-          {...form.register("nickname")}
-        />
-        {form.formState.errors.nickname && (
-          <p className="text-xs text-destructive">
-            {form.formState.errors.nickname.message}
-          </p>
-        )}
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
+      <fieldset disabled={updateMutation.isPending} className="space-y-5">
         <div className="space-y-1.5">
-          <Label htmlFor="profile-gender">性别</Label>
-          <Controller
-            control={form.control}
-            name="gender"
-            render={({ field }) => (
-              <Select
-                value={field.value}
-                onValueChange={(value) => field.onChange(value as UserGender)}
-              >
-                <SelectTrigger id="profile-gender" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {USER_GENDERS.map((gender) => (
-                    <SelectItem key={gender} value={gender}>
-                      {USER_GENDER_LABELS[gender]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
+          <Label htmlFor="profile-username">用户名</Label>
+          <Input
+            id="profile-username"
+            value={profile.username}
+            disabled
+            className="font-mono"
           />
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="profile-birthday">生日</Label>
-          <div className="flex items-center gap-1.5">
-            <Input
-              id="profile-birthday"
-              type="date"
-              max={todayIso}
-              aria-invalid={Boolean(form.formState.errors.birthday)}
-              {...form.register("birthday")}
-            />
-            {birthdayValue && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="清空生日"
-                onClick={() =>
-                  form.setValue("birthday", "", { shouldDirty: true })
-                }
-              >
-                <X className="size-4" />
-              </Button>
-            )}
-          </div>
-          {form.formState.errors.birthday && (
+          <Label htmlFor="profile-nickname">昵称</Label>
+          <Input
+            id="profile-nickname"
+            maxLength={48}
+            aria-invalid={Boolean(form.formState.errors.nickname)}
+            {...form.register("nickname")}
+          />
+          {form.formState.errors.nickname && (
             <p className="text-xs text-destructive">
-              {form.formState.errors.birthday.message}
+              {form.formState.errors.nickname.message}
             </p>
           )}
         </div>
-      </div>
 
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <Label htmlFor="profile-bio">个人简介</Label>
-          <span className="font-mono text-xs text-muted-foreground">
-            {bioValue.length}/200
-          </span>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="profile-gender">性别</Label>
+            <Controller
+              control={form.control}
+              name="gender"
+              render={({ field }) => (
+                <Select
+                  value={field.value}
+                  disabled={updateMutation.isPending}
+                  onValueChange={(value) => field.onChange(value as UserGender)}
+                >
+                  <SelectTrigger id="profile-gender" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {USER_GENDERS.map((gender) => (
+                      <SelectItem key={gender} value={gender}>
+                        {USER_GENDER_LABELS[gender]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="profile-birthday">生日</Label>
+            <div className="flex items-center gap-1.5">
+              <Input
+                id="profile-birthday"
+                type="date"
+                max={todayIso}
+                aria-invalid={Boolean(form.formState.errors.birthday)}
+                {...form.register("birthday")}
+              />
+              {birthdayValue && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="清空生日"
+                  onClick={() =>
+                    form.setValue("birthday", "", { shouldDirty: true })
+                  }
+                >
+                  <X className="size-4" />
+                </Button>
+              )}
+            </div>
+            {form.formState.errors.birthday && (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.birthday.message}
+              </p>
+            )}
+          </div>
         </div>
-        <Textarea
-          id="profile-bio"
-          rows={4}
-          maxLength={200}
-          placeholder="介绍一下自己"
-          aria-invalid={Boolean(form.formState.errors.bio)}
-          {...form.register("bio")}
-        />
-        {form.formState.errors.bio && (
-          <p className="text-xs text-destructive">
-            {form.formState.errors.bio.message}
-          </p>
-        )}
-      </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="profile-bio">个人简介</Label>
+            <span className="font-mono text-xs text-muted-foreground">
+              {bioValue.length}/200
+            </span>
+          </div>
+          <Textarea
+            id="profile-bio"
+            rows={4}
+            maxLength={200}
+            placeholder="介绍一下自己"
+            aria-invalid={Boolean(form.formState.errors.bio)}
+            {...form.register("bio")}
+          />
+          {form.formState.errors.bio && (
+            <p className="text-xs text-destructive">
+              {form.formState.errors.bio.message}
+            </p>
+          )}
+        </div>
+      </fieldset>
 
       <div className="pt-1">
-        <Button type="submit" disabled={updateMutation.isPending}>
+        <Button
+          type="submit"
+          disabled={updateMutation.isPending || submitDisabled}
+        >
           {updateMutation.isPending && (
             <Loader2 className="mr-2 size-4 animate-spin" />
           )}
