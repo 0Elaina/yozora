@@ -1,7 +1,10 @@
+import dayjs from "dayjs";
 import { z } from "zod";
+import { USER_GENDERS } from "./user";
 
 const USERNAME_PATTERN = /^[A-Za-z0-9_-]+$/;
 const VISIBLE_ASCII_PATTERN = /^[\x21-\x7E]+$/;
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export const usernameLoginSchema = z
   .string()
@@ -66,6 +69,30 @@ export const changePasswordFormSchema = z
     path: ["confirmPassword"],
   });
 
+export const userProfileFormSchema = z.object({
+  nickname: z
+    .string()
+    .trim()
+    .min(1, "昵称不能为空")
+    .max(48, "昵称不能超过 48 个字符"),
+  bio: z.string().max(200, "简介不能超过 200 个字符"),
+  gender: z.enum(USER_GENDERS),
+  birthday: z.string().refine(
+    (value) => {
+      if (!value) return true;
+      if (!ISO_DATE_PATTERN.test(value)) return false;
+      const parsed = dayjs(value);
+      return (
+        parsed.isValid() &&
+        parsed.format("YYYY-MM-DD") === value &&
+        !parsed.isAfter(dayjs(), "day")
+      );
+    },
+    { message: "生日格式无效或晚于当前日期" },
+  ),
+});
+
 export type LoginFormValues = z.infer<typeof loginFormSchema>;
 export type RegisterFormValues = z.infer<typeof registerFormSchema>;
 export type ChangePasswordFormValues = z.infer<typeof changePasswordFormSchema>;
+export type UserProfileFormValues = z.infer<typeof userProfileFormSchema>;
