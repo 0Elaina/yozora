@@ -276,14 +276,14 @@ export function MainLayout() {
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild>
-                    <Link to="/me" className="flex items-center gap-2">
+                    <Link to="/me/profile" className="flex items-center gap-2">
                       <User className="size-4" />
                       个人中心
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link
-                      to="/me?tab=favorites"
+                      to="/me/favorites"
                       className="flex items-center gap-2"
                     >
                       <Bookmark className="size-4" />
@@ -291,10 +291,7 @@ export function MainLayout() {
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link
-                      to="/me?tab=history"
-                      className="flex items-center gap-2"
-                    >
+                    <Link to="/me/history" className="flex items-center gap-2">
                       <History className="size-4" />
                       观看历史
                     </Link>
