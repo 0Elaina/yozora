@@ -43,9 +43,10 @@ usage() {
 用法: ./backend/scripts/dev.sh <命令> [选项] [服务名...]
 
 命令:
-  up [--build] [服务...]       启动后端服务（默认全部 6 个；已有 JAR 直接秒启，缺 JAR 自动打包，传 --build 强制重编）
+  up [--build] [服务...]       启动后端服务（默认全部 6 个；已有 JAR 直接秒启，缺 JAR 自动打包，传 --build 清理后重编）
   down [服务...]               优雅停止后端服务（发送 SIGTERM 等待 Spring 优雅停机）
   restart [--build] [服务...]  重启后端服务
+  clean                        清理全部后端模块构建产物（./mvnw -T 1C clean，需先停服）
   status                       查看 6 个后端服务运行与健康状态
   logs <服务名>                持续查看指定服务控制台日志（Ctrl+C 退出查看不影响服务）
 
@@ -168,9 +169,32 @@ check_health() {
   printf '%s' "${body}" | grep -qE '"status"[[:space:]]*:[[:space:]]*"UP"'
 }
 
+assert_no_running_services() {
+  local action_desc="$1"
+  local running=()
+  local svc
+  for svc in "${ALL_SERVICES[@]}"; do
+    if read_live_pid "${svc}" >/dev/null; then
+      running+=("${svc}")
+    fi
+  done
+  if [[ ${#running[@]} -gt 0 ]]; then
+    echo "[ERROR] ${action_desc}前请先停止运行中的后端服务: ${running[*]}" >&2
+    echo "请先执行 ./backend/scripts/dev.sh down，或直接执行 ./backend/scripts/dev.sh restart --build" >&2
+    exit 1
+  fi
+}
+
 build_backend() {
-  echo "[INFO] 正在并行打包后端可执行 JAR（./mvnw -T 1C -DskipTests package）..."
-  (cd "${BACKEND_DIR}" && ./mvnw -T 1C -DskipTests package)
+  assert_no_running_services "清理并重新打包后端 JAR"
+  echo "[INFO] 正在并行清理并打包后端可执行 JAR（./mvnw -T 1C -DskipTests clean package）..."
+  (cd "${BACKEND_DIR}" && ./mvnw -T 1C -DskipTests clean package)
+}
+
+clean_backend() {
+  assert_no_running_services "清理后端构建产物"
+  echo "[INFO] 正在清理后端构建产物（./mvnw -T 1C clean）..."
+  (cd "${BACKEND_DIR}" && ./mvnw -T 1C clean)
 }
 
 start_services() {
@@ -480,6 +504,9 @@ main() {
       done
       stop_services "${services[@]}"
       start_services "${force_build}" "${services[@]}"
+      ;;
+    clean)
+      clean_backend
       ;;
     status)
       print_status

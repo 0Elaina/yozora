@@ -13,6 +13,7 @@ usage() {
   up [--build]       一键启动 6 个后端服务并前台运行双端前端（默认命令；Ctrl+C 自动全栈优雅停机）
   down               优雅停止全部托管的后端服务
   restart [--build]  重启后端后前台运行双端前端
+  clean              清理全部后端模块构建产物（需先停服）
   status             查看后端服务运行与健康状态
 
 提示:
@@ -88,6 +89,9 @@ main() {
     restart)
       "${BACKEND_SCRIPT}" down
       run_fullstack_up "$@"
+      ;;
+    clean)
+      "${BACKEND_SCRIPT}" clean
       ;;
     status)
       "${BACKEND_SCRIPT}" status
