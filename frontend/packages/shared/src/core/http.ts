@@ -12,7 +12,7 @@ import {
   type ApiResponse,
   isSuccessApiCode,
   REQUEST_ID_HEADER,
-} from "./types";
+} from "./protocol";
 
 export interface HttpRequestConfig extends AxiosRequestConfig {
   /** 跳过自动注入 Bearer Token（用于登录、注册、刷新、登出等匿名端点） */

@@ -4,10 +4,12 @@ import {
   type AccountSummary,
   API_CODES,
   ApiError,
+  changePasswordFormSchema,
   createAdminAuthApi,
   createAuthStore,
   createHttpClient,
-} from "./index";
+  registerFormSchema,
+} from "../index";
 
 const accountA: AccountSummary = {
   id: "1928374655123456001",
@@ -383,5 +385,33 @@ describe("createAuthStore", () => {
 
     tabA.destroy();
     tabB.destroy();
+  });
+});
+
+describe("auth schemas", () => {
+  it("校验注册表单的用户名、密码字符集与确认密码一致性", () => {
+    const valid = registerFormSchema.safeParse({
+      username: "yozora_fan-01",
+      nickname: "夜空旅人",
+      password: "Password!23",
+      confirmPassword: "Password!23",
+    });
+    expect(valid.success).toBe(true);
+
+    const invalidChars = registerFormSchema.safeParse({
+      username: "中文名",
+      password: "pass word123",
+      confirmPassword: "mismatch",
+    });
+    expect(invalidChars.success).toBe(false);
+  });
+
+  it("拒绝新密码与当前密码相同", () => {
+    const same = changePasswordFormSchema.safeParse({
+      currentPassword: "Password!23",
+      newPassword: "Password!23",
+      confirmPassword: "Password!23",
+    });
+    expect(same.success).toBe(false);
   });
 });

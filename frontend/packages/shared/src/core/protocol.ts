@@ -35,25 +35,6 @@ export const ACCOUNT_LOCKED_CODES: ReadonlySet<string> = new Set([
   API_CODES.ACCOUNT_DISABLED,
 ]);
 
-export type AccountType = "USER" | "ADMIN";
-export type AccountRole = "USER" | "ADMIN" | "SUPER_ADMIN";
-
-export interface AccountSummary {
-  id: string;
-  accountType: AccountType;
-  username: string;
-  nickname: string;
-  avatarUrl: string | null;
-  role: AccountRole;
-}
-
-export interface AuthTokenPayload {
-  accessToken: string;
-  expiresIn: number;
-  refreshExpiresIn: number;
-  account: AccountSummary;
-}
-
 export interface ApiFieldError {
   field: string;
   message: string;

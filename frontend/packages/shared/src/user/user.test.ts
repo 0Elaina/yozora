@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseUserAgentSummary, userProfileFormSchema } from "./index";
+import { parseUserAgentSummary, userProfileFormSchema } from "../index";
 
 describe("userProfileFormSchema", () => {
   it("允许合法资料与留空简介/生日", () => {

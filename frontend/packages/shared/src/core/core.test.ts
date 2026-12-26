@@ -4,13 +4,21 @@ import {
   API_CODES,
   ApiError,
   applyApiFieldErrors,
-  changePasswordFormSchema,
   getAvatarFallback,
+  isSuccessApiCode,
   normalizeApiError,
-  registerFormSchema,
+  SUCCESS_API_CODE,
   sanitizeRedirectPath,
   shouldRetryQuery,
-} from "./index";
+} from "../index";
+
+describe("protocol", () => {
+  it("仅在业务码为 SUCCESS 时返回 true", () => {
+    expect(isSuccessApiCode(SUCCESS_API_CODE)).toBe(true);
+    expect(isSuccessApiCode("UNAUTHORIZED")).toBe(false);
+    expect(isSuccessApiCode(undefined)).toBe(false);
+  });
+});
 
 describe("errors", () => {
   it("将后端 ApiResponse AxiosError 归一化为带字段错误与请求 ID 的 ApiError", () => {
@@ -56,34 +64,6 @@ describe("errors", () => {
     expect(shouldRetryQuery(0, badReq)).toBe(false);
     expect(shouldRetryQuery(0, serverErr)).toBe(true);
     expect(shouldRetryQuery(1, serverErr)).toBe(false);
-  });
-});
-
-describe("schemas", () => {
-  it("校验注册表单的用户名、密码字符集与确认密码一致性", () => {
-    const valid = registerFormSchema.safeParse({
-      username: "yozora_fan-01",
-      nickname: "夜空旅人",
-      password: "Password!23",
-      confirmPassword: "Password!23",
-    });
-    expect(valid.success).toBe(true);
-
-    const invalidChars = registerFormSchema.safeParse({
-      username: "中文名",
-      password: "pass word123",
-      confirmPassword: "mismatch",
-    });
-    expect(invalidChars.success).toBe(false);
-  });
-
-  it("拒绝新密码与当前密码相同", () => {
-    const same = changePasswordFormSchema.safeParse({
-      currentPassword: "Password!23",
-      newPassword: "Password!23",
-      confirmPassword: "Password!23",
-    });
-    expect(same.success).toBe(false);
   });
 });
 

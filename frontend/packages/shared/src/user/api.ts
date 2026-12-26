@@ -1,6 +1,6 @@
-import type { ChangePasswordParams } from "./auth";
-import type { HttpClient } from "./http";
-import type { PageParams, PageResult } from "./types";
+import type { ChangePasswordParams } from "../auth/api";
+import type { HttpClient } from "../core/http";
+import type { PageParams, PageResult } from "../core/protocol";
 
 export const USER_GENDERS = ["UNKNOWN", "MALE", "FEMALE", "OTHER"] as const;
 export type UserGender = (typeof USER_GENDERS)[number];

@@ -1,7 +1,7 @@
 import axios, { type AxiosAdapter } from "axios";
-import { ApiError, normalizeApiError } from "./errors";
-import type { HttpClient } from "./http";
-import type { AccountType } from "./types";
+import type { AccountType } from "../auth/store";
+import { ApiError, normalizeApiError } from "../core/errors";
+import type { HttpClient } from "../core/http";
 
 export type FileVisibility = "PUBLIC" | "PRIVATE";
 export type FileCategory = "IMAGE" | "VIDEO";

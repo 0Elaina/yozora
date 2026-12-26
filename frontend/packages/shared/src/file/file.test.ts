@@ -7,7 +7,7 @@ import {
   createHttpClient,
   USER_UPLOAD_MAX_BYTES,
   validateImageFile,
-} from "./index";
+} from "../index";
 
 describe("file upload", () => {
   it("前置校验图片类型与大小限制", () => {
