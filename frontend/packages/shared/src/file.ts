@@ -17,6 +17,7 @@ export const IMAGE_FILE_ACCEPT = "image/jpeg,image/png,image/webp";
 
 export const USER_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
 export const ADMIN_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
+export const DEFAULT_STORAGE_PUT_TIMEOUT_MS = 60_000;
 
 export interface PresignUploadParams {
   originalName: string;
@@ -53,6 +54,7 @@ export interface UploadFileOptions {
   visibility?: FileVisibility;
   onProgress?: (percent: number) => void;
   signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 export interface FileUploadApiOptions {
@@ -117,6 +119,17 @@ export function createFileUploadApi(
     file: File,
     options?: UploadFileOptions,
   ): Promise<FileObject> => {
+    const throwIfAborted = () => {
+      if (options?.signal?.aborted) {
+        throw new ApiError({
+          code: "UPLOAD_CANCELLED",
+          message: "已取消上传",
+          httpStatus: 0,
+        });
+      }
+    };
+
+    throwIfAborted();
     const contentType = normalizeImageContentType(
       file.type || "application/octet-stream",
     );
@@ -127,6 +140,7 @@ export function createFileUploadApi(
       visibility: options?.visibility ?? "PUBLIC",
     });
 
+    throwIfAborted();
     try {
       await axios.request({
         url: presigned.uploadUrl,
@@ -134,6 +148,7 @@ export function createFileUploadApi(
         data: file,
         headers: presigned.headers,
         withCredentials: false,
+        timeout: options?.timeoutMs ?? DEFAULT_STORAGE_PUT_TIMEOUT_MS,
         signal: options?.signal,
         onUploadProgress(event) {
           if (!options?.onProgress) return;
@@ -147,7 +162,7 @@ export function createFileUploadApi(
         ...(apiOptions?.putAdapter ? { adapter: apiOptions.putAdapter } : {}),
       });
     } catch (error) {
-      if (axios.isCancel(error)) {
+      if (axios.isCancel(error) || options?.signal?.aborted) {
         throw new ApiError({
           code: "UPLOAD_CANCELLED",
           message: "已取消上传",
@@ -162,6 +177,7 @@ export function createFileUploadApi(
       });
     }
 
+    throwIfAborted();
     options?.onProgress?.(100);
     return complete(presigned.fileId);
   };

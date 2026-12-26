@@ -353,6 +353,19 @@ describe("createAuthStore", () => {
       .setSession({ accessToken: "tok-2", account: accountA }, false);
     expect(tabB.store.getState().sessionEpoch).toBe(1);
 
+    // 同账号修改资料广播同步至另一标签页且不递增 sessionEpoch
+    tabA.store.getState().setAccount({
+      ...accountA,
+      nickname: "新昵称",
+      avatarUrl: "http://localhost:9000/yozora-public/new.webp",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(tabB.store.getState().account?.nickname).toBe("新昵称");
+    expect(tabB.store.getState().account?.avatarUrl).toBe(
+      "http://localhost:9000/yozora-public/new.webp",
+    );
+    expect(tabB.store.getState().sessionEpoch).toBe(1);
+
     // 跨账号 setAccount 被忽略，不会污染当前会话资料
     tabB.store.getState().setAccount(accountB);
     expect(tabB.store.getState().account?.id).toBe(accountA.id);

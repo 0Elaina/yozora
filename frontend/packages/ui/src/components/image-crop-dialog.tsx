@@ -3,7 +3,7 @@ import {
   exportCroppedImage,
 } from "@yozora/ui/lib/crop-image";
 import { Loader2, ZoomIn, ZoomOut } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Cropper, { type Area, type Point } from "react-easy-crop";
 import { Button } from "./button";
 import {
@@ -26,10 +26,11 @@ export interface ImageCropDialogProps {
   fileNameBase?: string;
   confirmLabel?: string;
   submitting?: boolean;
+  onCancel?: () => void;
   onConfirm: (croppedFile: File) => void | Promise<void>;
 }
 
-/** 跨端通用图片裁切弹窗（支持头像 1:1、封面 3:4、头图 16:9 等任意比例） */
+/** 跨端通用图片裁切弹窗（支持头像 1:1、封面 3:4、头图 16:9 及上传中取消） */
 export function ImageCropDialog({
   open,
   onOpenChange,
@@ -41,6 +42,7 @@ export function ImageCropDialog({
   fileNameBase = "cropped",
   confirmLabel = "确认",
   submitting = false,
+  onCancel,
   onConfirm,
 }: ImageCropDialogProps) {
   const [imageSrc, setImageSrc] = useState<string | null>(null);
@@ -49,12 +51,14 @@ export function ImageCropDialog({
   const [croppedArea, setCroppedArea] = useState<CropPixelArea | null>(null);
   const [exporting, setExporting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const cancelledRef = useRef(false);
 
   useEffect(() => {
     if (!file || !open) {
       setImageSrc(null);
       return;
     }
+    cancelledRef.current = false;
     const url = URL.createObjectURL(file);
     setImageSrc(url);
     setCrop({ x: 0, y: 0 });
@@ -63,11 +67,18 @@ export function ImageCropDialog({
     setErrorMessage(null);
 
     return () => {
+      cancelledRef.current = true;
       URL.revokeObjectURL(url);
     };
   }, [file, open]);
 
   const busy = exporting || submitting;
+
+  const handleCancel = () => {
+    cancelledRef.current = true;
+    onCancel?.();
+    onOpenChange(false);
+  };
 
   const handleCropComplete = (_area: Area, pixels: Area) => {
     setCroppedArea(pixels);
@@ -75,6 +86,7 @@ export function ImageCropDialog({
 
   const handleConfirm = async () => {
     if (!imageSrc || !croppedArea || busy) return;
+    cancelledRef.current = false;
     setExporting(true);
     setErrorMessage(null);
     try {
@@ -82,8 +94,10 @@ export function ImageCropDialog({
         fileNameBase,
         maxDimension,
       });
+      if (cancelledRef.current) return;
       await onConfirm(croppedFile);
     } catch (error) {
+      if (cancelledRef.current) return;
       setErrorMessage(
         error instanceof Error ? error.message : "图片处理失败，请重试",
       );
@@ -96,8 +110,10 @@ export function ImageCropDialog({
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!busy) {
-          onOpenChange(nextOpen);
+        if (!nextOpen) {
+          handleCancel();
+        } else {
+          onOpenChange(true);
         }
       }}
     >
@@ -146,12 +162,7 @@ export function ImageCropDialog({
         </div>
 
         <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy}
-            onClick={() => onOpenChange(false)}
-          >
+          <Button type="button" variant="outline" onClick={handleCancel}>
             取消
           </Button>
           <Button

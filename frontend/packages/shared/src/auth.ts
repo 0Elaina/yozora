@@ -14,7 +14,7 @@ export interface AuthState {
     payload: Pick<AuthTokenPayload, "accessToken" | "account">,
     broadcast?: boolean,
   ) => void;
-  setAccount: (account: AccountSummary) => void;
+  setAccount: (account: AccountSummary, broadcast?: boolean) => void;
   clearSession: (broadcast?: boolean) => void;
 }
 
@@ -22,6 +22,10 @@ type AuthBroadcastMessage =
   | {
       type: "SESSION_SYNC";
       accessToken: string;
+      account: AccountSummary;
+    }
+  | {
+      type: "ACCOUNT_SYNC";
       account: AccountSummary;
     }
   | {
@@ -81,12 +85,18 @@ export function createAuthStore(options: AuthStoreOptions): ManagedAuthStore {
         });
       }
     },
-    setAccount(account) {
-      set((state) =>
-        state.accessToken && state.account?.id === account.id
-          ? { account }
-          : state,
-      );
+    setAccount(account, broadcast = true) {
+      let updated = false;
+      set((state) => {
+        if (!state.accessToken || state.account?.id !== account.id) {
+          return state;
+        }
+        updated = true;
+        return { account };
+      });
+      if (updated && broadcast) {
+        postMessage({ type: "ACCOUNT_SYNC", account });
+      }
     },
     clearSession(broadcast = true) {
       set((state) => ({
@@ -116,6 +126,8 @@ export function createAuthStore(options: AuthStoreOptions): ManagedAuthStore {
           false,
         );
         options.onExternalSessionSync?.(prevAccountId !== data.account.id);
+      } else if (data.type === "ACCOUNT_SYNC") {
+        store.getState().setAccount(data.account, false);
       } else if (data.type === "SIGNED_OUT") {
         store.getState().clearSession(false);
         options.onExternalSignOut?.();

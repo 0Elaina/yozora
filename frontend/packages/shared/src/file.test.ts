@@ -196,4 +196,64 @@ describe("file upload", () => {
     await expect(fileApi.uploadFile(file)).rejects.toBeInstanceOf(ApiError);
     expect(completeCalled).not.toHaveBeenCalled();
   });
+
+  it("直传携带默认超时并在 AbortSignal 取消时跳过 complete", async () => {
+    const completeCalled = vi.fn();
+    let capturedTimeout: number | undefined;
+    const controller = new AbortController();
+
+    const http = createHttpClient({
+      getSessionSnapshot: () => ({
+        accessToken: "tok",
+        accountId: "1",
+        epoch: 1,
+      }),
+      refreshSession: vi.fn(async () => null),
+      onAuthInvalidated: vi.fn(),
+      adapter: async (config) => {
+        if (config.url?.endsWith("/complete")) {
+          completeCalled();
+        }
+        return {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          config,
+          data: {
+            code: API_CODES.SUCCESS,
+            message: "响应成功",
+            data: {
+              fileId: "9003",
+              uploadUrl:
+                "http://localhost:9000/yozora-private/staging/9003.png",
+              method: "PUT",
+              headers: { "Content-Type": "image/png" },
+              expiresAt: "2026-12-26T14:00:00Z",
+            },
+          },
+        } satisfies AxiosResponse;
+      },
+    });
+
+    const fileApi = createFileUploadApi(http, "/files", {
+      putAdapter: async (config) => {
+        capturedTimeout = config.timeout;
+        controller.abort();
+        return {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          config,
+          data: "",
+        } satisfies AxiosResponse;
+      },
+    });
+
+    const file = new File(["png"], "avatar.png", { type: "image/png" });
+    await expect(
+      fileApi.uploadFile(file, { signal: controller.signal }),
+    ).rejects.toMatchObject({ code: "UPLOAD_CANCELLED" });
+    expect(capturedTimeout).toBe(60_000);
+    expect(completeCalled).not.toHaveBeenCalled();
+  });
 });
