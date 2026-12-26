@@ -135,6 +135,7 @@ write_pid_record() {
 
 read_live_pid() {
   local svc="$1"
+  local prune_stale="${2:-false}"
   local pf
   pf="$(pid_file_of "${svc}")"
   if [[ ! -f "${pf}" ]]; then
@@ -145,7 +146,9 @@ read_live_pid() {
   IFS='|' read -r pid expected_ticks expected_jar < "${pf}" || true
 
   if ! proc_matches_identity "${pid}" "${expected_ticks}" "${expected_jar}"; then
-    rm -f "${pf}"
+    if [[ "${prune_stale}" == "true" ]]; then
+      rm -f "${pf}"
+    fi
     return 1
   fi
 
@@ -289,7 +292,7 @@ start_services() {
   for svc in "${targets[@]}"; do
     local port="${SERVICE_PORTS[${svc}]}"
     local pid=""
-    if pid="$(read_live_pid "${svc}")"; then
+    if pid="$(read_live_pid "${svc}" true)"; then
       echo "[SKIP] ${svc} 已在运行中 (PID=${pid}, port=${port})"
       managed_targets+=("${svc}")
       continue
@@ -387,17 +390,24 @@ stop_services() {
   done
 
   local stopping=()
+  local external_running=()
   for svc in "${targets[@]}"; do
+    local port="${SERVICE_PORTS[${svc}]}"
     local pid=""
-    if pid="$(read_live_pid "${svc}")"; then
+    if pid="$(read_live_pid "${svc}" true)"; then
       kill -TERM "${pid}" 2>/dev/null || true
       stopping+=("${svc}")
       echo "[STOP] 正在优雅停止 ${svc} (PID=${pid})..."
+    elif is_port_listening "${port}"; then
+      external_running+=("${svc}(${port})")
     fi
   done
 
   if [[ ${#stopping[@]} -eq 0 ]]; then
     echo "[INFO] 当前没有由本脚本托管的运行中后端服务"
+    if [[ ${#external_running[@]} -gt 0 ]]; then
+      echo "[WARN] 以下服务端口仍被外部或非托管进程占用: ${external_running[*]}" >&2
+    fi
     return 0
   fi
 
@@ -405,7 +415,7 @@ stop_services() {
   while [[ ${#stopping[@]} -gt 0 ]]; do
     local still=()
     for svc in "${stopping[@]}"; do
-      if read_live_pid "${svc}" >/dev/null; then
+      if read_live_pid "${svc}" true >/dev/null; then
         still+=("${svc}")
       else
         echo "[DOWN] ${svc} 已停止"
@@ -428,6 +438,10 @@ stop_services() {
     fi
     sleep 1
   done
+
+  if [[ ${#external_running[@]} -gt 0 ]]; then
+    echo "[WARN] 以下服务端口仍被外部或非托管进程占用: ${external_running[*]}" >&2
+  fi
 }
 
 print_status() {
