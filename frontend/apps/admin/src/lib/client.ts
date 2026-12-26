@@ -3,7 +3,9 @@ import {
   type ApiError,
   type AuthState,
   createAdminAuthApi,
+  createAdminUserApi,
   createAuthStore,
+  createFileUploadApi,
   createHttpClient,
   getErrorMessage,
   shouldRetryQuery,
@@ -82,6 +84,8 @@ export const adminHttp = createHttpClient({
 });
 
 export const adminAuthApi = createAdminAuthApi(adminHttp);
+export const adminFileApi = createFileUploadApi(adminHttp, "/admin/files");
+export const adminUserApi = createAdminUserApi(adminHttp);
 
 let bootstrapPromise: Promise<void> | null = null;
 
