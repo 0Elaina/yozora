@@ -55,14 +55,28 @@ export function ChangePasswordDialog({
 
   const mutation = useMutation({
     meta: { silentError: true },
-    mutationFn: (values: ChangePasswordFormValues) =>
-      adminAuthApi.changePassword({
+    mutationFn: async (values: ChangePasswordFormValues) => {
+      const state = adminAuthStore.getState();
+      const snapshot = {
+        accountId: state.account?.id ?? null,
+        sessionEpoch: state.sessionEpoch,
+      };
+      await adminAuthApi.changePassword({
         currentPassword: values.currentPassword,
         newPassword: values.newPassword,
-      }),
-    onSuccess() {
-      toast.success("密码已修改，请重新登录");
+      });
+      return snapshot;
+    },
+    onSuccess(snapshot) {
       handleOpenChange(false);
+      const current = adminAuthStore.getState();
+      if (
+        current.account?.id !== snapshot.accountId ||
+        current.sessionEpoch !== snapshot.sessionEpoch
+      ) {
+        return;
+      }
+      toast.success("密码已修改，请重新登录");
       adminAuthStore.getState().clearSession(true);
       adminQueryClient.clear();
     },

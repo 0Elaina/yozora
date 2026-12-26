@@ -1,66 +1,27 @@
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import type { RowSelectionState } from "@tanstack/react-table";
 import {
-  ACCOUNT_STATUS_LABELS,
   ACCOUNT_STATUSES,
   type AccountStatus,
   ADMIN_BATCH_LIMIT,
-  type AdminUserListItem,
-  formatDateTime,
-  getAvatarFallback,
   type ManageableAccountStatus,
 } from "@yozora/shared";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@yozora/ui/components/alert-dialog";
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "@yozora/ui/components/avatar";
 import { Button } from "@yozora/ui/components/button";
-import { Input } from "@yozora/ui/components/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@yozora/ui/components/select";
-import { Ban, CheckCircle2, Eye, RefreshCw, Search, X } from "lucide-react";
-import {
-  type FormEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
-import {
-  type AdminTableFeatures,
-  createSelectionColumn,
-  DataTable,
-} from "@/components/DataTable";
+import { DataTable } from "@/components/DataTable";
 import { adminQueryClient, adminUserApi } from "@/lib/client";
-import { UserDetailSheet, UserStatusBadge } from "./UserDetailSheet";
+import { UserDetailSheet } from "./UserDetailSheet";
+import {
+  type PendingStatusAction,
+  UserStatusConfirmDialog,
+} from "./UserStatusConfirmDialog";
+import { UsersToolbar } from "./UsersToolbar";
+import { createUserColumns } from "./user-columns";
 
-const ALL_STATUS_VALUE = "ALL";
 const VALID_PAGE_SIZES = new Set([10, 20, 50, 100]);
-
-interface PendingStatusAction {
-  mode: "single" | "batch";
-  userIds: string[];
-  label: string;
-  targetStatus: ManageableAccountStatus;
-}
 
 function parsePositiveInt(raw: string | null, fallback: number): number {
   if (!raw) return fallback;
@@ -84,15 +45,18 @@ export function UsersPage() {
   const status = parseAccountStatus(searchParams.get("status"));
   const keyword = searchParams.get("keyword")?.trim() ?? "";
 
-  const [keywordInput, setKeywordInput] = useState(keyword);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [detailUserId, setDetailUserId] = useState<string | null>(null);
   const [pendingAction, setPendingAction] =
     useState<PendingStatusAction | null>(null);
 
+  const querySignature = `${page}|${size}|${status ?? ""}|${keyword}`;
+
+  // 查询条件或浏览器前进/后退变化时清空勾选，避免跨页误操作
   useEffect(() => {
-    setKeywordInput(keyword);
-  }, [keyword]);
+    void querySignature;
+    setRowSelection({});
+  }, [querySignature]);
 
   const updateQuery = (patch: {
     page?: number;
@@ -118,7 +82,6 @@ export function UsersPage() {
       if (cleaned) next.set("keyword", cleaned);
       else next.delete("keyword");
     }
-    setRowSelection({});
     setSearchParams(next);
   };
 
@@ -131,7 +94,6 @@ export function UsersPage() {
         status,
         keyword: keyword || undefined,
       }),
-    placeholderData: keepPreviousData,
   });
 
   const statusMutation = useMutation({
@@ -198,114 +160,14 @@ export function UsersPage() {
     });
   };
 
-  const columns = useMemo<ColumnDef<AdminTableFeatures, AdminUserListItem>[]>(
-    () => [
-      createSelectionColumn<AdminUserListItem>(),
-      {
-        id: "user",
-        header: "用户",
-        cell: ({ row }) => {
-          const user = row.original;
-          return (
-            <div className="flex items-center gap-3">
-              <Avatar className="size-8">
-                <AvatarImage
-                  src={user.avatarUrl ?? undefined}
-                  alt={user.nickname}
-                />
-                <AvatarFallback className="bg-primary/12 text-xs font-semibold text-primary">
-                  {getAvatarFallback(user.nickname)}
-                </AvatarFallback>
-              </Avatar>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-foreground">
-                  {user.nickname}
-                </p>
-                <p className="truncate font-mono text-xs text-muted-foreground">
-                  @{user.username}
-                </p>
-              </div>
-            </div>
-          );
-        },
-      },
-      {
-        accessorKey: "status",
-        header: "状态",
-        cell: ({ row }) => <UserStatusBadge status={row.original.status} />,
-      },
-      {
-        accessorKey: "lastLoginAt",
-        header: "最近登录",
-        cell: ({ row }) => (
-          <span className="font-mono text-xs text-muted-foreground">
-            {formatDateTime(row.original.lastLoginAt)}
-          </span>
-        ),
-      },
-      {
-        accessorKey: "createdAt",
-        header: "注册时间",
-        cell: ({ row }) => (
-          <span className="font-mono text-xs text-muted-foreground">
-            {formatDateTime(row.original.createdAt)}
-          </span>
-        ),
-      },
-      {
-        id: "actions",
-        header: () => <div className="text-right">操作</div>,
-        cell: ({ row }) => {
-          const user = row.original;
-          return (
-            <div className="flex items-center justify-end gap-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setDetailUserId(user.id)}
-              >
-                <Eye className="mr-1 size-3.5" />
-                详情
-              </Button>
-              {user.status === "ACTIVE" ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="text-destructive hover:text-destructive"
-                  onClick={() =>
-                    requestSingleStatus(user.id, user.nickname, "BANNED")
-                  }
-                >
-                  <Ban className="mr-1 size-3.5" />
-                  封禁
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    requestSingleStatus(user.id, user.nickname, "ACTIVE")
-                  }
-                >
-                  <CheckCircle2 className="mr-1 size-3.5" />
-                  {user.status === "BANNED" ? "解封" : "恢复"}
-                </Button>
-              )}
-            </div>
-          );
-        },
-      },
-    ],
+  const columns = useMemo(
+    () =>
+      createUserColumns({
+        onViewDetail: setDetailUserId,
+        onRequestStatus: requestSingleStatus,
+      }),
     [requestSingleStatus],
   );
-
-  const handleSearchSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    updateQuery({ keyword: keywordInput, page: 1 });
-  };
 
   const hasFilters = Boolean(status || keyword);
 
@@ -329,101 +191,21 @@ export function UsersPage() {
         </Button>
       </div>
 
-      {/* 筛选栏 */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <form onSubmit={handleSearchSubmit} className="relative flex gap-2">
-            <div className="relative w-64">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={keywordInput}
-                onChange={(event) => setKeywordInput(event.target.value)}
-                placeholder="搜索用户名或昵称"
-                maxLength={100}
-                className="pl-9"
-              />
-            </div>
-            <Button type="submit" variant="secondary" size="sm" className="h-9">
-              搜索
-            </Button>
-          </form>
-
-          <Select
-            value={status ?? ALL_STATUS_VALUE}
-            onValueChange={(value) =>
-              updateQuery({
-                status:
-                  value === ALL_STATUS_VALUE ? null : (value as AccountStatus),
-                page: 1,
-              })
-            }
-          >
-            <SelectTrigger className="w-32">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_STATUS_VALUE}>全部状态</SelectItem>
-              {ACCOUNT_STATUSES.map((item) => (
-                <SelectItem key={item} value={item}>
-                  {ACCOUNT_STATUS_LABELS[item]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          {hasFilters && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setKeywordInput("");
-                updateQuery({ status: null, keyword: null, page: 1 });
-              }}
-            >
-              <X className="mr-1 size-3.5" />
-              重置
-            </Button>
-          )}
-        </div>
-
-        {selectedIds.length > 0 && (
-          <div className="flex items-center gap-2 rounded-lg border border-border/80 bg-muted/50 px-3 py-1.5 text-sm">
-            <span className="text-muted-foreground">
-              已选 {selectedIds.length} 项
-            </span>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              className="h-7 px-2.5 text-xs"
-              disabled={statusMutation.isPending}
-              onClick={() => requestBatchStatus("BANNED")}
-            >
-              批量封禁
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-7 px-2.5 text-xs"
-              disabled={statusMutation.isPending}
-              onClick={() => requestBatchStatus("ACTIVE")}
-            >
-              批量解封
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-xs text-muted-foreground"
-              onClick={() => setRowSelection({})}
-            >
-              取消
-            </Button>
-          </div>
-        )}
-      </div>
+      <UsersToolbar
+        keyword={keyword}
+        status={status}
+        selectedCount={selectedIds.length}
+        submitting={statusMutation.isPending}
+        onSearch={(nextKeyword) =>
+          updateQuery({ keyword: nextKeyword, page: 1 })
+        }
+        onStatusChange={(nextStatus) =>
+          updateQuery({ status: nextStatus, page: 1 })
+        }
+        onReset={() => updateQuery({ status: null, keyword: null, page: 1 })}
+        onBatchStatus={requestBatchStatus}
+        onClearSelection={() => setRowSelection({})}
+      />
 
       {usersQuery.isError ? (
         <div className="flex items-center justify-between rounded-xl border border-border/80 bg-card p-6 text-sm text-muted-foreground">
@@ -464,44 +246,12 @@ export function UsersPage() {
         mutating={statusMutation.isPending}
       />
 
-      <AlertDialog
-        open={Boolean(pendingAction)}
-        onOpenChange={(open) => {
-          if (!open && !statusMutation.isPending) {
-            setPendingAction(null);
-          }
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {pendingAction?.targetStatus === "BANNED"
-                ? `确认封禁 ${pendingAction.label}？`
-                : `确认恢复 ${pendingAction?.label ?? ""} 为正常状态？`}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {pendingAction?.targetStatus === "BANNED"
-                ? "封禁后将立即吊销目标账号的全部活跃登录会话，无法继续登录或刷新令牌。"
-                : "恢复正常后该用户可重新登录使用平台功能。"}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={statusMutation.isPending}>
-              取消
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={statusMutation.isPending}
-              onClick={() => {
-                if (pendingAction) {
-                  statusMutation.mutate(pendingAction);
-                }
-              }}
-            >
-              确认
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <UserStatusConfirmDialog
+        action={pendingAction}
+        submitting={statusMutation.isPending}
+        onClose={() => setPendingAction(null)}
+        onConfirm={(action) => statusMutation.mutate(action)}
+      />
     </div>
   );
 }
