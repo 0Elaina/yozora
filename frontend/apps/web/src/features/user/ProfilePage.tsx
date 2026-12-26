@@ -92,7 +92,9 @@ export function ProfilePage() {
       <ProfileForm
         key={profile.id}
         profile={profile}
-        submitDisabled={profileQuery.isError}
+        submitDisabled={
+          profileQuery.isError || profileQuery.fetchStatus !== "idle"
+        }
       />
     </section>
   );
