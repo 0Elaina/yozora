@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import {
   getAvatarFallback,
   IMAGE_FILE_ACCEPT,
+  isApiError,
   USER_UPLOAD_MAX_BYTES,
   validateImageFile,
 } from "@yozora/shared";
@@ -24,7 +25,7 @@ import {
 import { Button } from "@yozora/ui/components/button";
 import { ImageCropDialog } from "@yozora/ui/components/image-crop-dialog";
 import { Camera, Loader2, Trash2 } from "lucide-react";
-import { type ChangeEvent, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   webAuthStore,
@@ -40,9 +41,21 @@ export interface AvatarUploaderProps {
 
 export function AvatarUploader({ nickname, avatarUrl }: AvatarUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [cropOpen, setCropOpen] = useState(false);
   const [uploadPercent, setUploadPercent] = useState(0);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const cancelUpload = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+  };
 
   const uploadMutation = useMutation({
     meta: { silentError: true },
@@ -55,20 +68,36 @@ export function AvatarUploader({ nickname, avatarUrl }: AvatarUploaderProps) {
       if (croppedError) {
         throw new Error(croppedError);
       }
+
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
       setUploadPercent(0);
-      const uploaded = await webFileApi.uploadFile(croppedFile, {
-        visibility: "PUBLIC",
-        onProgress: setUploadPercent,
-      });
-      await webUserApi.updateAvatar(uploaded.id);
-      return { url: uploaded.url, ownerAccountId };
+      try {
+        const uploaded = await webFileApi.uploadFile(croppedFile, {
+          visibility: "PUBLIC",
+          onProgress: setUploadPercent,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) {
+          return null;
+        }
+        await webUserApi.updateAvatar(uploaded.id);
+        return { url: uploaded.url, ownerAccountId };
+      } finally {
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+        }
+      }
     },
-    onSuccess({ url: nextAvatarUrl, ownerAccountId }) {
+    onSuccess(result) {
+      if (!result) return;
       const current = webAuthStore.getState().account;
-      if (current && current.id === ownerAccountId) {
+      if (current && current.id === result.ownerAccountId) {
         webAuthStore
           .getState()
-          .setAccount({ ...current, avatarUrl: nextAvatarUrl });
+          .setAccount({ ...current, avatarUrl: result.url });
       }
       void webQueryClient.invalidateQueries({ queryKey: ["web", "user"] });
       setCropOpen(false);
@@ -185,6 +214,7 @@ export function AvatarUploader({ nickname, avatarUrl }: AvatarUploaderProps) {
           setCropOpen(nextOpen);
           if (!nextOpen) setSelectedFile(null);
         }}
+        onCancel={cancelUpload}
         file={selectedFile}
         title="裁切头像"
         aspect={1}
@@ -196,7 +226,14 @@ export function AvatarUploader({ nickname, avatarUrl }: AvatarUploaderProps) {
         }
         submitting={uploadMutation.isPending}
         onConfirm={async (croppedFile) => {
-          await uploadMutation.mutateAsync(croppedFile);
+          try {
+            await uploadMutation.mutateAsync(croppedFile);
+          } catch (error) {
+            if (isApiError(error) && error.code === "UPLOAD_CANCELLED") {
+              return;
+            }
+            throw error;
+          }
         }}
       />
     </div>
