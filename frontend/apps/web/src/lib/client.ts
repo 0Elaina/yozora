@@ -38,6 +38,9 @@ const managedAuth = createAuthStore({
       void webQueryClient.invalidateQueries();
     }
   },
+  onExternalAccountSync() {
+    void webQueryClient.invalidateQueries({ queryKey: ["web", "user"] });
+  },
   onExternalSignOut() {
     void webQueryClient.invalidateQueries();
   },

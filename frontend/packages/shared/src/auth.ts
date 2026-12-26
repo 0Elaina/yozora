@@ -35,6 +35,7 @@ type AuthBroadcastMessage =
 export interface AuthStoreOptions {
   channelName: string;
   onExternalSessionSync?: (accountChanged: boolean) => void;
+  onExternalAccountSync?: () => void;
   onExternalSignOut?: () => void;
 }
 
@@ -127,7 +128,11 @@ export function createAuthStore(options: AuthStoreOptions): ManagedAuthStore {
         );
         options.onExternalSessionSync?.(prevAccountId !== data.account.id);
       } else if (data.type === "ACCOUNT_SYNC") {
-        store.getState().setAccount(data.account, false);
+        const current = store.getState();
+        if (current.accessToken && current.account?.id === data.account.id) {
+          current.setAccount(data.account, false);
+          options.onExternalAccountSync?.();
+        }
       } else if (data.type === "SIGNED_OUT") {
         store.getState().clearSession(false);
         options.onExternalSignOut?.();

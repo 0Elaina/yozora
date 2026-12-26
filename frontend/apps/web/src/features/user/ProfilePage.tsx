@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { formatDate } from "@yozora/shared";
+import { Alert, AlertDescription } from "@yozora/ui/components/alert";
 import { Button } from "@yozora/ui/components/button";
 import { Separator } from "@yozora/ui/components/separator";
 import { Skeleton } from "@yozora/ui/components/skeleton";
 import { StateView } from "@yozora/ui/components/state-view";
 import { AlertCircle } from "lucide-react";
-import { useEffect } from "react";
-import { useWebAuth, webAuthStore, webUserApi } from "@/lib/client";
+import { useWebAuth, webUserApi } from "@/lib/client";
 import { AvatarUploader } from "./AvatarUploader";
 import { ProfileForm } from "./ProfileForm";
 
@@ -18,28 +18,6 @@ export function ProfilePage() {
     queryFn: () => webUserApi.getProfile(),
     enabled: Boolean(accountId),
   });
-
-  // 首次或重新进入资料页时，若远端昵称/头像已更新则静默对齐本地顶栏与侧栏摘要
-  useEffect(() => {
-    const profile = profileQuery.data;
-    if (!profile) return;
-    const current = webAuthStore.getState().account;
-    if (
-      current &&
-      current.id === profile.id &&
-      (current.nickname !== profile.nickname ||
-        current.avatarUrl !== profile.avatarUrl)
-    ) {
-      webAuthStore.getState().setAccount(
-        {
-          ...current,
-          nickname: profile.nickname,
-          avatarUrl: profile.avatarUrl,
-        },
-        false,
-      );
-    }
-  }, [profileQuery.data]);
 
   if (profileQuery.isLoading) {
     return (
@@ -58,7 +36,7 @@ export function ProfilePage() {
     );
   }
 
-  if (profileQuery.isError || !profileQuery.data) {
+  if (!profileQuery.data) {
     return (
       <StateView
         icon={<AlertCircle className="size-5" />}
@@ -85,6 +63,24 @@ export function ProfilePage() {
           加入于 {formatDate(profile.createdAt)}
         </span>
       </div>
+
+      {profileQuery.isError && (
+        <Alert variant="destructive" className="items-center">
+          <AlertCircle className="size-4" />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>资料刷新失败，当前显示的可能不是最新内容</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={profileQuery.isFetching}
+              onClick={() => void profileQuery.refetch()}
+            >
+              重试
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
 
       <AvatarUploader
         nickname={profile.nickname}

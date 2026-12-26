@@ -26,6 +26,7 @@ export interface ImageCropDialogProps {
   fileNameBase?: string;
   confirmLabel?: string;
   submitting?: boolean;
+  disableCancel?: boolean;
   onCancel?: () => void;
   onConfirm: (croppedFile: File) => void | Promise<void>;
 }
@@ -42,6 +43,7 @@ export function ImageCropDialog({
   fileNameBase = "cropped",
   confirmLabel = "确认",
   submitting = false,
+  disableCancel = false,
   onCancel,
   onConfirm,
 }: ImageCropDialogProps) {
@@ -75,6 +77,7 @@ export function ImageCropDialog({
   const busy = exporting || submitting;
 
   const handleCancel = () => {
+    if (disableCancel) return;
     cancelledRef.current = true;
     onCancel?.();
     onOpenChange(false);
@@ -117,7 +120,16 @@ export function ImageCropDialog({
         }
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        showCloseButton={!disableCancel}
+        onEscapeKeyDown={(event) => {
+          if (disableCancel) event.preventDefault();
+        }}
+        onInteractOutside={(event) => {
+          if (disableCancel) event.preventDefault();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
@@ -162,7 +174,12 @@ export function ImageCropDialog({
         </div>
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={handleCancel}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={disableCancel}
+            onClick={handleCancel}
+          >
             取消
           </Button>
           <Button

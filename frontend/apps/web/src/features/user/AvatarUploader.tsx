@@ -4,6 +4,7 @@ import {
   IMAGE_FILE_ACCEPT,
   isApiError,
   USER_UPLOAD_MAX_BYTES,
+  type UserProfile,
   validateImageFile,
 } from "@yozora/shared";
 import {
@@ -45,6 +46,9 @@ export function AvatarUploader({ nickname, avatarUrl }: AvatarUploaderProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [cropOpen, setCropOpen] = useState(false);
   const [uploadPercent, setUploadPercent] = useState(0);
+  const [uploadStage, setUploadStage] = useState<
+    "idle" | "uploading" | "saving"
+  >("idle");
 
   useEffect(() => {
     return () => {
@@ -53,11 +57,13 @@ export function AvatarUploader({ nickname, avatarUrl }: AvatarUploaderProps) {
   }, []);
 
   const cancelUpload = () => {
+    if (uploadStage === "saving") return;
     abortRef.current?.abort();
     abortRef.current = null;
   };
 
   const uploadMutation = useMutation({
+    networkMode: "always",
     meta: { silentError: true },
     mutationFn: async (croppedFile: File) => {
       const ownerAccountId = webAuthStore.getState().account?.id ?? null;
@@ -74,6 +80,7 @@ export function AvatarUploader({ nickname, avatarUrl }: AvatarUploaderProps) {
       abortRef.current = controller;
 
       setUploadPercent(0);
+      setUploadStage("uploading");
       try {
         const uploaded = await webFileApi.uploadFile(croppedFile, {
           visibility: "PUBLIC",
@@ -83,16 +90,24 @@ export function AvatarUploader({ nickname, avatarUrl }: AvatarUploaderProps) {
         if (controller.signal.aborted) {
           return null;
         }
+        setUploadStage("saving");
         await webUserApi.updateAvatar(uploaded.id);
         return { url: uploaded.url, ownerAccountId };
       } finally {
         if (abortRef.current === controller) {
           abortRef.current = null;
         }
+        setUploadStage("idle");
       }
     },
     onSuccess(result) {
       if (!result) return;
+      if (result.ownerAccountId) {
+        webQueryClient.setQueryData<UserProfile>(
+          ["web", "user", "me", result.ownerAccountId],
+          (prev) => (prev ? { ...prev, avatarUrl: result.url } : prev),
+        );
+      }
       const current = webAuthStore.getState().account;
       if (current && current.id === result.ownerAccountId) {
         webAuthStore
@@ -113,6 +128,12 @@ export function AvatarUploader({ nickname, avatarUrl }: AvatarUploaderProps) {
       return ownerAccountId;
     },
     onSuccess(ownerAccountId) {
+      if (ownerAccountId) {
+        webQueryClient.setQueryData<UserProfile>(
+          ["web", "user", "me", ownerAccountId],
+          (prev) => (prev ? { ...prev, avatarUrl: null } : prev),
+        );
+      }
       const current = webAuthStore.getState().account;
       if (current && current.id === ownerAccountId) {
         webAuthStore.getState().setAccount({ ...current, avatarUrl: null });
@@ -167,7 +188,11 @@ export function AvatarUploader({ nickname, avatarUrl }: AvatarUploaderProps) {
             ) : (
               <Camera className="mr-1.5 size-4" />
             )}
-            {uploadMutation.isPending ? `上传中 ${uploadPercent}%` : "更换头像"}
+            {uploadStage === "saving"
+              ? "保存中..."
+              : uploadStage === "uploading"
+                ? `上传中 ${uploadPercent}%`
+                : "更换头像"}
           </Button>
 
           {avatarUrl && (
@@ -222,9 +247,14 @@ export function AvatarUploader({ nickname, avatarUrl }: AvatarUploaderProps) {
         maxDimension={512}
         fileNameBase="avatar"
         confirmLabel={
-          uploadMutation.isPending ? `上传中 ${uploadPercent}%` : "保存头像"
+          uploadStage === "saving"
+            ? "保存中..."
+            : uploadStage === "uploading"
+              ? `上传中 ${uploadPercent}%`
+              : "保存头像"
         }
         submitting={uploadMutation.isPending}
+        disableCancel={uploadStage === "saving"}
         onConfirm={async (croppedFile) => {
           try {
             await uploadMutation.mutateAsync(croppedFile);

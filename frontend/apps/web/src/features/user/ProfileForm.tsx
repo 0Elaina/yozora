@@ -31,15 +31,18 @@ export interface ProfileFormProps {
   profile: UserProfile;
 }
 
-/** 独立资料编辑表单：由父级按 profile.id 挂载初始化，后台刷新头像等字段不覆盖未保存编辑 */
+/** 独立资料编辑表单：接收最新服务端资料并保留用户正在编辑的脏字段 */
 export function ProfileForm({ profile }: ProfileFormProps) {
   const form = useForm<UserProfileFormValues>({
     resolver: zodResolver(userProfileFormSchema),
-    defaultValues: {
+    values: {
       nickname: profile.nickname,
       bio: profile.bio ?? "",
       gender: profile.gender,
       birthday: profile.birthday ?? "",
+    },
+    resetOptions: {
+      keepDirtyValues: true,
     },
   });
 
@@ -62,6 +65,21 @@ export function ProfileForm({ profile }: ProfileFormProps) {
       return { ownerAccountId, cleaned };
     },
     onSuccess({ ownerAccountId, cleaned }) {
+      if (ownerAccountId) {
+        webQueryClient.setQueryData<UserProfile>(
+          ["web", "user", "me", ownerAccountId],
+          (prev) =>
+            prev
+              ? {
+                  ...prev,
+                  nickname: cleaned.nickname,
+                  bio: cleaned.bio ? cleaned.bio : null,
+                  gender: cleaned.gender,
+                  birthday: cleaned.birthday ? cleaned.birthday : null,
+                }
+              : prev,
+        );
+      }
       form.reset(cleaned);
       const current = webAuthStore.getState().account;
       if (current && current.id === ownerAccountId) {

@@ -328,12 +328,14 @@ describe("createAuthStore", () => {
   it("通过同源 BroadcastChannel 同步登录与退出态，并校验 setAccount 归属与会话纪元", async () => {
     const channelName = `yozora-test-auth-${Date.now()}`;
     const onExternalSync = vi.fn();
+    const onExternalAccountSync = vi.fn();
     const onExternalSignOut = vi.fn();
 
     const tabA = createAuthStore({ channelName });
     const tabB = createAuthStore({
       channelName,
       onExternalSessionSync: onExternalSync,
+      onExternalAccountSync,
       onExternalSignOut,
     });
 
@@ -365,6 +367,7 @@ describe("createAuthStore", () => {
       "http://localhost:9000/yozora-public/new.webp",
     );
     expect(tabB.store.getState().sessionEpoch).toBe(1);
+    expect(onExternalAccountSync).toHaveBeenCalledTimes(1);
 
     // 跨账号 setAccount 被忽略，不会污染当前会话资料
     tabB.store.getState().setAccount(accountB);
