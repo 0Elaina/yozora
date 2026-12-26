@@ -47,17 +47,25 @@ export function AvatarUploader({ nickname, avatarUrl }: AvatarUploaderProps) {
   const uploadMutation = useMutation({
     meta: { silentError: true },
     mutationFn: async (croppedFile: File) => {
+      const ownerAccountId = webAuthStore.getState().account?.id ?? null;
+      const croppedError = validateImageFile(
+        croppedFile,
+        USER_UPLOAD_MAX_BYTES,
+      );
+      if (croppedError) {
+        throw new Error(croppedError);
+      }
       setUploadPercent(0);
       const uploaded = await webFileApi.uploadFile(croppedFile, {
         visibility: "PUBLIC",
         onProgress: setUploadPercent,
       });
       await webUserApi.updateAvatar(uploaded.id);
-      return uploaded.url;
+      return { url: uploaded.url, ownerAccountId };
     },
-    onSuccess(nextAvatarUrl) {
+    onSuccess({ url: nextAvatarUrl, ownerAccountId }) {
       const current = webAuthStore.getState().account;
-      if (current) {
+      if (current && current.id === ownerAccountId) {
         webAuthStore
           .getState()
           .setAccount({ ...current, avatarUrl: nextAvatarUrl });
@@ -70,10 +78,14 @@ export function AvatarUploader({ nickname, avatarUrl }: AvatarUploaderProps) {
   });
 
   const removeMutation = useMutation({
-    mutationFn: () => webUserApi.removeAvatar(),
-    onSuccess() {
+    mutationFn: async () => {
+      const ownerAccountId = webAuthStore.getState().account?.id ?? null;
+      await webUserApi.removeAvatar();
+      return ownerAccountId;
+    },
+    onSuccess(ownerAccountId) {
       const current = webAuthStore.getState().account;
-      if (current) {
+      if (current && current.id === ownerAccountId) {
         webAuthStore.getState().setAccount({ ...current, avatarUrl: null });
       }
       void webQueryClient.invalidateQueries({ queryKey: ["web", "user"] });

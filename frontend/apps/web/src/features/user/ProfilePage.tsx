@@ -69,16 +69,19 @@ export function ProfilePage() {
 
   const updateMutation = useMutation({
     meta: { silentError: true },
-    mutationFn: (values: UserProfileFormValues) =>
-      webUserApi.updateProfile({
+    mutationFn: async (values: UserProfileFormValues) => {
+      const ownerAccountId = webAuthStore.getState().account?.id ?? null;
+      await webUserApi.updateProfile({
         nickname: values.nickname.trim(),
         bio: values.bio.trim() ? values.bio.trim() : null,
         gender: values.gender,
         birthday: values.birthday ? values.birthday : null,
-      }),
-    onSuccess(_data, values) {
+      });
+      return ownerAccountId;
+    },
+    onSuccess(ownerAccountId, values) {
       const current = webAuthStore.getState().account;
-      if (current) {
+      if (current && current.id === ownerAccountId) {
         webAuthStore.getState().setAccount({
           ...current,
           nickname: values.nickname.trim(),
