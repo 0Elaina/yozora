@@ -122,10 +122,10 @@ export function CategoriesPage() {
       setPendingStatusIds((prev) => new Set(prev).add(categoryId));
     },
     onSuccess(_data, { targetStatus }) {
-      void adminQueryClient.invalidateQueries({
+      toast.success(targetStatus === "ENABLED" ? "已启用分类" : "已停用分类");
+      return adminQueryClient.invalidateQueries({
         queryKey: ["admin", "categories"],
       });
-      toast.success(targetStatus === "ENABLED" ? "已启用分类" : "已停用分类");
     },
     onSettled(_data, _error, { categoryId }) {
       setPendingStatusIds((prev) => {

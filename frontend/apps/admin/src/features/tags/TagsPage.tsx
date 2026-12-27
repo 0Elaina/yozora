@@ -149,8 +149,10 @@ export function TagsPage() {
       setPendingStatusIds((prev) => new Set(prev).add(tagId));
     },
     onSuccess(_data, { targetStatus }) {
-      void adminQueryClient.invalidateQueries({ queryKey: ["admin", "tags"] });
       toast.success(targetStatus === "ENABLED" ? "已启用标签" : "已停用标签");
+      return adminQueryClient.invalidateQueries({
+        queryKey: ["admin", "tags"],
+      });
     },
     onSettled(_data, _error, { tagId }) {
       setPendingStatusIds((prev) => {
@@ -168,8 +170,10 @@ export function TagsPage() {
       setPendingFeaturedIds((prev) => new Set(prev).add(tagId));
     },
     onSuccess(_data, { target }) {
-      void adminQueryClient.invalidateQueries({ queryKey: ["admin", "tags"] });
       toast.success(target ? "已设为推荐标签" : "已取消推荐标签");
+      return adminQueryClient.invalidateQueries({
+        queryKey: ["admin", "tags"],
+      });
     },
     onSettled(_data, _error, { tagId }) {
       setPendingFeaturedIds((prev) => {
