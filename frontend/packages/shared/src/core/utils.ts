@@ -17,6 +17,20 @@ export function formatDate(value: string | null | undefined): string {
   return formatDateTime(value, "YYYY-MM-DD");
 }
 
+/** 将秒数格式化为播放时长文本（MM:SS 或 H:MM:SS） */
+export function formatDuration(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) {
+    return "-";
+  }
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  const mm = String(minutes).padStart(2, "0");
+  const ss = String(secs).padStart(2, "0");
+  return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
 /** 校验并清洗站内回跳路径，防止开放重定向与登录页循环跳转 */
 export function sanitizeRedirectPath(
   raw: string | null | undefined,

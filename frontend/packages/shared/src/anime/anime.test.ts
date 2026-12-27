@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   animeFormSchema,
+  buildRangeBatchEpisodes,
   categoryFormSchema,
+  computeEpisodeReorderDiff,
+  episodeFormSchema,
   normalizeAnimeAliases,
+  parseBatchEpisodeLines,
   parseBatchTagNames,
   parseOptionalIntInput,
   parseSortOrderInput,
@@ -124,5 +128,89 @@ describe("animeFormSchema", () => {
     expect(
       normalizeAnimeAliases([" Frieren ", "Frieren", "", "芙莉莲"]),
     ).toEqual(["Frieren", "芙莉莲"]);
+  });
+});
+
+describe("episode domain", () => {
+  it("校验分集表单必填编号、长度、日期与排序权重", () => {
+    expect(
+      episodeFormSchema.safeParse({
+        episodeType: "MAIN",
+        episodeNumber: "1",
+        title: "冒险的终点",
+        originalTitle: "冒険の終わり",
+        summary: "勇者一行凯旋王都。",
+        airDate: "2023-09-29",
+        sortOrder: "10",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      episodeFormSchema.safeParse({
+        episodeType: "SP",
+        episodeNumber: "",
+        title: "",
+        originalTitle: "",
+        summary: "",
+        airDate: "",
+        sortOrder: "",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      episodeFormSchema.safeParse({
+        episodeType: "PV",
+        episodeNumber: "1",
+        title: "",
+        originalTitle: "",
+        summary: "",
+        airDate: "2023-02-30",
+        sortOrder: "10",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("按区间生成与按行解析批量分集并正确去重", () => {
+    expect(
+      buildRangeBatchEpisodes({
+        episodeType: "MAIN",
+        start: 1,
+        end: 3,
+        padTwoDigits: true,
+        titleTemplate: "第 {n} 话",
+      }),
+    ).toEqual([
+      { episodeType: "MAIN", episodeNumber: "01", title: "第 01 话" },
+      { episodeType: "MAIN", episodeNumber: "02", title: "第 02 话" },
+      { episodeType: "MAIN", episodeNumber: "03", title: "第 03 话" },
+    ]);
+
+    expect(
+      buildRangeBatchEpisodes({ episodeType: "MAIN", start: 1, end: 101 }),
+    ).toEqual([]);
+
+    const parsed = parseBatchEpisodeLines(
+      `1 | 冒险的终点\n2\t无需魔法的理由\n1 | 重复编号\nSP01\n${"x".repeat(17)} | 编号超长`,
+      "MAIN",
+    );
+    expect(parsed.items).toEqual([
+      { episodeType: "MAIN", episodeNumber: "1", title: "冒险的终点" },
+      { episodeType: "MAIN", episodeNumber: "2", title: "无需魔法的理由" },
+      { episodeType: "MAIN", episodeNumber: "SP01", title: null },
+    ]);
+    expect(parsed.duplicateCount).toBe(1);
+    expect(parsed.invalidLines).toHaveLength(1);
+  });
+
+  it("仅计算权重实际变更的分集排序差量", () => {
+    const diff = computeEpisodeReorderDiff([
+      { id: "1", sortOrder: 10 },
+      { id: "3", sortOrder: 30 },
+      { id: "2", sortOrder: 20 },
+    ]);
+    expect(diff).toEqual([
+      { episodeId: "3", sortOrder: 20 },
+      { episodeId: "2", sortOrder: 30 },
+    ]);
   });
 });

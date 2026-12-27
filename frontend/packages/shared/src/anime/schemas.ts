@@ -6,6 +6,12 @@ import {
   BROADCAST_STATUSES,
   BROADCAST_WEEKDAYS,
 } from "./catalog";
+import {
+  EPISODE_NUMBER_MAX_LENGTH,
+  EPISODE_SUMMARY_MAX_LENGTH,
+  EPISODE_TITLE_MAX_LENGTH,
+  EPISODE_TYPES,
+} from "./episode";
 
 const CATEGORY_CODE_PATTERN = /^[a-z0-9-]+$/;
 const INTEGER_PATTERN = /^\d+$/;
@@ -28,6 +34,18 @@ const sortOrderFieldSchema = z
       (INTEGER_PATTERN.test(value) && Number(value) <= SORT_ORDER_MAX),
     { message: `排序权重须为 0~${SORT_ORDER_MAX} 的整数` },
   );
+
+function optionalIsoDateFieldSchema(message: string) {
+  return z.string().refine(
+    (value) => {
+      if (!value) return true;
+      if (!ISO_DATE_PATTERN.test(value)) return false;
+      const parsed = dayjs(value);
+      return parsed.isValid() && parsed.format("YYYY-MM-DD") === value;
+    },
+    { message },
+  );
+}
 
 /** 将表单排序权重文本转为整型值（留空默认 0） */
 export function parseSortOrderInput(raw: string): number {
@@ -104,15 +122,7 @@ export const animeFormSchema = z.object({
     .max(ANIME_TAGS_MAX, `最多关联 ${ANIME_TAGS_MAX} 个标签`),
   studio: z.string().trim().max(64, "制作公司不能超过 64 个字符"),
   region: z.union([z.literal(""), z.enum(ANIME_REGIONS)]),
-  releaseDate: z.string().refine(
-    (value) => {
-      if (!value) return true;
-      if (!ISO_DATE_PATTERN.test(value)) return false;
-      const parsed = dayjs(value);
-      return parsed.isValid() && parsed.format("YYYY-MM-DD") === value;
-    },
-    { message: "首播日期格式无效" },
-  ),
+  releaseDate: optionalIsoDateFieldSchema("首播日期格式无效"),
   releaseYear: z
     .string()
     .trim()
@@ -140,6 +150,41 @@ export const animeFormSchema = z.object({
   broadcastStatus: z.enum(BROADCAST_STATUSES),
 });
 
+export const episodeFormSchema = z.object({
+  episodeType: z.enum(EPISODE_TYPES),
+  episodeNumber: z
+    .string()
+    .trim()
+    .min(1, "请输入分集编号")
+    .max(
+      EPISODE_NUMBER_MAX_LENGTH,
+      `分集编号不能超过 ${EPISODE_NUMBER_MAX_LENGTH} 个字符`,
+    ),
+  title: z
+    .string()
+    .trim()
+    .max(
+      EPISODE_TITLE_MAX_LENGTH,
+      `分集标题不能超过 ${EPISODE_TITLE_MAX_LENGTH} 个字符`,
+    ),
+  originalTitle: z
+    .string()
+    .trim()
+    .max(
+      EPISODE_TITLE_MAX_LENGTH,
+      `分集原名不能超过 ${EPISODE_TITLE_MAX_LENGTH} 个字符`,
+    ),
+  summary: z
+    .string()
+    .max(
+      EPISODE_SUMMARY_MAX_LENGTH,
+      `分集简介不能超过 ${EPISODE_SUMMARY_MAX_LENGTH} 个字符`,
+    ),
+  airDate: optionalIsoDateFieldSchema("首播日期格式无效"),
+  sortOrder: sortOrderFieldSchema,
+});
+
 export type CategoryFormValues = z.infer<typeof categoryFormSchema>;
 export type TagFormValues = z.infer<typeof tagFormSchema>;
 export type AnimeFormValues = z.infer<typeof animeFormSchema>;
+export type EpisodeFormValues = z.infer<typeof episodeFormSchema>;
