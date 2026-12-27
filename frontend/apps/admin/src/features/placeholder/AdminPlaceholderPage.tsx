@@ -1,40 +1,23 @@
-import { Badge } from "@yozora/ui/components/badge";
 import { Button } from "@yozora/ui/components/button";
 import { StateView } from "@yozora/ui/components/state-view";
 import { ArrowUpRight, SearchX } from "lucide-react";
 import { motion } from "motion/react";
 import { Link } from "react-router";
 import { ADMIN_NAV_GROUPS, type AdminNavItem } from "@/layouts/nav-config";
-import { useAdminAuth } from "@/lib/client";
 
 export function AdminDashboardPlaceholder() {
-  const account = useAdminAuth((state) => state.account);
-
   return (
     <div className="space-y-8">
       <motion.section
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-        className="flex flex-wrap items-end justify-between gap-4 pb-2"
+        className="pb-2"
       >
-        <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">
-            概览
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">统计图表建设中</p>
-        </div>
-        {account && (
-          <div className="flex items-center gap-2 rounded-full border border-border/70 bg-muted/45 px-3.5 py-1.5 text-sm">
-            <span className="font-medium">{account.nickname}</span>
-            <span className="font-mono text-xs text-muted-foreground">
-              @{account.username}
-            </span>
-            <Badge variant="secondary" className="font-mono text-[11px]">
-              {account.role}
-            </Badge>
-          </div>
-        )}
+        <h1 className="font-display text-2xl font-semibold tracking-tight">
+          概览
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">统计图表建设中</p>
       </motion.section>
 
       <div className="space-y-6">

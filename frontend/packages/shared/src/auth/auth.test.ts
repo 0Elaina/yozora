@@ -4,10 +4,12 @@ import {
   type AccountSummary,
   API_CODES,
   ApiError,
+  changePasswordFormSchema,
   createAdminAuthApi,
   createAuthStore,
   createHttpClient,
-} from "./index";
+  registerFormSchema,
+} from "../index";
 
 const accountA: AccountSummary = {
   id: "1928374655123456001",
@@ -328,12 +330,14 @@ describe("createAuthStore", () => {
   it("通过同源 BroadcastChannel 同步登录与退出态，并校验 setAccount 归属与会话纪元", async () => {
     const channelName = `yozora-test-auth-${Date.now()}`;
     const onExternalSync = vi.fn();
+    const onExternalAccountSync = vi.fn();
     const onExternalSignOut = vi.fn();
 
     const tabA = createAuthStore({ channelName });
     const tabB = createAuthStore({
       channelName,
       onExternalSessionSync: onExternalSync,
+      onExternalAccountSync,
       onExternalSignOut,
     });
 
@@ -353,6 +357,20 @@ describe("createAuthStore", () => {
       .setSession({ accessToken: "tok-2", account: accountA }, false);
     expect(tabB.store.getState().sessionEpoch).toBe(1);
 
+    // 同账号修改资料广播同步至另一标签页且不递增 sessionEpoch
+    tabA.store.getState().setAccount({
+      ...accountA,
+      nickname: "新昵称",
+      avatarUrl: "http://localhost:9000/yozora-public/new.webp",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(tabB.store.getState().account?.nickname).toBe("新昵称");
+    expect(tabB.store.getState().account?.avatarUrl).toBe(
+      "http://localhost:9000/yozora-public/new.webp",
+    );
+    expect(tabB.store.getState().sessionEpoch).toBe(1);
+    expect(onExternalAccountSync).toHaveBeenCalledTimes(1);
+
     // 跨账号 setAccount 被忽略，不会污染当前会话资料
     tabB.store.getState().setAccount(accountB);
     expect(tabB.store.getState().account?.id).toBe(accountA.id);
@@ -367,5 +385,33 @@ describe("createAuthStore", () => {
 
     tabA.destroy();
     tabB.destroy();
+  });
+});
+
+describe("auth schemas", () => {
+  it("校验注册表单的用户名、密码字符集与确认密码一致性", () => {
+    const valid = registerFormSchema.safeParse({
+      username: "yozora_fan-01",
+      nickname: "夜空旅人",
+      password: "Password!23",
+      confirmPassword: "Password!23",
+    });
+    expect(valid.success).toBe(true);
+
+    const invalidChars = registerFormSchema.safeParse({
+      username: "中文名",
+      password: "pass word123",
+      confirmPassword: "mismatch",
+    });
+    expect(invalidChars.success).toBe(false);
+  });
+
+  it("拒绝新密码与当前密码相同", () => {
+    const same = changePasswordFormSchema.safeParse({
+      currentPassword: "Password!23",
+      newPassword: "Password!23",
+      confirmPassword: "Password!23",
+    });
+    expect(same.success).toBe(false);
   });
 });

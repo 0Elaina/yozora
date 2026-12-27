@@ -3,8 +3,10 @@ import {
   type ApiError,
   type AuthState,
   createAuthStore,
+  createFileUploadApi,
   createHttpClient,
   createWebAuthApi,
+  createWebUserApi,
   getErrorMessage,
   shouldRetryQuery,
 } from "@yozora/shared";
@@ -35,6 +37,9 @@ const managedAuth = createAuthStore({
     } else {
       void webQueryClient.invalidateQueries();
     }
+  },
+  onExternalAccountSync() {
+    void webQueryClient.invalidateQueries({ queryKey: ["web", "user"] });
   },
   onExternalSignOut() {
     void webQueryClient.invalidateQueries();
@@ -82,6 +87,8 @@ export const webHttp = createHttpClient({
 });
 
 export const webAuthApi = createWebAuthApi(webHttp);
+export const webFileApi = createFileUploadApi(webHttp, "/files");
+export const webUserApi = createWebUserApi(webHttp);
 
 let bootstrapPromise: Promise<void> | null = null;
 

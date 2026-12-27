@@ -6,11 +6,9 @@ import {
   Compass,
   Flame,
   SearchX,
-  User,
 } from "lucide-react";
 import { motion } from "motion/react";
 import { Link } from "react-router";
-import { useWebAuth } from "@/lib/client";
 
 const QUICK_LINKS = [
   { to: "/animes", icon: Compass, label: "番剧" },
@@ -68,52 +66,20 @@ export function WebHomePlaceholder() {
 
 export interface WebModulePlaceholderProps {
   title: string;
-  showAccountCard?: boolean;
 }
 
-export function WebModulePlaceholder({
-  title,
-  showAccountCard = false,
-}: WebModulePlaceholderProps) {
-  const account = useWebAuth((state) => state.account);
-
+export function WebModulePlaceholder({ title }: WebModulePlaceholderProps) {
   return (
-    <div className="space-y-4">
-      <StateView
-        icon={
-          showAccountCard ? (
-            <User className="size-5" />
-          ) : (
-            <Compass className="size-5" />
-          )
-        }
-        title={title}
-        description="内容建设中"
-        action={
-          <Button variant="outline" asChild className="rounded-full">
-            <Link to="/">返回首页</Link>
-          </Button>
-        }
-      />
-      {showAccountCard && account && (
-        <section className="yozora-surface rounded-2xl p-6">
-          <dl className="grid gap-4 text-sm sm:grid-cols-3">
-            <div>
-              <dt className="text-muted-foreground">昵称</dt>
-              <dd className="mt-1 font-medium">{account.nickname}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">用户名</dt>
-              <dd className="mt-1 font-mono">{account.username}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">账号 ID</dt>
-              <dd className="mt-1 font-mono text-xs">{account.id}</dd>
-            </div>
-          </dl>
-        </section>
-      )}
-    </div>
+    <StateView
+      icon={<Compass className="size-5" />}
+      title={title}
+      description="内容建设中"
+      action={
+        <Button variant="outline" asChild className="rounded-full">
+          <Link to="/">返回首页</Link>
+        </Button>
+      }
+    />
   );
 }
 

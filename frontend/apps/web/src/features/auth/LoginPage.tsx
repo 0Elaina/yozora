@@ -2,7 +2,7 @@ import { sanitizeRedirectPath } from "@yozora/shared";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { AuthLayout } from "@/layouts/AuthLayout";
-import { LoginForm } from "./LoginForm";
+import { LoginForm } from "./components/LoginForm";
 
 export function LoginPage() {
   const navigate = useNavigate();

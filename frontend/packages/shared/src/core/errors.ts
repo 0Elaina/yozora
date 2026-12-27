@@ -4,7 +4,7 @@ import {
   type ApiFieldError,
   type ApiResponse,
   REQUEST_ID_HEADER,
-} from "./types";
+} from "./protocol";
 
 export interface ApiErrorOptions {
   code: string;

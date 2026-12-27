@@ -263,47 +263,52 @@ export function MainLayout() {
                     </span>
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuContent align="end" className="w-56">
                   <DropdownMenuLabel className="font-normal">
-                    <div className="flex flex-col space-y-0.5">
-                      <p className="truncate text-sm font-medium">
-                        {account.nickname}
-                      </p>
-                      <p className="truncate font-mono text-xs text-muted-foreground">
-                        @{account.username}
-                      </p>
+                    <div className="flex items-center gap-2.5">
+                      <Avatar className="size-8 shrink-0">
+                        <AvatarImage
+                          src={account.avatarUrl ?? undefined}
+                          alt={account.nickname}
+                        />
+                        <AvatarFallback className="bg-primary/15 text-xs font-semibold text-primary">
+                          {getAvatarFallback(account.nickname)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium leading-tight">
+                          {account.nickname}
+                        </p>
+                        <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+                          @{account.username}
+                        </p>
+                      </div>
                     </div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild>
-                    <Link to="/me" className="flex items-center gap-2">
+                    <Link to="/me/profile">
                       <User className="size-4" />
                       个人中心
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link
-                      to="/me?tab=favorites"
-                      className="flex items-center gap-2"
-                    >
+                    <Link to="/me/favorites">
                       <Bookmark className="size-4" />
                       收藏
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link
-                      to="/me?tab=history"
-                      className="flex items-center gap-2"
-                    >
+                    <Link to="/me/history">
                       <History className="size-4" />
                       观看历史
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
+                    variant="destructive"
                     disabled={logoutMutation.isPending}
                     onClick={() => logoutMutation.mutate()}
-                    className="text-destructive focus:text-destructive"
                   >
                     <LogOut className="size-4" />
                     退出登录
