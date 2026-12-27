@@ -23,7 +23,9 @@ usage() {
 EOF
 }
 
-run_fullstack_up() {
+run_fullstack() {
+  local backend_cmd="$1"
+  shift
   local build_args=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -38,7 +40,7 @@ run_fullstack_up() {
     shift
   done
 
-  "${BACKEND_SCRIPT}" up "${build_args[@]}"
+  "${BACKEND_SCRIPT}" "${backend_cmd}" "${build_args[@]}"
 
   echo ""
   echo "============================================================"
@@ -81,14 +83,13 @@ main() {
 
   case "${cmd}" in
     up)
-      run_fullstack_up "$@"
+      run_fullstack "up" "$@"
       ;;
     down)
       "${BACKEND_SCRIPT}" down
       ;;
     restart)
-      "${BACKEND_SCRIPT}" down
-      run_fullstack_up "$@"
+      run_fullstack "restart" "$@"
       ;;
     clean)
       "${BACKEND_SCRIPT}" clean
@@ -100,7 +101,7 @@ main() {
       usage
       ;;
     --build|-b)
-      run_fullstack_up "--build" "$@"
+      run_fullstack "up" "--build" "$@"
       ;;
     *)
       echo "[ERROR] 未知命令: ${cmd}" >&2

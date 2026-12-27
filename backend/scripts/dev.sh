@@ -184,12 +184,87 @@ is_in_list() {
   return 1
 }
 
+path_hits_backend_target() {
+  local cwd="$1"
+  local raw="$2"
+  [[ -n "${raw}" ]] || return 1
+  local resolved="${raw}"
+  if [[ "${raw}" != /* ]]; then
+    [[ -n "${cwd}" ]] || return 1
+    resolved="${cwd}/${raw}"
+  fi
+  resolved="$(realpath -m -- "${resolved}" 2>/dev/null || printf '%s' "${resolved}")"
+  [[ "${resolved}" == "${BACKEND_DIR}/"* && ("${resolved}" == *"/target" || "${resolved}" == *"/target/"*) ]]
+}
+
+java_proc_uses_backend_target() {
+  local pid="$1"
+  local cmdline_file="/proc/${pid}/cmdline"
+  [[ -r "${cmdline_file}" ]] || return 1
+
+  local args=()
+  local arg=""
+  while IFS= read -r -d '' arg || [[ -n "${arg}" ]]; do
+    args+=("${arg}")
+  done < "${cmdline_file}"
+  [[ ${#args[@]} -gt 0 ]] || return 1
+
+  local cwd=""
+  cwd="$(readlink -f "/proc/${pid}/cwd" 2>/dev/null || true)"
+
+  local i=0
+  local n=${#args[@]}
+  while ((i < n)); do
+    arg="${args[${i}]}"
+    if [[ "${arg}" == *"${BACKEND_DIR}/"* && ("${arg}" == *"/target/"* || "${arg}" == *"/target" || "${arg}" == *"com.nep.yozora."*) ]]; then
+      return 0
+    fi
+    case "${arg}" in
+      -jar)
+        if ((i + 1 < n)) && path_hits_backend_target "${cwd}" "${args[$((i + 1))]}"; then
+          return 0
+        fi
+        i=$((i + 2))
+        continue
+        ;;
+      -cp|-classpath|--class-path)
+        if ((i + 1 < n)); then
+          local cp_entries=()
+          IFS=':' read -r -a cp_entries <<< "${args[$((i + 1))]}"
+          local entry
+          for entry in "${cp_entries[@]}"; do
+            if path_hits_backend_target "${cwd}" "${entry}"; then
+              return 0
+            fi
+          done
+        fi
+        i=$((i + 2))
+        continue
+        ;;
+      --class-path=*)
+        local cp_entries=()
+        IFS=':' read -r -a cp_entries <<< "${arg#--class-path=}"
+        local entry
+        for entry in "${cp_entries[@]}"; do
+          if path_hits_backend_target "${cwd}" "${entry}"; then
+            return 0
+          fi
+        done
+        ;;
+    esac
+    i=$((i + 1))
+  done
+  return 1
+}
+
 find_workspace_java_pids() {
-  ps -ww -eo pid=,comm=,args= | awk -v dir="${BACKEND_DIR}/" '
-    $2 == "java" && index($0, dir) > 0 && ($0 ~ /\/target\// || $0 ~ /com\.nep\.yozora\./) {
-      print $1
-    }
-  '
+  local pid
+  while IFS= read -r pid; do
+    [[ -n "${pid}" ]] || continue
+    if java_proc_uses_backend_target "${pid}"; then
+      printf '%s\n' "${pid}"
+    fi
+  done < <(ps -eo pid=,comm= | awk '$2 == "java" { print $1 }')
 }
 
 should_build_targets() {
