@@ -1,3 +1,6 @@
+export * from "./anime/category";
+export * from "./anime/schemas";
+export * from "./anime/tag";
 export * from "./auth/api";
 export * from "./auth/schemas";
 export * from "./auth/store";
