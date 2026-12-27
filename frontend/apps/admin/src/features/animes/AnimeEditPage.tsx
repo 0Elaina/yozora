@@ -49,6 +49,8 @@ export function AnimeEditPage() {
     queryKey: ["admin", "animes", "detail", animeId],
     queryFn: () => adminAnimeApi.getAnimeDetail(animeId as string),
     enabled: isEdit,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 
   const categoriesQuery = useQuery({
@@ -111,7 +113,7 @@ export function AnimeEditPage() {
     },
   });
 
-  if (isEdit && animeQuery.isLoading) {
+  if (isEdit && !animeQuery.isFetchedAfterMount) {
     return (
       <div className="space-y-6">
         <Skeleton className="h-8 w-56" />
@@ -223,6 +225,26 @@ export function AnimeEditPage() {
         )}
       </div>
 
+      {isEdit && animeQuery.isError && (
+        <Alert variant="destructive" className="items-center">
+          <AlertCircle className="size-4" />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              最新详情刷新失败，当前展示的可能不是最新内容，请重试后再保存
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={animeQuery.isFetching}
+              onClick={() => void animeQuery.refetch()}
+            >
+              重试
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {optionsError && (
         <Alert variant="destructive" className="items-center">
           <AlertCircle className="size-4" />
@@ -246,13 +268,13 @@ export function AnimeEditPage() {
       <AnimeForm
         key={anime?.id ?? "new"}
         anime={anime}
+        dataUpdatedAt={isEdit ? animeQuery.dataUpdatedAt : undefined}
+        submitDisabled={isEdit && animeQuery.isError}
         categoryOptions={categoryOptions}
         tagOptions={tagOptions}
         onDirtyChange={setFormDirty}
-        onSaved={(savedId, created) => {
-          if (created) {
-            navigate(`/animes/${savedId}`, { replace: true });
-          }
+        onCreated={(savedId) => {
+          navigate(`/animes/${savedId}`, { replace: true });
         }}
       />
 

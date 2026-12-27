@@ -15,8 +15,9 @@ import {
   PUBLISH_STATUSES,
   type PublishStatus,
 } from "@yozora/shared";
+import { Alert, AlertDescription } from "@yozora/ui/components/alert";
 import { Button } from "@yozora/ui/components/button";
-import { Plus, RefreshCw } from "lucide-react";
+import { AlertCircle, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -369,7 +370,12 @@ export function AnimesPage() {
             variant="outline"
             size="sm"
             disabled={animesQuery.isFetching}
-            onClick={() => void animesQuery.refetch()}
+            onClick={() => {
+              void animesQuery.refetch();
+              if (categoriesQuery.isError) {
+                void categoriesQuery.refetch();
+              }
+            }}
           >
             <RefreshCw
               className={`mr-1.5 size-3.5 ${animesQuery.isFetching ? "animate-spin" : ""}`}
@@ -384,6 +390,24 @@ export function AnimesPage() {
           </Button>
         </div>
       </div>
+
+      {categoriesQuery.isError && (
+        <Alert variant="destructive" className="items-center">
+          <AlertCircle className="size-4" />
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>分类筛选项加载失败</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={categoriesQuery.isFetching}
+              onClick={() => void categoriesQuery.refetch()}
+            >
+              重试
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
 
       <AnimesToolbar
         categories={categoriesQuery.data?.items ?? []}

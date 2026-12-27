@@ -36,7 +36,7 @@ import {
 import { Separator } from "@yozora/ui/components/separator";
 import { Textarea } from "@yozora/ui/components/textarea";
 import { Loader2, Save } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { adminAnimeApi, adminQueryClient } from "@/lib/client";
@@ -54,10 +54,12 @@ export interface CategorySelectOption {
 
 export interface AnimeFormProps {
   anime: AdminAnimeDetail | null;
+  dataUpdatedAt?: number;
+  submitDisabled?: boolean;
   categoryOptions: CategorySelectOption[];
   tagOptions: TagSelectOption[];
   onDirtyChange?: (dirty: boolean) => void;
-  onSaved: (animeId: string, created: boolean) => void;
+  onCreated?: (animeId: string) => void;
 }
 
 function toFormDefaults(anime: AdminAnimeDetail | null): AnimeFormValues {
@@ -81,10 +83,12 @@ function toFormDefaults(anime: AdminAnimeDetail | null): AnimeFormValues {
 
 export function AnimeForm({
   anime,
+  dataUpdatedAt,
+  submitDisabled = false,
   categoryOptions,
   tagOptions,
   onDirtyChange,
-  onSaved,
+  onCreated,
 }: AnimeFormProps) {
   const isEdit = Boolean(anime);
   const isPublished = anime?.publishStatus === "PUBLISHED";
@@ -98,6 +102,7 @@ export function AnimeForm({
     fileId: anime?.bannerFileId ?? null,
     url: anime?.bannerUrl ?? null,
   });
+  const lastSyncedAtRef = useRef(dataUpdatedAt);
 
   const form = useForm<AnimeFormValues>({
     resolver: zodResolver(animeFormSchema),
@@ -113,6 +118,24 @@ export function AnimeForm({
     onDirtyChange?.(combinedDirty);
   }, [combinedDirty, onDirtyChange]);
 
+  // 后台刷新带来更新的详情快照时，仅在表单干净时静默同步，不覆盖未保存编辑
+  useEffect(() => {
+    if (!anime || dataUpdatedAt === undefined) return;
+    if (dataUpdatedAt === lastSyncedAtRef.current) return;
+    if (!combinedDirty) {
+      lastSyncedAtRef.current = dataUpdatedAt;
+      form.reset(toFormDefaults(anime));
+      setCover({
+        fileId: anime.coverFileId ?? null,
+        url: anime.coverUrl ?? null,
+      });
+      setBanner({
+        fileId: anime.bannerFileId ?? null,
+        url: anime.bannerUrl ?? null,
+      });
+    }
+  }, [anime, dataUpdatedAt, combinedDirty, form]);
+
   const saveMutation = useMutation({
     meta: { silentError: true },
     mutationFn: async (values: AnimeFormValues) => {
@@ -125,8 +148,6 @@ export function AnimeForm({
       const totalEpisodes = parseOptionalIntInput(values.totalEpisodes);
       const aliases = normalizeAnimeAliases(values.aliases);
 
-      const submittedCover = { ...cover };
-      const submittedBanner = { ...banner };
       const payload: SaveAnimeParams = {
         title: values.title.trim(),
         originalTitle: values.originalTitle.trim() || null,
@@ -134,8 +155,8 @@ export function AnimeForm({
         summary: values.summary.trim() || null,
         categoryId: values.categoryId,
         tagIds: values.tagIds,
-        coverFileId: submittedCover.fileId,
-        bannerFileId: submittedBanner.fileId,
+        coverFileId: cover.fileId,
+        bannerFileId: banner.fileId,
         studio: values.studio.trim() || null,
         region: values.region || null,
         releaseDate,
@@ -146,89 +167,24 @@ export function AnimeForm({
         broadcastStatus: values.broadcastStatus,
       };
 
-      const cleanedForm: AnimeFormValues = {
-        ...values,
-        title: payload.title,
-        originalTitle: payload.originalTitle ?? "",
-        aliases,
-        summary: payload.summary ?? "",
-        studio: payload.studio ?? "",
-        releaseDate: releaseDate ?? "",
-        releaseYear:
-          releaseYear !== null
-            ? String(releaseYear)
-            : releaseDate
-              ? releaseDate.slice(0, 4)
-              : "",
-        totalEpisodes: totalEpisodes !== null ? String(totalEpisodes) : "",
-      };
-
       if (anime) {
         await adminAnimeApi.updateAnime(anime.id, payload);
-        return {
-          animeId: anime.id,
-          created: false,
-          cleanedForm,
-          payload,
-          submittedCover,
-          submittedBanner,
-        };
+        return { animeId: anime.id, created: false };
       }
       const createdId = await adminAnimeApi.createAnime(payload);
-      return {
-        animeId: createdId,
-        created: true,
-        cleanedForm,
-        payload,
-        submittedCover,
-        submittedBanner,
-      };
+      return { animeId: createdId, created: true };
     },
-    onSuccess({
-      animeId,
-      created,
-      cleanedForm,
-      payload,
-      submittedCover,
-      submittedBanner,
-    }) {
-      form.reset(cleanedForm);
-      if (!created) {
-        adminQueryClient.setQueryData<AdminAnimeDetail>(
-          ["admin", "animes", "detail", animeId],
-          (prev) =>
-            prev
-              ? {
-                  ...prev,
-                  title: payload.title,
-                  originalTitle: payload.originalTitle ?? null,
-                  aliases: payload.aliases ?? [],
-                  summary: payload.summary ?? null,
-                  coverFileId: submittedCover.fileId,
-                  coverUrl: submittedCover.url,
-                  bannerFileId: submittedBanner.fileId,
-                  bannerUrl: submittedBanner.url,
-                  studio: payload.studio ?? null,
-                  region: payload.region ?? null,
-                  releaseDate: payload.releaseDate ?? null,
-                  releaseYear:
-                    payload.releaseYear ??
-                    (payload.releaseDate
-                      ? Number.parseInt(payload.releaseDate.slice(0, 4), 10)
-                      : null),
-                  releaseSeason: payload.releaseSeason ?? null,
-                  broadcastWeekday: payload.broadcastWeekday ?? null,
-                  totalEpisodes: payload.totalEpisodes ?? null,
-                  broadcastStatus: payload.broadcastStatus,
-                }
-              : prev,
-        );
+    async onSuccess({ created }) {
+      toast.success(created ? "番剧草稿已创建" : "番剧资料已保存");
+      if (created) {
+        void adminQueryClient.invalidateQueries({
+          queryKey: ["admin", "animes"],
+        });
+        return;
       }
-      void adminQueryClient.invalidateQueries({
+      await adminQueryClient.invalidateQueries({
         queryKey: ["admin", "animes"],
       });
-      toast.success(created ? "番剧草稿已创建" : "番剧资料已保存");
-      onSaved(animeId, created);
     },
     onError(error) {
       const mapped = applyApiFieldErrors(error, (field, message) => {
@@ -260,11 +216,41 @@ export function AnimeForm({
   });
 
   const summaryValue = form.watch("summary");
+  const releaseDateValue = form.watch("releaseDate");
   const busy = saveMutation.isPending;
 
   return (
     <form
-      onSubmit={form.handleSubmit((values) => saveMutation.mutate(values))}
+      onSubmit={form.handleSubmit((values) => {
+        if (submitDisabled) return;
+        saveMutation.mutate(values, {
+          onSuccess({ animeId, created }) {
+            if (created) {
+              onCreated?.(animeId);
+              return;
+            }
+            const detailState =
+              adminQueryClient.getQueryState<AdminAnimeDetail>([
+                "admin",
+                "animes",
+                "detail",
+                animeId,
+              ]);
+            if (detailState?.status === "success" && detailState.data) {
+              lastSyncedAtRef.current = detailState.dataUpdatedAt;
+              form.reset(toFormDefaults(detailState.data));
+              setCover({
+                fileId: detailState.data.coverFileId ?? null,
+                url: detailState.data.coverUrl ?? null,
+              });
+              setBanner({
+                fileId: detailState.data.bannerFileId ?? null,
+                url: detailState.data.bannerUrl ?? null,
+              });
+            }
+          },
+        });
+      })}
       className="space-y-6"
       noValidate
     >
@@ -522,14 +508,7 @@ export function AnimeForm({
                     <DatePicker
                       id="anime-release-date"
                       value={field.value}
-                      onChange={(nextDate) => {
-                        field.onChange(nextDate);
-                        if (nextDate && !form.getValues("releaseYear").trim()) {
-                          form.setValue("releaseYear", nextDate.slice(0, 4), {
-                            shouldDirty: true,
-                          });
-                        }
-                      }}
+                      onChange={field.onChange}
                       placeholder="选择首播日期"
                       allowClear
                       startYear={1950}
@@ -553,7 +532,11 @@ export function AnimeForm({
                   id="anime-release-year"
                   inputMode="numeric"
                   maxLength={4}
-                  placeholder="自动推导"
+                  placeholder={
+                    releaseDateValue
+                      ? `默认 ${releaseDateValue.slice(0, 4)}`
+                      : "自动推导"
+                  }
                   className="font-mono"
                   aria-invalid={Boolean(form.formState.errors.releaseYear)}
                   {...form.register("releaseYear")}
@@ -675,7 +658,7 @@ export function AnimeForm({
       </fieldset>
 
       <div className="flex items-center justify-end gap-3 border-t border-border/70 pt-4">
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" disabled={busy || submitDisabled}>
           {busy ? (
             <Loader2 className="mr-2 size-4 animate-spin" />
           ) : (
