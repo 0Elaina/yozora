@@ -1,6 +1,7 @@
 import { createBrowserRouter } from "react-router";
 import { AnimeEditPage } from "@/features/animes/AnimeEditPage";
 import { AnimesPage } from "@/features/animes/AnimesPage";
+import { AnimeWorkspaceLayout } from "@/features/animes/AnimeWorkspaceLayout";
 import { AdminLoginPage } from "@/features/auth/AdminLoginPage";
 import { CategoriesPage } from "@/features/categories/CategoriesPage";
 import {
@@ -43,7 +44,11 @@ export const adminRouter = createBrowserRouter([
           { index: true, element: <AdminDashboardPlaceholder /> },
           { path: "/animes", element: <AnimesPage /> },
           { path: "/animes/new", element: <AnimeEditPage /> },
-          { path: "/animes/:animeId", element: <AnimeEditPage /> },
+          {
+            path: "/animes/:animeId",
+            element: <AnimeWorkspaceLayout />,
+            children: [{ index: true, element: <AnimeEditPage /> }],
+          },
           { path: "/categories", element: <CategoriesPage /> },
           { path: "/tags", element: <TagsPage /> },
           { path: "/users", element: <UsersPage /> },
