@@ -20,6 +20,7 @@ import {
   ArrowLeft,
   ArrowUpFromLine,
   FileText,
+  ListVideo,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useParams } from "react-router";
@@ -39,6 +40,7 @@ export interface AnimeWorkspaceContext {
 
 const WORKSPACE_TABS = [
   { to: "", label: "基础资料", icon: FileText, end: true },
+  { to: "episodes", label: "分集管理", icon: ListVideo, end: false },
 ] as const;
 
 /** 番剧详情工作区壳层：统一拉取最新详情、展示共享页头与子模块 Tab 导航 */

@@ -4,6 +4,7 @@ import { AnimesPage } from "@/features/animes/AnimesPage";
 import { AnimeWorkspaceLayout } from "@/features/animes/AnimeWorkspaceLayout";
 import { AdminLoginPage } from "@/features/auth/AdminLoginPage";
 import { CategoriesPage } from "@/features/categories/CategoriesPage";
+import { AnimeEpisodesPage } from "@/features/episodes/AnimeEpisodesPage";
 import {
   AdminDashboardPlaceholder,
   AdminModulePlaceholder,
@@ -47,7 +48,10 @@ export const adminRouter = createBrowserRouter([
           {
             path: "/animes/:animeId",
             element: <AnimeWorkspaceLayout />,
-            children: [{ index: true, element: <AnimeEditPage /> }],
+            children: [
+              { index: true, element: <AnimeEditPage /> },
+              { path: "episodes", element: <AnimeEpisodesPage /> },
+            ],
           },
           { path: "/categories", element: <CategoriesPage /> },
           { path: "/tags", element: <TagsPage /> },

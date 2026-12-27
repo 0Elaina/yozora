@@ -11,6 +11,7 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   ImageOff,
+  ListVideo,
   Pencil,
   Trash2,
 } from "lucide-react";
@@ -153,6 +154,12 @@ export function createAnimeColumns({
               <Link to={`/animes/${anime.id}`}>
                 <Pencil className="mr-1 size-3.5" />
                 编辑
+              </Link>
+            </Button>
+            <Button type="button" variant="ghost" size="sm" asChild>
+              <Link to={`/animes/${anime.id}/episodes`}>
+                <ListVideo className="mr-1 size-3.5" />
+                分集
               </Link>
             </Button>
             {isPublished ? (
