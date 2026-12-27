@@ -316,7 +316,7 @@ export function AnimeEpisodesPage() {
 
   const canEnterReorder =
     !hasActiveFilters &&
-    !episodesQuery.isFetching &&
+    episodesQuery.fetchStatus === "idle" &&
     !episodesQuery.isError &&
     episodes.length >= 2;
   const reorderHint = hasActiveFilters
