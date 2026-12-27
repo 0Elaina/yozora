@@ -3,6 +3,8 @@ import {
   type ApiError,
   type AuthState,
   createAdminAuthApi,
+  createAdminCategoryApi,
+  createAdminTagApi,
   createAdminUserApi,
   createAuthStore,
   createFileUploadApi,
@@ -86,6 +88,8 @@ export const adminHttp = createHttpClient({
 export const adminAuthApi = createAdminAuthApi(adminHttp);
 export const adminFileApi = createFileUploadApi(adminHttp, "/admin/files");
 export const adminUserApi = createAdminUserApi(adminHttp);
+export const adminCategoryApi = createAdminCategoryApi(adminHttp);
+export const adminTagApi = createAdminTagApi(adminHttp);
 
 let bootstrapPromise: Promise<void> | null = null;
 
