@@ -252,12 +252,19 @@ export function CategoriesPage() {
   const columns = useMemo(
     () =>
       createCategoryColumns({
+        disableEdit: categoriesQuery.isFetching,
         pendingStatusIds,
         onToggleStatus: handleToggleStatus,
         onEdit: handleEdit,
         onDelete: handleDelete,
       }),
-    [pendingStatusIds, handleToggleStatus, handleEdit, handleDelete],
+    [
+      categoriesQuery.isFetching,
+      pendingStatusIds,
+      handleToggleStatus,
+      handleEdit,
+      handleDelete,
+    ],
   );
 
   const hasFilters = Boolean(status || keyword);

@@ -14,6 +14,7 @@ import {
 } from "@/components/DataTable";
 
 export interface CategoryColumnsCallbacks {
+  disableEdit: boolean;
   pendingStatusIds: ReadonlySet<string>;
   onToggleStatus: (category: AdminCategory, targetStatus: EnableStatus) => void;
   onEdit: (category: AdminCategory) => void;
@@ -21,6 +22,7 @@ export interface CategoryColumnsCallbacks {
 }
 
 export function createCategoryColumns({
+  disableEdit,
   pendingStatusIds,
   onToggleStatus,
   onEdit,
@@ -98,7 +100,7 @@ export function createCategoryColumns({
               type="button"
               variant="ghost"
               size="sm"
-              disabled={pendingStatusIds.has(category.id)}
+              disabled={disableEdit || pendingStatusIds.has(category.id)}
               onClick={() => onEdit(category)}
             >
               <Pencil className="mr-1 size-3.5" />

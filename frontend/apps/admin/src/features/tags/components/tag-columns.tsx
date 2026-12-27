@@ -14,6 +14,7 @@ import {
 } from "@/components/DataTable";
 
 export interface TagColumnsCallbacks {
+  disableEdit: boolean;
   pendingStatusIds: ReadonlySet<string>;
   pendingFeaturedIds: ReadonlySet<string>;
   onToggleStatus: (tag: AdminTag, targetStatus: EnableStatus) => void;
@@ -23,6 +24,7 @@ export interface TagColumnsCallbacks {
 }
 
 export function createTagColumns({
+  disableEdit,
   pendingStatusIds,
   pendingFeaturedIds,
   onToggleStatus,
@@ -116,7 +118,9 @@ export function createTagColumns({
               variant="ghost"
               size="sm"
               disabled={
-                pendingFeaturedIds.has(tag.id) || pendingStatusIds.has(tag.id)
+                disableEdit ||
+                pendingFeaturedIds.has(tag.id) ||
+                pendingStatusIds.has(tag.id)
               }
               onClick={() => onEdit(tag)}
             >

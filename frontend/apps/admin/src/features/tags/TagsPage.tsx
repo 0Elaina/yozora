@@ -315,6 +315,7 @@ export function TagsPage() {
   const columns = useMemo(
     () =>
       createTagColumns({
+        disableEdit: tagsQuery.isFetching,
         pendingStatusIds,
         pendingFeaturedIds,
         onToggleStatus: handleToggleStatus,
@@ -323,6 +324,7 @@ export function TagsPage() {
         onDelete: handleDelete,
       }),
     [
+      tagsQuery.isFetching,
       pendingStatusIds,
       pendingFeaturedIds,
       handleToggleStatus,
