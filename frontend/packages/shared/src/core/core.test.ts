@@ -4,6 +4,7 @@ import {
   API_CODES,
   ApiError,
   applyApiFieldErrors,
+  formatDuration,
   getAvatarFallback,
   isSuccessApiCode,
   normalizeApiError,
@@ -83,5 +84,12 @@ describe("utils", () => {
     expect(getAvatarFallback("夜空旅人")).toBe("夜");
     expect(getAvatarFallback("yozora")).toBe("YO");
     expect(getAvatarFallback("")).toBe("Y");
+  });
+
+  it("格式化播放时长", () => {
+    expect(formatDuration(null)).toBe("-");
+    expect(formatDuration(0)).toBe("00:00");
+    expect(formatDuration(1440)).toBe("24:00");
+    expect(formatDuration(3661)).toBe("1:01:01");
   });
 });
