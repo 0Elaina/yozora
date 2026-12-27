@@ -195,37 +195,28 @@ export function EpisodeReorderTable({
     meta: { silentError: true },
     mutationFn: async () => {
       if (reorderDiff.length === 0) return;
-      let submittedBatches = 0;
-      try {
-        for (
-          let offset = 0;
-          offset < reorderDiff.length;
-          offset += EPISODE_REORDER_MAX
-        ) {
-          const chunk = reorderDiff.slice(offset, offset + EPISODE_REORDER_MAX);
-          await adminEpisodeApi.reorderEpisodes(animeId, chunk);
-          submittedBatches += 1;
-        }
-      } catch (error) {
-        if (submittedBatches > 0) {
-          toast.error(
-            `排序保存中途失败，前序调整可能已生效，已返回列表刷新：${getErrorMessage(error)}`,
-          );
-          onExit();
-        } else {
-          toast.error(getErrorMessage(error, "保存分集排序失败"));
-        }
-        throw error;
+      for (
+        let offset = 0;
+        offset < reorderDiff.length;
+        offset += EPISODE_REORDER_MAX
+      ) {
+        const chunk = reorderDiff.slice(offset, offset + EPISODE_REORDER_MAX);
+        await adminEpisodeApi.reorderEpisodes(animeId, chunk);
       }
     },
     onSuccess() {
       toast.success("分集排序已保存");
-      onExit();
+    },
+    onError(error) {
+      toast.error(
+        `保存分集排序失败，请以刷新后的最新顺序为准：${getErrorMessage(error)}`,
+      );
     },
     onSettled() {
       void adminQueryClient.invalidateQueries({
         queryKey: ["admin", "episodes", "list", animeId],
       });
+      onExit();
     },
   });
 
