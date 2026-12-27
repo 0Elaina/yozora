@@ -6,7 +6,6 @@ import {
   ANIME_REGIONS,
   ANIME_SEASON_LABELS,
   ANIME_SEASONS,
-  type AnimeFormValues,
   type AnimeRegion,
   type AnimeSeason,
   animeFormSchema,
@@ -39,12 +38,25 @@ import { Loader2, Save } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { z } from "zod";
 import { adminAnimeApi, adminQueryClient } from "@/lib/client";
 import { AliasChipInput } from "./AliasChipInput";
-import { AnimeImageField, type AnimeImageValue } from "./AnimeImageField";
+import { AnimeImageField } from "./AnimeImageField";
 import { TagMultiSelect, type TagSelectOption } from "./TagMultiSelect";
 
 const NONE_VALUE = "__NONE__";
+
+const animeImageValueSchema = z.object({
+  fileId: z.string().nullable(),
+  url: z.string().nullable(),
+});
+
+const animeEditorSchema = animeFormSchema.extend({
+  cover: animeImageValueSchema,
+  banner: animeImageValueSchema,
+});
+
+type AnimeEditorValues = z.infer<typeof animeEditorSchema>;
 
 export interface CategorySelectOption {
   id: string;
@@ -62,7 +74,7 @@ export interface AnimeFormProps {
   onCreated?: (animeId: string) => void;
 }
 
-function toFormDefaults(anime: AdminAnimeDetail | null): AnimeFormValues {
+function toFormDefaults(anime: AdminAnimeDetail | null): AnimeEditorValues {
   return {
     title: anime?.title ?? "",
     originalTitle: anime?.originalTitle ?? "",
@@ -78,6 +90,14 @@ function toFormDefaults(anime: AdminAnimeDetail | null): AnimeFormValues {
     broadcastWeekday: anime?.broadcastWeekday ?? "",
     totalEpisodes: anime?.totalEpisodes ? String(anime.totalEpisodes) : "",
     broadcastStatus: anime?.broadcastStatus ?? "UPCOMING",
+    cover: {
+      fileId: anime?.coverFileId ?? null,
+      url: anime?.coverUrl ?? null,
+    },
+    banner: {
+      fileId: anime?.bannerFileId ?? null,
+      url: anime?.bannerUrl ?? null,
+    },
   };
 }
 
@@ -94,52 +114,35 @@ export function AnimeForm({
   const isPublished = anime?.publishStatus === "PUBLISHED";
   const maxPickerYear = new Date().getFullYear() + 5;
 
-  const [cover, setCover] = useState<AnimeImageValue>({
-    fileId: anime?.coverFileId ?? null,
-    url: anime?.coverUrl ?? null,
-  });
-  const [banner, setBanner] = useState<AnimeImageValue>({
-    fileId: anime?.bannerFileId ?? null,
-    url: anime?.bannerUrl ?? null,
-  });
+  const [awaitingPostSaveSync, setAwaitingPostSaveSync] = useState(false);
   const lastSyncedAtRef = useRef(dataUpdatedAt);
 
-  const form = useForm<AnimeFormValues>({
-    resolver: zodResolver(animeFormSchema),
+  const form = useForm<AnimeEditorValues>({
+    resolver: zodResolver(animeEditorSchema),
     defaultValues: toFormDefaults(anime),
   });
 
-  const imagesDirty =
-    cover.fileId !== (anime?.coverFileId ?? null) ||
-    banner.fileId !== (anime?.bannerFileId ?? null);
-  const combinedDirty = form.formState.isDirty || imagesDirty;
+  const isDirty = form.formState.isDirty;
 
   useEffect(() => {
-    onDirtyChange?.(combinedDirty);
-  }, [combinedDirty, onDirtyChange]);
+    onDirtyChange?.(isDirty || awaitingPostSaveSync);
+  }, [isDirty, awaitingPostSaveSync, onDirtyChange]);
 
-  // 后台刷新带来更新的详情快照时，仅在表单干净时静默同步，不覆盖未保存编辑
+  // 后台刷新带来更新的详情快照时，仅在表单干净或等待保存后回读同步时更新，不覆盖未保存编辑
   useEffect(() => {
     if (!anime || dataUpdatedAt === undefined) return;
     if (dataUpdatedAt === lastSyncedAtRef.current) return;
-    if (!combinedDirty) {
+    if (!isDirty || awaitingPostSaveSync) {
       lastSyncedAtRef.current = dataUpdatedAt;
       form.reset(toFormDefaults(anime));
-      setCover({
-        fileId: anime.coverFileId ?? null,
-        url: anime.coverUrl ?? null,
-      });
-      setBanner({
-        fileId: anime.bannerFileId ?? null,
-        url: anime.bannerUrl ?? null,
-      });
+      setAwaitingPostSaveSync(false);
     }
-  }, [anime, dataUpdatedAt, combinedDirty, form]);
+  }, [anime, dataUpdatedAt, isDirty, awaitingPostSaveSync, form]);
 
   const saveMutation = useMutation({
     meta: { silentError: true },
-    mutationFn: async (values: AnimeFormValues) => {
-      if (isPublished && !cover.fileId) {
+    mutationFn: async (values: AnimeEditorValues) => {
+      if (isPublished && !values.cover.fileId) {
         throw new Error("已上架番剧不可清空封面");
       }
 
@@ -155,8 +158,8 @@ export function AnimeForm({
         summary: values.summary.trim() || null,
         categoryId: values.categoryId,
         tagIds: values.tagIds,
-        coverFileId: cover.fileId,
-        bannerFileId: banner.fileId,
+        coverFileId: values.cover.fileId,
+        bannerFileId: values.banner.fileId,
         studio: values.studio.trim() || null,
         region: values.region || null,
         releaseDate,
@@ -218,11 +221,20 @@ export function AnimeForm({
   const summaryValue = form.watch("summary");
   const releaseDateValue = form.watch("releaseDate");
   const busy = saveMutation.isPending;
+  const locked = busy || awaitingPostSaveSync;
 
   return (
     <form
       onSubmit={form.handleSubmit((values) => {
-        if (submitDisabled) return;
+        if (submitDisabled || awaitingPostSaveSync) return;
+        const preSaveUpdateCount = anime
+          ? (adminQueryClient.getQueryState([
+              "admin",
+              "animes",
+              "detail",
+              anime.id,
+            ])?.dataUpdateCount ?? 0)
+          : 0;
         saveMutation.mutate(values, {
           onSuccess({ animeId, created }) {
             if (created) {
@@ -236,17 +248,17 @@ export function AnimeForm({
                 "detail",
                 animeId,
               ]);
-            if (detailState?.status === "success" && detailState.data) {
+            if (
+              detailState?.status === "success" &&
+              !detailState.isInvalidated &&
+              detailState.data &&
+              detailState.dataUpdateCount > preSaveUpdateCount
+            ) {
               lastSyncedAtRef.current = detailState.dataUpdatedAt;
               form.reset(toFormDefaults(detailState.data));
-              setCover({
-                fileId: detailState.data.coverFileId ?? null,
-                url: detailState.data.coverUrl ?? null,
-              });
-              setBanner({
-                fileId: detailState.data.bannerFileId ?? null,
-                url: detailState.data.bannerUrl ?? null,
-              });
+              setAwaitingPostSaveSync(false);
+            } else {
+              setAwaitingPostSaveSync(true);
             }
           },
         });
@@ -254,7 +266,7 @@ export function AnimeForm({
       className="space-y-6"
       noValidate
     >
-      <fieldset disabled={busy} className="grid gap-6 lg:grid-cols-3">
+      <fieldset disabled={locked} className="grid gap-6 lg:grid-cols-3">
         {/* 左栏：基础资料、分类标签与简介 */}
         <div className="space-y-6 lg:col-span-2">
           <section className="space-y-4 rounded-2xl border border-border/80 bg-card p-5 sm:p-6">
@@ -303,7 +315,7 @@ export function AnimeForm({
                   render={({ field }) => (
                     <Select
                       value={field.value}
-                      disabled={busy}
+                      disabled={locked}
                       onValueChange={field.onChange}
                     >
                       <SelectTrigger
@@ -357,7 +369,7 @@ export function AnimeForm({
                   <AliasChipInput
                     value={field.value}
                     onChange={field.onChange}
-                    disabled={busy}
+                    disabled={locked}
                   />
                 )}
               />
@@ -378,7 +390,7 @@ export function AnimeForm({
                     options={tagOptions}
                     value={field.value}
                     onChange={field.onChange}
-                    disabled={busy}
+                    disabled={locked}
                   />
                 )}
               />
@@ -425,7 +437,7 @@ export function AnimeForm({
                   render={({ field }) => (
                     <Select
                       value={field.value}
-                      disabled={busy}
+                      disabled={locked}
                       onValueChange={(value) =>
                         field.onChange(value as BroadcastStatus)
                       }
@@ -456,7 +468,7 @@ export function AnimeForm({
                   render={({ field }) => (
                     <Select
                       value={field.value || NONE_VALUE}
-                      disabled={busy}
+                      disabled={locked}
                       onValueChange={(value) =>
                         field.onChange(
                           value === NONE_VALUE ? "" : (value as AnimeRegion),
@@ -514,7 +526,7 @@ export function AnimeForm({
                       startYear={1950}
                       endYear={maxPickerYear}
                       disableFuture={false}
-                      disabled={busy}
+                      disabled={locked}
                       aria-invalid={Boolean(form.formState.errors.releaseDate)}
                     />
                   )}
@@ -556,7 +568,7 @@ export function AnimeForm({
                   render={({ field }) => (
                     <Select
                       value={field.value || NONE_VALUE}
-                      disabled={busy}
+                      disabled={locked}
                       onValueChange={(value) =>
                         field.onChange(
                           value === NONE_VALUE ? "" : (value as AnimeSeason),
@@ -591,7 +603,7 @@ export function AnimeForm({
                 render={({ field }) => (
                   <Select
                     value={field.value || NONE_VALUE}
-                    disabled={busy}
+                    disabled={locked}
                     onValueChange={(value) =>
                       field.onChange(
                         value === NONE_VALUE ? "" : (value as BroadcastWeekday),
@@ -626,39 +638,51 @@ export function AnimeForm({
               </p>
             </div>
 
-            <AnimeImageField
-              label="封面图"
-              hint="3:4 竖版 · 上架必填"
-              value={cover}
-              onChange={setCover}
-              aspect={3 / 4}
-              previewClassName="aspect-3/4 w-44"
-              maxDimension={1200}
-              fileNameBase="anime-cover"
-              allowRemove={!isPublished}
-              removeDisabledHint="已上架番剧不可清空封面，可直接更换新封面"
-              disabled={busy}
+            <Controller
+              control={form.control}
+              name="cover"
+              render={({ field }) => (
+                <AnimeImageField
+                  label="封面图"
+                  hint="3:4 竖版 · 上架必填"
+                  value={field.value}
+                  onChange={field.onChange}
+                  aspect={3 / 4}
+                  previewClassName="aspect-3/4 w-44"
+                  maxDimension={1200}
+                  fileNameBase="anime-cover"
+                  allowRemove={!isPublished}
+                  removeDisabledHint="已上架番剧不可清空封面，可直接更换新封面"
+                  disabled={locked}
+                />
+              )}
             />
 
             <Separator />
 
-            <AnimeImageField
-              label="详情页头图"
-              hint="16:9 横版 · 选填"
-              value={banner}
-              onChange={setBanner}
-              aspect={16 / 9}
-              previewClassName="aspect-video w-full"
-              maxDimension={1920}
-              fileNameBase="anime-banner"
-              disabled={busy}
+            <Controller
+              control={form.control}
+              name="banner"
+              render={({ field }) => (
+                <AnimeImageField
+                  label="详情页头图"
+                  hint="16:9 横版 · 选填"
+                  value={field.value}
+                  onChange={field.onChange}
+                  aspect={16 / 9}
+                  previewClassName="aspect-video w-full"
+                  maxDimension={1920}
+                  fileNameBase="anime-banner"
+                  disabled={locked}
+                />
+              )}
             />
           </section>
         </div>
       </fieldset>
 
       <div className="flex items-center justify-end gap-3 border-t border-border/70 pt-4">
-        <Button type="submit" disabled={busy || submitDisabled}>
+        <Button type="submit" disabled={locked || submitDisabled}>
           {busy ? (
             <Loader2 className="mr-2 size-4 animate-spin" />
           ) : (

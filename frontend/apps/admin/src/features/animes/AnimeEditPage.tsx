@@ -37,6 +37,7 @@ export function AnimeEditPage() {
   const isEdit = Boolean(animeId);
 
   const [formDirty, setFormDirty] = useState(false);
+  const [hydratedId, setHydratedId] = useState<string | null>(null);
   const [pendingStatus, setPendingStatus] =
     useState<ManageablePublishStatus | null>(null);
 
@@ -52,6 +53,20 @@ export function AnimeEditPage() {
     staleTime: 0,
     refetchOnMount: "always",
   });
+
+  const fetchedCurrentSuccess =
+    isEdit &&
+    animeQuery.isFetchedAfterMount &&
+    animeQuery.isSuccess &&
+    animeQuery.data?.id === animeId;
+  const isDetailReady =
+    !isEdit || hydratedId === animeId || fetchedCurrentSuccess;
+
+  useEffect(() => {
+    if (fetchedCurrentSuccess && animeId) {
+      setHydratedId(animeId);
+    }
+  }, [fetchedCurrentSuccess, animeId]);
 
   const categoriesQuery = useQuery({
     queryKey: ["admin", "categories", "public-options"],
@@ -113,19 +128,22 @@ export function AnimeEditPage() {
     },
   });
 
-  if (isEdit && !animeQuery.isFetchedAfterMount) {
-    return (
-      <div className="space-y-6">
-        <Skeleton className="h-8 w-56" />
-        <div className="grid gap-6 lg:grid-cols-3">
-          <Skeleton className="h-96 rounded-2xl lg:col-span-2" />
-          <Skeleton className="h-96 rounded-2xl" />
+  if (isEdit && !isDetailReady) {
+    const initialFailed =
+      animeQuery.isPaused ||
+      (animeQuery.isFetchedAfterMount && !animeQuery.isFetching);
+    if (!initialFailed) {
+      return (
+        <div className="space-y-6">
+          <Skeleton className="h-8 w-56" />
+          <div className="grid gap-6 lg:grid-cols-3">
+            <Skeleton className="h-96 rounded-2xl lg:col-span-2" />
+            <Skeleton className="h-96 rounded-2xl" />
+          </div>
         </div>
-      </div>
-    );
-  }
+      );
+    }
 
-  if (isEdit && !animeQuery.data) {
     const notFound =
       isApiError(animeQuery.error) &&
       animeQuery.error.code === API_CODES.ANIME_NOT_FOUND;
@@ -185,7 +203,7 @@ export function AnimeEditPage() {
 
         {anime && (
           <div className="flex items-center gap-2.5">
-            {formDirty && (
+            {formDirty && !animeQuery.isError && !animeQuery.isPaused && (
               <span className="text-xs text-muted-foreground">
                 有未保存修改，保存后可上下架
               </span>
@@ -198,6 +216,8 @@ export function AnimeEditPage() {
                 disabled={
                   formDirty ||
                   animeQuery.isFetching ||
+                  animeQuery.isError ||
+                  animeQuery.isPaused ||
                   publishMutation.isPending
                 }
                 onClick={() => handleRequestPublish("OFFLINE")}
@@ -213,6 +233,8 @@ export function AnimeEditPage() {
                 disabled={
                   formDirty ||
                   animeQuery.isFetching ||
+                  animeQuery.isError ||
+                  animeQuery.isPaused ||
                   publishMutation.isPending
                 }
                 onClick={() => handleRequestPublish("PUBLISHED")}
@@ -225,7 +247,7 @@ export function AnimeEditPage() {
         )}
       </div>
 
-      {isEdit && animeQuery.isError && (
+      {isEdit && (animeQuery.isError || animeQuery.isPaused) && (
         <Alert variant="destructive" className="items-center">
           <AlertCircle className="size-4" />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
@@ -269,7 +291,9 @@ export function AnimeEditPage() {
         key={anime?.id ?? "new"}
         anime={anime}
         dataUpdatedAt={isEdit ? animeQuery.dataUpdatedAt : undefined}
-        submitDisabled={isEdit && animeQuery.isError}
+        submitDisabled={
+          isEdit && (animeQuery.isError || animeQuery.fetchStatus !== "idle")
+        }
         categoryOptions={categoryOptions}
         tagOptions={tagOptions}
         onDirtyChange={setFormDirty}
