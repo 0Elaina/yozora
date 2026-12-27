@@ -6,6 +6,7 @@ import {
   EPISODE_TYPE_LABELS,
   EPISODE_TYPES,
   type EpisodeType,
+  getErrorMessage,
   type ManageablePublishStatus,
   PUBLISH_STATUS_LABELS,
   PUBLISH_STATUSES,
@@ -171,6 +172,7 @@ export function AnimeEpisodesPage() {
   );
 
   const publishMutation = useMutation({
+    meta: { silentError: true },
     mutationFn: async ({
       ids,
       targetStatus,
@@ -178,13 +180,27 @@ export function AnimeEpisodesPage() {
       ids: string[];
       targetStatus: ManageablePublishStatus;
     }) => {
-      if (ids.length === 1 && ids[0]) {
-        await adminEpisodeApi.updatePublishStatus(ids[0], targetStatus);
-        return;
-      }
-      for (let offset = 0; offset < ids.length; offset += EPISODE_BATCH_MAX) {
-        const chunk = ids.slice(offset, offset + EPISODE_BATCH_MAX);
-        await adminEpisodeApi.batchUpdatePublishStatus(chunk, targetStatus);
+      let completedCount = 0;
+      try {
+        if (ids.length === 1 && ids[0]) {
+          await adminEpisodeApi.updatePublishStatus(ids[0], targetStatus);
+          return;
+        }
+        for (let offset = 0; offset < ids.length; offset += EPISODE_BATCH_MAX) {
+          const chunk = ids.slice(offset, offset + EPISODE_BATCH_MAX);
+          await adminEpisodeApi.batchUpdatePublishStatus(chunk, targetStatus);
+          completedCount += chunk.length;
+        }
+      } catch (error) {
+        if (completedCount > 0) {
+          setRowSelection({});
+          toast.error(
+            `前 ${completedCount} 集已提交，后续批次失败（${getErrorMessage(error)}），请以刷新后的列表为准`,
+          );
+        } else {
+          toast.error(getErrorMessage(error));
+        }
+        throw error;
       }
     },
     onSuccess(_data, { ids, targetStatus }) {
@@ -208,14 +224,29 @@ export function AnimeEpisodesPage() {
   });
 
   const deleteMutation = useMutation({
+    meta: { silentError: true },
     mutationFn: async (ids: string[]) => {
-      if (ids.length === 1 && ids[0]) {
-        await adminEpisodeApi.deleteEpisode(ids[0]);
-        return;
-      }
-      for (let offset = 0; offset < ids.length; offset += EPISODE_BATCH_MAX) {
-        const chunk = ids.slice(offset, offset + EPISODE_BATCH_MAX);
-        await adminEpisodeApi.batchDeleteEpisodes(chunk);
+      let completedCount = 0;
+      try {
+        if (ids.length === 1 && ids[0]) {
+          await adminEpisodeApi.deleteEpisode(ids[0]);
+          return;
+        }
+        for (let offset = 0; offset < ids.length; offset += EPISODE_BATCH_MAX) {
+          const chunk = ids.slice(offset, offset + EPISODE_BATCH_MAX);
+          await adminEpisodeApi.batchDeleteEpisodes(chunk);
+          completedCount += chunk.length;
+        }
+      } catch (error) {
+        if (completedCount > 0) {
+          setRowSelection({});
+          toast.error(
+            `前 ${completedCount} 集已提交删除，后续批次失败（${getErrorMessage(error)}），请以刷新后的列表为准`,
+          );
+        } else {
+          toast.error(getErrorMessage(error));
+        }
+        throw error;
       }
     },
     onSuccess(_data, ids) {

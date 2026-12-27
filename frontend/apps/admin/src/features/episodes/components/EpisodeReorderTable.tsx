@@ -18,10 +18,9 @@ import { CSS } from "@dnd-kit/utilities";
 import { useMutation } from "@tanstack/react-query";
 import {
   type AdminEpisodeListItem,
-  computeEpisodeReorderDiff,
   EPISODE_REORDER_MAX,
-  EPISODE_SORT_STEP,
-  SORT_ORDER_MAX,
+  getErrorMessage,
+  planEpisodeReorder,
 } from "@yozora/shared";
 import { Button } from "@yozora/ui/components/button";
 import {
@@ -186,24 +185,37 @@ export function EpisodeReorderTable({
     }),
   );
 
-  const effectiveStep =
-    draft.length * EPISODE_SORT_STEP <= SORT_ORDER_MAX ? EPISODE_SORT_STEP : 1;
-
-  const reorderDiff = useMemo(
-    () => computeEpisodeReorderDiff(draft, effectiveStep),
-    [draft, effectiveStep],
+  const reorderPlan = useMemo(
+    () => planEpisodeReorder(episodes, draft),
+    [episodes, draft],
   );
+  const reorderDiff = reorderPlan.changes;
 
   const saveMutation = useMutation({
+    meta: { silentError: true },
     mutationFn: async () => {
       if (reorderDiff.length === 0) return;
-      for (
-        let offset = 0;
-        offset < reorderDiff.length;
-        offset += EPISODE_REORDER_MAX
-      ) {
-        const chunk = reorderDiff.slice(offset, offset + EPISODE_REORDER_MAX);
-        await adminEpisodeApi.reorderEpisodes(animeId, chunk);
+      let submittedBatches = 0;
+      try {
+        for (
+          let offset = 0;
+          offset < reorderDiff.length;
+          offset += EPISODE_REORDER_MAX
+        ) {
+          const chunk = reorderDiff.slice(offset, offset + EPISODE_REORDER_MAX);
+          await adminEpisodeApi.reorderEpisodes(animeId, chunk);
+          submittedBatches += 1;
+        }
+      } catch (error) {
+        if (submittedBatches > 0) {
+          toast.error(
+            `排序保存中途失败，前序调整可能已生效，已返回列表刷新：${getErrorMessage(error)}`,
+          );
+          onExit();
+        } else {
+          toast.error(getErrorMessage(error, "保存分集排序失败"));
+        }
+        throw error;
       }
     },
     onSuccess() {
@@ -244,7 +256,7 @@ export function EpisodeReorderTable({
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {reorderDiff.length > 0
-              ? `已有 ${reorderDiff.length} 项排序权重待保存（按步长 ${effectiveStep} 重新编排）`
+              ? `已有 ${reorderDiff.length} 项排序权重待保存（沿用原位置权重，仅局部调整必要项）`
               : "拖拽左侧手柄或点击右侧上下箭头调整顺序，完成后统一保存"}
           </p>
         </div>
@@ -312,10 +324,9 @@ export function EpisodeReorderTable({
                     episode={episode}
                     index={index}
                     total={draft.length}
-                    targetSortOrder={Math.min(
-                      (index + 1) * effectiveStep,
-                      SORT_ORDER_MAX,
-                    )}
+                    targetSortOrder={
+                      reorderPlan.targetSortOrders[index] ?? episode.sortOrder
+                    }
                     disabled={saving}
                     onMove={handleMove}
                   />

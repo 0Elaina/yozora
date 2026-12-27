@@ -23,7 +23,7 @@ import {
   ListVideo,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useParams } from "react-router";
+import { Link, NavLink, Outlet, useBlocker, useParams } from "react-router";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { adminAnimeApi, adminQueryClient } from "@/lib/client";
@@ -55,6 +55,17 @@ export function AnimeWorkspaceLayout() {
     void animeId;
     setFormDirty(false);
   }, [animeId]);
+
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      formDirty && currentLocation.pathname !== nextLocation.pathname,
+  );
+
+  useEffect(() => {
+    if (!formDirty && blocker.state === "blocked") {
+      blocker.reset();
+    }
+  }, [formDirty, blocker]);
 
   const animeQuery = useQuery({
     queryKey: ["admin", "animes", "detail", animeId],
@@ -274,6 +285,24 @@ export function AnimeWorkspaceLayout() {
         onConfirm={() => {
           if (pendingStatus) {
             publishMutation.mutate(pendingStatus);
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={blocker.state === "blocked"}
+        onOpenChange={(open) => {
+          if (!open && blocker.state === "blocked") {
+            blocker.reset();
+          }
+        }}
+        title="有未保存的基础资料修改"
+        description="切换页面将丢弃尚未保存的编辑内容，确认放弃并离开吗？"
+        confirmLabel="放弃并离开"
+        variant="destructive"
+        onConfirm={() => {
+          if (blocker.state === "blocked") {
+            blocker.proceed();
           }
         }}
       />

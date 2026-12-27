@@ -95,6 +95,20 @@ export interface EpisodeReorderItem {
   sortOrder: number;
 }
 
+export interface EpisodeReorderPlan {
+  targetSortOrders: number[];
+  changes: EpisodeReorderItem[];
+}
+
+function compareNumericId(left: string, right: string): number {
+  if (left.length !== right.length) {
+    return left.length - right.length;
+  }
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
+}
+
 export interface RangeBatchEpisodeOptions {
   episodeType: EpisodeType;
   start: number;
@@ -152,37 +166,41 @@ export function buildRangeBatchEpisodes(
   return items;
 }
 
-/** 解析按行粘贴的分集文本（支持「编号」或「编号 | 标题」/ 制表符分隔） */
+/** 解析按行粘贴的分集文本（保留原行按最早出现的 Tab 或 | 拆分，再分别去空白校验） */
 export function parseBatchEpisodeLines(
   raw: string,
   episodeType: EpisodeType,
 ): ParsedBatchEpisodeLines {
-  const lines = raw
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+  const lines = raw.split(/\r?\n/).filter((line) => line.trim().length > 0);
 
   const seen = new Set<string>();
   const items: SaveEpisodeParams[] = [];
   const invalidLines: string[] = [];
   let duplicateCount = 0;
 
-  for (const line of lines) {
-    const pipeIndex = line.indexOf("|");
-    const tabIndex = line.indexOf("\t");
-    const splitIndex =
-      pipeIndex >= 0 ? pipeIndex : tabIndex >= 0 ? tabIndex : -1;
+  for (const rawLine of lines) {
+    const pipeIndex = rawLine.indexOf("|");
+    const tabIndex = rawLine.indexOf("\t");
+    let splitIndex = -1;
+    if (pipeIndex >= 0 && tabIndex >= 0) {
+      splitIndex = Math.min(pipeIndex, tabIndex);
+    } else if (pipeIndex >= 0) {
+      splitIndex = pipeIndex;
+    } else if (tabIndex >= 0) {
+      splitIndex = tabIndex;
+    }
 
     const episodeNumber =
-      splitIndex >= 0 ? line.slice(0, splitIndex).trim() : line;
-    const rawTitle = splitIndex >= 0 ? line.slice(splitIndex + 1).trim() : "";
+      splitIndex >= 0 ? rawLine.slice(0, splitIndex).trim() : rawLine.trim();
+    const rawTitle =
+      splitIndex >= 0 ? rawLine.slice(splitIndex + 1).trim() : "";
 
     if (
       !episodeNumber ||
       episodeNumber.length > EPISODE_NUMBER_MAX_LENGTH ||
       rawTitle.length > EPISODE_TITLE_MAX_LENGTH
     ) {
-      invalidLines.push(line);
+      invalidLines.push(rawLine.trim());
       continue;
     }
 
@@ -203,22 +221,59 @@ export function parseBatchEpisodeLines(
   return { items, duplicateCount, invalidLines };
 }
 
-/** 按新顺序计算权重并只返回实际发生变化的排序项（默认步长 10） */
-export function computeEpisodeReorderDiff(
-  ordered: ReadonlyArray<{ id: string; sortOrder: number }>,
-  step = EPISODE_SORT_STEP,
-): EpisodeReorderItem[] {
-  if (ordered.length === 0) return [];
-  const effectiveStep = ordered.length * step <= EPISODE_SORT_MAX ? step : 1;
-  const changes: EpisodeReorderItem[] = [];
+/**
+ * 计算分集重排后的目标权重与最小变更集：
+ * 优先沿用原列表各位置的权重槽位（保护外源同步分配的 MAIN/SP/PV 分段权重），
+ * 仅在相邻同权重且按 ID 升序无法表达目标顺序时局部拉开间距。
+ */
+export function planEpisodeReorder(
+  original: ReadonlyArray<{ id: string; sortOrder: number }>,
+  reordered: ReadonlyArray<{ id: string; sortOrder: number }>,
+): EpisodeReorderPlan {
+  const count = reordered.length;
+  if (count === 0) {
+    return { targetSortOrders: [], changes: [] };
+  }
 
-  for (let index = 0; index < ordered.length; index++) {
-    const item = ordered[index];
-    if (!item) continue;
-    const targetSortOrder = Math.min(
-      (index + 1) * effectiveStep,
-      EPISODE_SORT_MAX,
-    );
+  const targetSortOrders = original
+    .slice(0, count)
+    .map((item) => item.sortOrder)
+    .sort((a, b) => a - b);
+
+  while (targetSortOrders.length < count) {
+    const last = targetSortOrders[targetSortOrders.length - 1] ?? 0;
+    targetSortOrders.push(Math.min(last + EPISODE_SORT_STEP, EPISODE_SORT_MAX));
+  }
+
+  const minGap = (index: number): number => {
+    const current = reordered[index];
+    const next = reordered[index + 1];
+    if (!current || !next) return 0;
+    return compareNumericId(current.id, next.id) < 0 ? 0 : 1;
+  };
+
+  for (let i = 0; i < count - 1; i++) {
+    const minNext = (targetSortOrders[i] ?? 0) + minGap(i);
+    if ((targetSortOrders[i + 1] ?? 0) < minNext) {
+      targetSortOrders[i + 1] = minNext;
+    }
+  }
+
+  if ((targetSortOrders[count - 1] ?? 0) > EPISODE_SORT_MAX) {
+    targetSortOrders[count - 1] = EPISODE_SORT_MAX;
+    for (let i = count - 2; i >= 0; i--) {
+      const maxCurrent = (targetSortOrders[i + 1] ?? 0) - minGap(i);
+      if ((targetSortOrders[i] ?? 0) > maxCurrent) {
+        targetSortOrders[i] = maxCurrent;
+      }
+    }
+  }
+
+  const changes: EpisodeReorderItem[] = [];
+  for (let i = 0; i < count; i++) {
+    const item = reordered[i];
+    const targetSortOrder = targetSortOrders[i];
+    if (!item || targetSortOrder === undefined) continue;
     if (item.sortOrder !== targetSortOrder) {
       changes.push({
         episodeId: item.id,
@@ -227,7 +282,7 @@ export function computeEpisodeReorderDiff(
     }
   }
 
-  return changes;
+  return { targetSortOrders, changes };
 }
 
 /** C 端番剧分集公开查询客户端 */
