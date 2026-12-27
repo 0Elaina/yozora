@@ -168,6 +168,9 @@ stop_services() {
   local svc pid port stopping=() external=()
   for svc in "${targets[@]}"; do
     validate_service "${svc}"
+  done
+
+  for svc in "${targets[@]}"; do
     port="${SERVICE_PORTS[${svc}]}"
     if pid="$(read_live_pid "${svc}")"; then
       kill -TERM "${pid}" 2>/dev/null || true
