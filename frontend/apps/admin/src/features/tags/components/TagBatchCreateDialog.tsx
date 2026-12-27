@@ -77,7 +77,7 @@ export function TagBatchCreateDialog({
       }}
     >
       <DialogContent
-        className="sm:max-w-lg"
+        className="max-h-[85vh] overflow-y-auto sm:max-w-lg"
         showCloseButton={!batchMutation.isPending}
         onEscapeKeyDown={(event) => {
           if (batchMutation.isPending) event.preventDefault();
@@ -103,7 +103,7 @@ export function TagBatchCreateDialog({
                   已新增 {result.createdCount} 个标签，跳过{" "}
                   {result.skippedNames.length} 个已存在项
                 </p>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex max-h-48 flex-wrap gap-1.5 overflow-y-auto pr-1">
                   {result.skippedNames.map((name) => (
                     <Badge key={name} variant="secondary">
                       {name}
@@ -148,6 +148,7 @@ export function TagBatchCreateDialog({
                 value={rawText}
                 onChange={(event) => setRawText(event.target.value)}
                 aria-invalid={overLimit || hasTooLong}
+                className="max-h-60 overflow-y-auto"
               />
               {overLimit && (
                 <p className="text-xs text-destructive">

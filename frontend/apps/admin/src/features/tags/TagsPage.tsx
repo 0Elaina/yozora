@@ -137,6 +137,25 @@ export function TagsPage() {
       }),
   });
 
+  // 删除或筛选导致当前页码超过有效末页时自动修正回末页
+  useEffect(() => {
+    if (!tagsQuery.data || tagsQuery.isFetching) return;
+    const totalPages = Math.max(1, Math.ceil(tagsQuery.data.total / size));
+    if (page > totalPages) {
+      const next = new URLSearchParams(searchParams);
+      if (totalPages <= 1) next.delete("page");
+      else next.set("page", String(totalPages));
+      setSearchParams(next, { replace: true });
+    }
+  }, [
+    tagsQuery.data,
+    tagsQuery.isFetching,
+    page,
+    size,
+    searchParams,
+    setSearchParams,
+  ]);
+
   const toggleStatusMutation = useMutation({
     mutationFn: ({
       tagId,

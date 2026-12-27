@@ -98,6 +98,7 @@ export function createCategoryColumns({
               type="button"
               variant="ghost"
               size="sm"
+              disabled={pendingStatusIds.has(category.id)}
               onClick={() => onEdit(category)}
             >
               <Pencil className="mr-1 size-3.5" />

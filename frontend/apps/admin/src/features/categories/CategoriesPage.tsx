@@ -110,6 +110,28 @@ export function CategoriesPage() {
       }),
   });
 
+  // 删除或筛选导致当前页码超过有效末页时自动修正回末页
+  useEffect(() => {
+    if (!categoriesQuery.data || categoriesQuery.isFetching) return;
+    const totalPages = Math.max(
+      1,
+      Math.ceil(categoriesQuery.data.total / size),
+    );
+    if (page > totalPages) {
+      const next = new URLSearchParams(searchParams);
+      if (totalPages <= 1) next.delete("page");
+      else next.set("page", String(totalPages));
+      setSearchParams(next, { replace: true });
+    }
+  }, [
+    categoriesQuery.data,
+    categoriesQuery.isFetching,
+    page,
+    size,
+    searchParams,
+    setSearchParams,
+  ]);
+
   const toggleStatusMutation = useMutation({
     mutationFn: ({
       categoryId,

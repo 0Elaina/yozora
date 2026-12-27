@@ -115,6 +115,9 @@ export function createTagColumns({
               type="button"
               variant="ghost"
               size="sm"
+              disabled={
+                pendingFeaturedIds.has(tag.id) || pendingStatusIds.has(tag.id)
+              }
               onClick={() => onEdit(tag)}
             >
               <Pencil className="mr-1 size-3.5" />
