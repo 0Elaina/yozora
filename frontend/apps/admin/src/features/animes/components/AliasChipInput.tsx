@@ -55,6 +55,7 @@ export function AliasChipInput({
           placeholder="输入别名后按回车或点击添加"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={handleKeyDown}
+          onBlur={addAlias}
         />
         <Button
           type="button"
