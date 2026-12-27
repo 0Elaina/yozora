@@ -1,4 +1,6 @@
 import { createBrowserRouter } from "react-router";
+import { AnimeEditPage } from "@/features/animes/AnimeEditPage";
+import { AnimesPage } from "@/features/animes/AnimesPage";
 import { AdminLoginPage } from "@/features/auth/AdminLoginPage";
 import { CategoriesPage } from "@/features/categories/CategoriesPage";
 import {
@@ -12,7 +14,13 @@ import { AdminLayout } from "@/layouts/AdminLayout";
 import { ADMIN_NAV_ITEMS } from "@/layouts/nav-config";
 import { AdminGuestOnlyRoute, RequireAdminAuth } from "./guards";
 
-const IMPLEMENTED_PATHS = new Set(["/", "/users", "/categories", "/tags"]);
+const IMPLEMENTED_PATHS = new Set([
+  "/",
+  "/animes",
+  "/users",
+  "/categories",
+  "/tags",
+]);
 
 const modulePlaceholderRoutes = ADMIN_NAV_ITEMS.filter(
   (item) => !IMPLEMENTED_PATHS.has(item.path),
@@ -33,6 +41,9 @@ export const adminRouter = createBrowserRouter([
         element: <AdminLayout />,
         children: [
           { index: true, element: <AdminDashboardPlaceholder /> },
+          { path: "/animes", element: <AnimesPage /> },
+          { path: "/animes/new", element: <AnimeEditPage /> },
+          { path: "/animes/:animeId", element: <AnimeEditPage /> },
           { path: "/categories", element: <CategoriesPage /> },
           { path: "/tags", element: <TagsPage /> },
           { path: "/users", element: <UsersPage /> },

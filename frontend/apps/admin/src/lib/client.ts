@@ -2,6 +2,7 @@ import { MutationCache, QueryClient } from "@tanstack/react-query";
 import {
   type ApiError,
   type AuthState,
+  createAdminAnimeApi,
   createAdminAuthApi,
   createAdminCategoryApi,
   createAdminTagApi,
@@ -9,6 +10,8 @@ import {
   createAuthStore,
   createFileUploadApi,
   createHttpClient,
+  createWebCategoryApi,
+  createWebTagApi,
   getErrorMessage,
   shouldRetryQuery,
 } from "@yozora/shared";
@@ -90,6 +93,9 @@ export const adminFileApi = createFileUploadApi(adminHttp, "/admin/files");
 export const adminUserApi = createAdminUserApi(adminHttp);
 export const adminCategoryApi = createAdminCategoryApi(adminHttp);
 export const adminTagApi = createAdminTagApi(adminHttp);
+export const adminAnimeApi = createAdminAnimeApi(adminHttp);
+export const publicCategoryApi = createWebCategoryApi(adminHttp);
+export const publicTagApi = createWebTagApi(adminHttp);
 
 let bootstrapPromise: Promise<void> | null = null;
 

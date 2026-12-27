@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  animeFormSchema,
   categoryFormSchema,
+  normalizeAnimeAliases,
   parseBatchTagNames,
+  parseOptionalIntInput,
   parseSortOrderInput,
   tagFormSchema,
 } from "../index";
@@ -67,5 +70,59 @@ describe("parseBatchTagNames", () => {
     expect(parsed.names).toEqual(["日常", "奇幻", "Sci-Fi", longTag]);
     expect(parsed.duplicateCount).toBe(2);
     expect(parsed.tooLongNames).toEqual([longTag]);
+  });
+});
+
+describe("animeFormSchema", () => {
+  const baseValid = {
+    title: "葬送的芙莉莲",
+    originalTitle: "葬送のフリーレン",
+    aliases: ["Frieren"],
+    summary: "精灵魔法使踏上重新认识人类的旅程。",
+    categoryId: "1928374655123456001",
+    tagIds: ["1928374655123456101"],
+    studio: "MADHOUSE",
+    region: "JAPAN" as const,
+    releaseDate: "2023-09-29",
+    releaseYear: "2023",
+    releaseSeason: "AUTUMN" as const,
+    broadcastWeekday: "FRIDAY" as const,
+    totalEpisodes: "28",
+    broadcastStatus: "FINISHED" as const,
+  };
+
+  it("接受完整合法番剧数据及未来首播日期，拒绝越界年份与集数", () => {
+    expect(animeFormSchema.safeParse(baseValid).success).toBe(true);
+    expect(
+      animeFormSchema.safeParse({
+        ...baseValid,
+        releaseDate: "2028-04-01",
+        releaseYear: "",
+        totalEpisodes: "",
+        region: "",
+        releaseSeason: "",
+        broadcastWeekday: "",
+        broadcastStatus: "UPCOMING",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      animeFormSchema.safeParse({ ...baseValid, releaseYear: "1899" }).success,
+    ).toBe(false);
+    expect(
+      animeFormSchema.safeParse({ ...baseValid, totalEpisodes: "0" }).success,
+    ).toBe(false);
+    expect(
+      animeFormSchema.safeParse({
+        ...baseValid,
+        tagIds: Array.from({ length: 21 }, (_, idx) => String(idx + 1)),
+      }).success,
+    ).toBe(false);
+
+    expect(parseOptionalIntInput("")).toBeNull();
+    expect(parseOptionalIntInput(" 24 ")).toBe(24);
+    expect(
+      normalizeAnimeAliases([" Frieren ", "Frieren", "", "芙莉莲"]),
+    ).toEqual(["Frieren", "芙莉莲"]);
   });
 });
