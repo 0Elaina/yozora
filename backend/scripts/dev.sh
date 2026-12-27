@@ -172,18 +172,85 @@ check_health() {
   printf '%s' "${body}" | grep -qE '"status"[[:space:]]*:[[:space:]]*"UP"'
 }
 
-assert_no_running_services() {
-  local action_desc="$1"
-  local running=()
-  local svc
-  for svc in "${ALL_SERVICES[@]}"; do
-    if read_live_pid "${svc}" >/dev/null; then
-      running+=("${svc}")
+is_in_list() {
+  local needle="$1"
+  shift
+  local item
+  for item in "$@"; do
+    if [[ "${item}" == "${needle}" ]]; then
+      return 0
     fi
   done
+  return 1
+}
+
+find_workspace_java_pids() {
+  ps -ww -eo pid=,comm=,args= | awk -v dir="${BACKEND_DIR}/" '
+    $2 == "java" && index($0, dir) > 0 && ($0 ~ /\/target\// || $0 ~ /com\.nep\.yozora\./) {
+      print $1
+    }
+  '
+}
+
+should_build_targets() {
+  local force_build="$1"
+  shift
+  if [[ "${force_build}" == "true" ]]; then
+    return 0
+  fi
+  local svc
+  for svc in "$@"; do
+    if [[ -z "$(find_service_jar "${svc}")" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+assert_no_running_services() {
+  local action_desc="$1"
+  shift
+  local excluded_services=("$@")
+  local excluded_pids=()
+  local known_managed_pids=()
+  local running=()
+  local svc pid
+
+  for svc in "${ALL_SERVICES[@]}"; do
+    if pid="$(read_live_pid "${svc}")"; then
+      known_managed_pids+=("${pid}")
+      if [[ ${#excluded_services[@]} -gt 0 ]] && is_in_list "${svc}" "${excluded_services[@]}"; then
+        excluded_pids+=("${pid}")
+      else
+        running+=("${svc}")
+      fi
+    fi
+  done
+
+  local external_pids=()
+  local ws_pid
+  while IFS= read -r ws_pid; do
+    [[ -n "${ws_pid}" ]] || continue
+    if [[ ${#known_managed_pids[@]} -gt 0 ]] && is_in_list "${ws_pid}" "${known_managed_pids[@]}"; then
+      continue
+    fi
+    if [[ ${#excluded_pids[@]} -gt 0 ]] && is_in_list "${ws_pid}" "${excluded_pids[@]}"; then
+      continue
+    fi
+    external_pids+=("${ws_pid}")
+  done < <(find_workspace_java_pids)
+
+  local blocked="false"
   if [[ ${#running[@]} -gt 0 ]]; then
-    echo "[ERROR] ${action_desc}前请先停止运行中的后端服务: ${running[*]}" >&2
-    echo "请先执行 ./backend/scripts/dev.sh down，或直接执行 ./backend/scripts/dev.sh restart --build" >&2
+    echo "[ERROR] ${action_desc}前请先停止运行中的托管后端服务: ${running[*]}" >&2
+    echo "请先执行 ./backend/scripts/dev.sh down，或直接执行 ./backend/scripts/dev.sh restart --build（全量重启）" >&2
+    blocked="true"
+  fi
+  if [[ ${#external_pids[@]} -gt 0 ]]; then
+    echo "[ERROR] 检测到非本脚本托管的本仓库 Java 进程正在使用构建目录 (PID: ${external_pids[*]})，请先手动停止（如 IDE 中运行的服务）" >&2
+    blocked="true"
+  fi
+  if [[ "${blocked}" == "true" ]]; then
     exit 1
   fi
 }
@@ -215,15 +282,12 @@ start_services() {
 
   mkdir -p "${LOG_DIR}" "${PID_DIR}"
 
-  local need_build="${force_build}"
-  if [[ "${need_build}" != "true" ]]; then
-    for svc in "${targets[@]}"; do
-      if [[ -z "$(find_service_jar "${svc}")" ]]; then
-        echo "[INFO] 检测到 ${svc} 缺少可执行 JAR，自动触发打包..."
-        need_build="true"
-        break
-      fi
-    done
+  local need_build="false"
+  if should_build_targets "${force_build}" "${targets[@]}"; then
+    if [[ "${force_build}" != "true" ]]; then
+      echo "[INFO] 检测到目标服务缺少可执行 JAR，自动触发打包..."
+    fi
+    need_build="true"
   fi
 
   if [[ "${need_build}" == "true" ]]; then
@@ -516,8 +580,21 @@ main() {
         esac
         shift
       done
-      stop_services "${services[@]}"
-      start_services "${force_build}" "${services[@]}"
+      local restart_targets=()
+      if [[ ${#services[@]} -gt 0 ]]; then
+        restart_targets=("${services[@]}")
+      else
+        restart_targets=("${ALL_SERVICES[@]}")
+      fi
+      local svc
+      for svc in "${restart_targets[@]}"; do
+        validate_service "${svc}"
+      done
+      if should_build_targets "${force_build}" "${restart_targets[@]}"; then
+        assert_no_running_services "清理并重新打包后端 JAR" "${restart_targets[@]}"
+      fi
+      stop_services "${restart_targets[@]}"
+      start_services "${force_build}" "${restart_targets[@]}"
       ;;
     clean)
       clean_backend
