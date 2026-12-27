@@ -35,7 +35,7 @@ import {
 import { Separator } from "@yozora/ui/components/separator";
 import { Textarea } from "@yozora/ui/components/textarea";
 import { Loader2, Save } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -122,22 +122,29 @@ export function AnimeForm({
     defaultValues: toFormDefaults(anime),
   });
 
-  const isDirty = form.formState.isDirty;
+  const { isDirty, dirtyFields } = form.formState;
+  // 订阅 dirtyFields，供后台刷新执行 keepDirtyValues 时由 React Hook Form 精确识别已改字段
+  void dirtyFields;
+
+  const resetFromDetail = useCallback(
+    (detail: AdminAnimeDetail, updatedAt: number, keepDirtyValues: boolean) => {
+      lastSyncedAtRef.current = updatedAt;
+      form.reset(
+        toFormDefaults(detail),
+        keepDirtyValues
+          ? { keepDirtyValues: true, keepErrors: true }
+          : undefined,
+      );
+      if (!keepDirtyValues) {
+        setAwaitingPostSaveSync(false);
+      }
+    },
+    [form],
+  );
 
   useEffect(() => {
     onDirtyChange?.(isDirty || awaitingPostSaveSync);
   }, [isDirty, awaitingPostSaveSync, onDirtyChange]);
-
-  // 后台刷新带来更新的详情快照时，仅在表单干净或等待保存后回读同步时更新，不覆盖未保存编辑
-  useEffect(() => {
-    if (!anime || dataUpdatedAt === undefined) return;
-    if (dataUpdatedAt === lastSyncedAtRef.current) return;
-    if (!isDirty || awaitingPostSaveSync) {
-      lastSyncedAtRef.current = dataUpdatedAt;
-      form.reset(toFormDefaults(anime));
-      setAwaitingPostSaveSync(false);
-    }
-  }, [anime, dataUpdatedAt, isDirty, awaitingPostSaveSync, form]);
 
   const saveMutation = useMutation({
     meta: { silentError: true },
@@ -223,6 +230,14 @@ export function AnimeForm({
   const busy = saveMutation.isPending;
   const locked = busy || awaitingPostSaveSync;
 
+  // 后台刷新带回新详情时保留本地已改字段并同步其余字段；保存后等待回读成功时整表重置
+  useEffect(() => {
+    if (!anime || dataUpdatedAt === undefined) return;
+    if (busy) return;
+    if (dataUpdatedAt === lastSyncedAtRef.current) return;
+    resetFromDetail(anime, dataUpdatedAt, !awaitingPostSaveSync);
+  }, [anime, dataUpdatedAt, busy, awaitingPostSaveSync, resetFromDetail]);
+
   return (
     <form
       onSubmit={form.handleSubmit((values) => {
@@ -254,9 +269,11 @@ export function AnimeForm({
               detailState.data &&
               detailState.dataUpdateCount > preSaveUpdateCount
             ) {
-              lastSyncedAtRef.current = detailState.dataUpdatedAt;
-              form.reset(toFormDefaults(detailState.data));
-              setAwaitingPostSaveSync(false);
+              resetFromDetail(
+                detailState.data,
+                detailState.dataUpdatedAt,
+                false,
+              );
             } else {
               setAwaitingPostSaveSync(true);
             }
