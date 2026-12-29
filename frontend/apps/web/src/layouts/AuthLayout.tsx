@@ -8,11 +8,12 @@ import { Link } from "react-router";
 
 export interface AuthLayoutProps {
   title: string;
+  description?: string;
   children: ReactNode;
 }
 
 /** 居中液态玻璃单卡认证布局 */
-export function AuthLayout({ title, children }: AuthLayoutProps) {
+export function AuthLayout({ title, description, children }: AuthLayoutProps) {
   return (
     <div className="yozora-canvas flex min-h-screen flex-col justify-between p-6 text-foreground">
       <div className="mx-auto flex w-full max-w-5xl items-center justify-between">
@@ -44,9 +45,16 @@ export function AuthLayout({ title, children }: AuthLayoutProps) {
         </Link>
 
         <div className="yozora-liquid-glass w-full rounded-3xl p-7 sm:p-8">
-          <h1 className="mb-6 font-display text-xl font-semibold tracking-tight text-foreground">
-            {title}
-          </h1>
+          <div className="mb-6">
+            <h1 className="font-display text-xl font-semibold tracking-tight text-foreground">
+              {title}
+            </h1>
+            {description && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {description}
+              </p>
+            )}
+          </div>
           {children}
         </div>
       </motion.div>

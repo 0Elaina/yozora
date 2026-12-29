@@ -15,32 +15,42 @@ import { PasswordInput } from "@yozora/ui/components/password-input";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useForm } from "react-hook-form";
+import { toast } from "sonner";
 import { webAuthApi, webAuthStore, webQueryClient } from "@/lib/client";
+import { EmailCodeField } from "./EmailCodeField";
 
 export interface RegisterFormProps {
   onSuccess?: (payload: AuthTokenPayload) => void;
   footer?: ReactNode;
 }
 
-/** 解耦的用户注册表单 */
+/** 解耦的用户邮箱注册表单（用户名由服务端自动分配） */
 export function RegisterForm({ onSuccess, footer }: RegisterFormProps) {
   const [formError, setFormError] = useState<string | null>(null);
 
   const form = useForm<RegisterFormValues>({
     resolver: zodResolver(registerFormSchema),
     defaultValues: {
-      username: "",
+      email: "",
+      code: "",
       nickname: "",
       password: "",
       confirmPassword: "",
     },
   });
 
+  const sendCodeMutation = useMutation({
+    meta: { silentError: true },
+    mutationFn: (email: string) =>
+      webAuthApi.sendEmailCode({ email, purpose: "REGISTER" }),
+  });
+
   const registerMutation = useMutation({
     meta: { silentError: true },
     mutationFn: (values: RegisterFormValues) =>
       webAuthApi.register({
-        username: values.username,
+        email: values.email,
+        code: values.code,
         password: values.password,
         nickname: values.nickname || undefined,
       }),
@@ -53,7 +63,8 @@ export function RegisterForm({ onSuccess, footer }: RegisterFormProps) {
     onError(error) {
       const mapped = applyApiFieldErrors(error, (field, message) => {
         if (
-          field === "username" ||
+          field === "email" ||
+          field === "code" ||
           field === "nickname" ||
           field === "password"
         ) {
@@ -65,6 +76,20 @@ export function RegisterForm({ onSuccess, footer }: RegisterFormProps) {
       }
     },
   });
+
+  const handleSendCode = async (): Promise<boolean> => {
+    setFormError(null);
+    const valid = await form.trigger("email");
+    if (!valid) return false;
+    try {
+      await sendCodeMutation.mutateAsync(form.getValues("email").trim());
+      toast.success("验证码已发送，请查收邮箱");
+      return true;
+    } catch (error) {
+      setFormError(getErrorMessage(error, "验证码发送失败"));
+      return false;
+    }
+  };
 
   const handleSubmit = form.handleSubmit((values) => {
     setFormError(null);
@@ -81,20 +106,30 @@ export function RegisterForm({ onSuccess, footer }: RegisterFormProps) {
       )}
 
       <div className="space-y-1.5">
-        <Label htmlFor="web-register-username">用户名</Label>
+        <Label htmlFor="web-register-email">邮箱</Label>
         <Input
-          id="web-register-username"
-          autoComplete="username"
-          placeholder="3~40 位字母、数字、_ 或 -"
-          aria-invalid={Boolean(form.formState.errors.username)}
-          {...form.register("username")}
+          id="web-register-email"
+          type="email"
+          autoComplete="email"
+          placeholder="you@example.com"
+          aria-invalid={Boolean(form.formState.errors.email)}
+          {...form.register("email")}
         />
-        {form.formState.errors.username && (
+        {form.formState.errors.email && (
           <p className="text-xs text-destructive">
-            {form.formState.errors.username.message}
+            {form.formState.errors.email.message}
           </p>
         )}
       </div>
+
+      <EmailCodeField
+        id="web-register-code"
+        error={form.formState.errors.code?.message}
+        inputProps={form.register("code")}
+        sending={sendCodeMutation.isPending}
+        disabled={registerMutation.isPending}
+        onSendCode={handleSendCode}
+      />
 
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
@@ -103,6 +138,7 @@ export function RegisterForm({ onSuccess, footer }: RegisterFormProps) {
         </div>
         <Input
           id="web-register-nickname"
+          placeholder="默认取邮箱前缀"
           aria-invalid={Boolean(form.formState.errors.nickname)}
           {...form.register("nickname")}
         />
