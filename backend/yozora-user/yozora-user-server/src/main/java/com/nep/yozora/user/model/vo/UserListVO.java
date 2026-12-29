@@ -14,6 +14,7 @@ import lombok.Builder;
 public record UserListVO(
         String id,
         String username,
+        String email,
         String nickname,
         String avatarUrl,
         AccountStatus status,
@@ -24,6 +25,7 @@ public record UserListVO(
         return builder()
                 .id(String.valueOf(account.getId()))
                 .username(account.getUsername())
+                .email(account.getEmail())
                 .nickname(account.getNickname())
                 .avatarUrl(avatarUrl)
                 .status(account.getStatus())

@@ -3,11 +3,13 @@ package com.nep.yozora.user.service.impl;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.common.core.context.AccountType;
 import com.nep.yozora.common.core.exception.BusinessException;
@@ -18,14 +20,19 @@ import com.nep.yozora.file.api.helper.FileCleanupOutboxHelper;
 import com.nep.yozora.file.api.model.dto.FileObjectDTO;
 import com.nep.yozora.file.api.model.enums.FileCategory;
 import com.nep.yozora.user.api.constants.UserApiCode;
+import com.nep.yozora.user.mail.EmailCodeService;
 import com.nep.yozora.user.mapper.UserAccountMapper;
 import com.nep.yozora.user.mapper.UserProfileMapper;
+import com.nep.yozora.user.model.dto.SendBindEmailCodeRequest;
 import com.nep.yozora.user.model.dto.UpdateAvatarRequest;
+import com.nep.yozora.user.model.dto.UpdateEmailRequest;
 import com.nep.yozora.user.model.dto.UpdateUserProfileRequest;
 import com.nep.yozora.user.model.entity.UserAccount;
 import com.nep.yozora.user.model.entity.UserProfile;
+import com.nep.yozora.user.model.enums.EmailCodePurpose;
 import com.nep.yozora.user.model.vo.UserProfileVO;
 import com.nep.yozora.user.service.UserProfileService;
+import com.nep.yozora.user.utils.EmailUtils;
 
 import lombok.RequiredArgsConstructor;
 
@@ -37,6 +44,7 @@ public class UserProfileServiceImpl implements UserProfileService {
     private final FileAssetHelper fileAssetHelper;
     private final FileCleanupOutboxHelper fileCleanupOutboxHelper;
     private final FileUrlResolver fileUrlResolver;
+    private final EmailCodeService emailCodeService;
     private final TransactionTemplate transactionTemplate;
 
     /**
@@ -87,6 +95,54 @@ public class UserProfileServiceImpl implements UserProfileService {
         // 资料记录不存在时抛出用户不存在异常
         if (updated == 0) {
             throw new BusinessException(UserApiCode.USER_NOT_FOUND);
+        }
+    }
+
+    @Override
+    public void sendBindEmailCode(Long userId, SendBindEmailCodeRequest request) {
+        UserAccount account = requireActiveUserAccount(userId);
+        String newEmail = EmailUtils.normalize(request.email());
+        if (newEmail.equals(account.getEmail())) {
+            throw new BusinessException(UserApiCode.EMAIL_UNCHANGED);
+        }
+        assertEmailNotOccupiedByOther(userId, newEmail);
+        emailCodeService.sendCode(newEmail, EmailCodePurpose.BIND_EMAIL);
+    }
+
+    @Override
+    public void updateEmail(Long userId, UpdateEmailRequest request) {
+        UserAccount account = requireActiveUserAccount(userId);
+        String newEmail = EmailUtils.normalize(request.email());
+        if (newEmail.equals(account.getEmail())) {
+            throw new BusinessException(UserApiCode.EMAIL_UNCHANGED);
+        }
+        assertEmailNotOccupiedByOther(userId, newEmail);
+
+        emailCodeService.verifyAndConsume(newEmail, EmailCodePurpose.BIND_EMAIL, request.code());
+
+        transactionTemplate.executeWithoutResult(status -> {
+            UserAccount locked = assertActiveUserAccount(userAccountMapper.selectByIdForUpdate(userId));
+            if (newEmail.equals(locked.getEmail())) {
+                throw new BusinessException(UserApiCode.EMAIL_UNCHANGED);
+            }
+            try {
+                userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
+                        .eq(UserAccount::getId, userId)
+                        .set(UserAccount::getEmail, newEmail)
+                        .set(UserAccount::getUpdatedAt, TimeUtils.utcNow()));
+            } catch (DuplicateKeyException ex) {
+                throw new BusinessException(UserApiCode.EMAIL_ALREADY_EXISTS);
+            }
+        });
+    }
+
+    private void assertEmailNotOccupiedByOther(Long userId, String normalizedEmail) {
+        Long count = userAccountMapper.selectCount(new LambdaQueryWrapper<UserAccount>()
+                .eq(UserAccount::getAccountType, AccountType.USER)
+                .eq(UserAccount::getEmail, normalizedEmail)
+                .ne(UserAccount::getId, userId));
+        if (count != null && count > 0) {
+            throw new BusinessException(UserApiCode.EMAIL_ALREADY_EXISTS);
         }
     }
 

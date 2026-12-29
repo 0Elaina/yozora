@@ -16,22 +16,26 @@ import lombok.Builder;
 public record UserProfileVO(
         String id,
         String username,
+        String email,
         String nickname,
         String avatarUrl,
         String bio,
         Gender gender,
         LocalDate birthday,
+        boolean hasPassword,
         OffsetDateTime createdAt) {
 
     public static UserProfileVO of(UserAccount account, UserProfile profile, String avatarUrl) {
         return builder()
                 .id(String.valueOf(account.getId()))
                 .username(account.getUsername())
+                .email(account.getEmail())
                 .nickname(account.getNickname())
                 .avatarUrl(avatarUrl)
                 .bio(profile.getBio())
                 .gender(profile.getGender())
                 .birthday(profile.getBirthday())
+                .hasPassword(account.hasPassword())
                 .createdAt(account.getCreatedAt())
                 .build();
     }

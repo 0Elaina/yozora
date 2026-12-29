@@ -32,10 +32,14 @@ import com.nep.yozora.file.api.model.dto.FileObjectDTO;
 import com.nep.yozora.file.api.model.enums.FileCategory;
 import com.nep.yozora.user.api.constants.UserApiCode;
 import com.nep.yozora.user.api.model.enums.AccountStatus;
+import com.nep.yozora.user.mail.EmailCodeService;
 import com.nep.yozora.user.mapper.UserAccountMapper;
 import com.nep.yozora.user.mapper.UserProfileMapper;
+import com.nep.yozora.user.model.dto.SendBindEmailCodeRequest;
 import com.nep.yozora.user.model.dto.UpdateAvatarRequest;
+import com.nep.yozora.user.model.dto.UpdateEmailRequest;
 import com.nep.yozora.user.model.entity.UserAccount;
+import com.nep.yozora.user.model.enums.EmailCodePurpose;
 
 @ExtendWith(MockitoExtension.class)
 class UserProfileServiceImplTest {
@@ -50,6 +54,8 @@ class UserProfileServiceImplTest {
     private FileCleanupOutboxHelper fileCleanupOutboxHelper;
     @Mock
     private FileUrlResolver fileUrlResolver;
+    @Mock
+    private EmailCodeService emailCodeService;
     @Mock
     private TransactionTemplate transactionTemplate;
 
@@ -68,6 +74,7 @@ class UserProfileServiceImplTest {
                 fileAssetHelper,
                 fileCleanupOutboxHelper,
                 fileUrlResolver,
+                emailCodeService,
                 transactionTemplate);
     }
 
@@ -118,6 +125,40 @@ class UserProfileServiceImplTest {
 
         verify(userAccountMapper).update(eq(null), any());
         verify(fileCleanupOutboxHelper).publishFileIdInTransaction(100L);
+    }
+
+    @Test
+    void sendBindEmailCodeRejectsSameEmailOrOccupiedEmail() {
+        UserAccount active = buildUser(10L, AccountStatus.ACTIVE, null, null);
+        active.setEmail("old@example.com");
+        when(userAccountMapper.selectById(10L)).thenReturn(active);
+
+        assertThatThrownBy(() -> service.sendBindEmailCode(10L, new SendBindEmailCodeRequest("Old@Example.com")))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(UserApiCode.EMAIL_UNCHANGED);
+
+        when(userAccountMapper.selectCount(any())).thenReturn(1L);
+        assertThatThrownBy(() -> service.sendBindEmailCode(10L, new SendBindEmailCodeRequest("taken@example.com")))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(UserApiCode.EMAIL_ALREADY_EXISTS);
+        verify(emailCodeService, never()).sendCode(any(), any());
+    }
+
+    @Test
+    void updateEmailVerifiesCodeAndUpdatesEmailInTransaction() {
+        UserAccount active = buildUser(10L, AccountStatus.ACTIVE, null, null);
+        active.setEmail("old@example.com");
+        when(userAccountMapper.selectById(10L)).thenReturn(active);
+        when(userAccountMapper.selectCount(any())).thenReturn(0L);
+        when(userAccountMapper.selectByIdForUpdate(10L)).thenReturn(active);
+        stubExecuteWithoutResult();
+
+        service.updateEmail(10L, new UpdateEmailRequest("New@Example.com", "123456"));
+
+        verify(emailCodeService).verifyAndConsume("new@example.com", EmailCodePurpose.BIND_EMAIL, "123456");
+        verify(userAccountMapper).update(eq(null), any());
     }
 
     private void stubExecuteWithoutResult() {

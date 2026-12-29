@@ -56,12 +56,14 @@ public class UserManageServiceImpl implements UserManageService {
                 .eq(UserAccount::getAccountType, AccountType.USER)
                 .eq(query.getStatus() != null, UserAccount::getStatus, query.getStatus());
 
-        // 按关键字对用户名与昵称进行模糊匹配
+        // 按关键字对用户名、昵称与邮箱进行模糊匹配
         if (StringUtils.hasText(query.getKeyword())) {
             String pattern = SqlUtils.toContainsLikePattern(query.getKeyword());
             wrapper.and(w -> w.apply(SqlUtils.likeSql("username"), pattern)
                     .or()
-                    .apply(SqlUtils.likeSql("nickname"), pattern));
+                    .apply(SqlUtils.likeSql("nickname"), pattern)
+                    .or()
+                    .apply(SqlUtils.likeSql("email"), pattern));
         }
 
         // 按创建时间与 ID 降序排列

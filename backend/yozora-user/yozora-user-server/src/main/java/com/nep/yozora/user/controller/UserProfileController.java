@@ -2,6 +2,7 @@ package com.nep.yozora.user.controller;
 
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -11,7 +12,9 @@ import com.nep.yozora.common.core.context.AccountType;
 import com.nep.yozora.common.core.context.AuthContext;
 import com.nep.yozora.common.core.response.ApiResponse;
 import com.nep.yozora.user.model.dto.ChangePasswordRequest;
+import com.nep.yozora.user.model.dto.SendBindEmailCodeRequest;
 import com.nep.yozora.user.model.dto.UpdateAvatarRequest;
+import com.nep.yozora.user.model.dto.UpdateEmailRequest;
 import com.nep.yozora.user.model.dto.UpdateUserProfileRequest;
 import com.nep.yozora.user.model.vo.UserProfileVO;
 import com.nep.yozora.user.security.AuthCookieHelper;
@@ -80,6 +83,20 @@ public class UserProfileController {
     @DeleteMapping("/avatar")
     public ApiResponse<Void> removeAvatar() {
         userProfileService.removeAvatar(AuthContext.requireUser().accountId());
+        return ApiResponse.success();
+    }
+
+    @Operation(summary = "发送绑定或更换邮箱验证码")
+    @PostMapping("/email/code")
+    public ApiResponse<Void> sendBindEmailCode(@Valid @RequestBody SendBindEmailCodeRequest request) {
+        userProfileService.sendBindEmailCode(AuthContext.requireUser().accountId(), request);
+        return ApiResponse.success();
+    }
+
+    @Operation(summary = "绑定或更换当前用户邮箱")
+    @PutMapping("/email")
+    public ApiResponse<Void> updateEmail(@Valid @RequestBody UpdateEmailRequest request) {
+        userProfileService.updateEmail(AuthContext.requireUser().accountId(), request);
         return ApiResponse.success();
     }
 
