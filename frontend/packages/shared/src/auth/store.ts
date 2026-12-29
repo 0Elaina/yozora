@@ -7,9 +7,11 @@ export interface AccountSummary {
   id: string;
   accountType: AccountType;
   username: string;
+  email: string | null;
   nickname: string;
   avatarUrl: string | null;
   role: AccountRole;
+  hasPassword: boolean;
 }
 
 export interface AuthTokenPayload {

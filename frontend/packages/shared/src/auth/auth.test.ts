@@ -8,25 +8,33 @@ import {
   createAdminAuthApi,
   createAuthStore,
   createHttpClient,
+  emailCodeLoginFormSchema,
   registerFormSchema,
+  resetPasswordFormSchema,
+  setInitialPasswordFormSchema,
+  updateEmailFormSchema,
 } from "../index";
 
 const accountA: AccountSummary = {
   id: "1928374655123456001",
   accountType: "USER",
   username: "yozora_fan",
+  email: "fan@yozora.dev",
   nickname: "夜空旅人",
   avatarUrl: null,
   role: "USER",
+  hasPassword: true,
 };
 
 const accountB: AccountSummary = {
   id: "1928374655123456002",
   accountType: "USER",
   username: "yozora_b",
+  email: "b@yozora.dev",
   nickname: "另一账号",
   avatarUrl: null,
   role: "USER",
+  hasPassword: true,
 };
 
 function makeAxiosError(
@@ -389,21 +397,52 @@ describe("createAuthStore", () => {
 });
 
 describe("auth schemas", () => {
-  it("校验注册表单的用户名、密码字符集与确认密码一致性", () => {
+  it("校验邮箱注册表单的邮箱、验证码、密码字符集与确认密码一致性", () => {
     const valid = registerFormSchema.safeParse({
-      username: "yozora_fan-01",
+      email: "fan@yozora.dev",
+      code: "123456",
       nickname: "夜空旅人",
       password: "Password!23",
       confirmPassword: "Password!23",
     });
     expect(valid.success).toBe(true);
 
-    const invalidChars = registerFormSchema.safeParse({
-      username: "中文名",
+    const invalid = registerFormSchema.safeParse({
+      email: "not-an-email",
+      code: "12ab",
       password: "pass word123",
       confirmPassword: "mismatch",
     });
-    expect(invalidChars.success).toBe(false);
+    expect(invalid.success).toBe(false);
+  });
+
+  it("校验邮箱验证码登录、重置密码、换绑邮箱与首次设密表单", () => {
+    expect(
+      emailCodeLoginFormSchema.safeParse({
+        email: "fan@yozora.dev",
+        code: "654321",
+      }).success,
+    ).toBe(true);
+    expect(
+      resetPasswordFormSchema.safeParse({
+        email: "fan@yozora.dev",
+        code: "654321",
+        newPassword: "NewPassword!1",
+        confirmPassword: "NewPassword!1",
+      }).success,
+    ).toBe(true);
+    expect(
+      updateEmailFormSchema.safeParse({
+        email: "new@yozora.dev",
+        code: "000111",
+      }).success,
+    ).toBe(true);
+    expect(
+      setInitialPasswordFormSchema.safeParse({
+        newPassword: "InitPassword!1",
+        confirmPassword: "InitPassword!1",
+      }).success,
+    ).toBe(true);
   });
 
   it("拒绝新密码与当前密码相同", () => {
