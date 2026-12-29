@@ -13,6 +13,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.common.core.context.AccountType;
 import com.nep.yozora.common.core.exception.BusinessException;
+import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.jwt.JwtTokenCodec;
 import com.nep.yozora.common.jwt.model.JwtRefreshPayload;
@@ -21,20 +22,27 @@ import com.nep.yozora.user.api.constants.UserApiCode;
 import com.nep.yozora.user.api.model.enums.AccountStatus;
 import com.nep.yozora.user.api.model.enums.Gender;
 import com.nep.yozora.user.api.model.enums.RoleCode;
+import com.nep.yozora.user.mail.EmailCodeService;
 import com.nep.yozora.user.mapper.UserAccountMapper;
 import com.nep.yozora.user.mapper.UserProfileMapper;
 import com.nep.yozora.user.model.ClientMetadata;
+import com.nep.yozora.user.model.dto.AdminLoginRequest;
 import com.nep.yozora.user.model.dto.ChangePasswordRequest;
+import com.nep.yozora.user.model.dto.EmailCodeLoginRequest;
 import com.nep.yozora.user.model.dto.LoginRequest;
 import com.nep.yozora.user.model.dto.RegisterRequest;
+import com.nep.yozora.user.model.dto.ResetPasswordRequest;
+import com.nep.yozora.user.model.dto.SendEmailCodeRequest;
 import com.nep.yozora.user.model.entity.AuthSession;
 import com.nep.yozora.user.model.entity.UserAccount;
 import com.nep.yozora.user.model.entity.UserProfile;
+import com.nep.yozora.user.model.enums.EmailCodePurpose;
 import com.nep.yozora.user.model.vo.AuthAccountVO;
 import com.nep.yozora.user.model.vo.AuthTokenVO;
 import com.nep.yozora.user.security.LoginGuardService;
 import com.nep.yozora.user.service.AuthService;
 import com.nep.yozora.user.service.AuthSessionService;
+import com.nep.yozora.user.utils.EmailUtils;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,90 +51,245 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
+    private static final int MAX_USERNAME_GENERATE_RETRIES = 3;
+
     private final UserAccountMapper userAccountMapper;
     private final UserProfileMapper userProfileMapper;
     private final PasswordEncoder passwordEncoder;
     private final LoginGuardService loginGuardService;
     private final JwtTokenCodec jwtTokenCodec;
     private final AuthSessionService authSessionService;
+    private final EmailCodeService emailCodeService;
     private final TransactionTemplate transactionTemplate;
     private final FileUrlResolver fileUrlResolver;
 
-    /**
-     * 注册普通用户并初始化资料与登录会话
-     *
-     * @param request 注册请求参数
-     * @param client  客户端元数据
-     * @return 注册成功后签发的认证令牌视图对象
-     */
     @Override
-    @Transactional
-    public AuthTokenVO registerUser(RegisterRequest request, ClientMetadata client) {
-        // 清理首尾空白并在昵称为空时默认使用用户名
-        String username = request.username().strip();
-        String nickname = StringUtils.hasText(request.nickname()) ? request.nickname().strip() : username;
-
-        // 组装普通用户账户实体并加密密码
-        UserAccount account = new UserAccount();
-        account.setAccountType(AccountType.USER);
-        account.setUsername(username);
-        account.setNickname(nickname);
-        account.setPasswordHash(passwordEncoder.encode(request.password()));
-        account.setRole(RoleCode.USER);
-        account.setStatus(AccountStatus.ACTIVE);
-        account.setLastLoginAt(TimeUtils.utcNow());
-
-        try {
-            userAccountMapper.insert(account);
-        } catch (DuplicateKeyException ex) {
-            // 捕获唯一索引冲突并转换为用户名已存在业务异常
-            throw new BusinessException(UserApiCode.USERNAME_ALREADY_EXISTS);
+    public void sendPublicEmailCode(SendEmailCodeRequest request) {
+        EmailCodePurpose purpose = request.purpose();
+        if (!purpose.isPublicPurpose()) {
+            throw new BusinessException(ApiCode.BAD_REQUEST, "当前接口不支持该验证码用途");
         }
 
-        // 初始化默认用户扩展资料记录
-        UserProfile profile = new UserProfile();
-        profile.setUserId(account.getId());
-        profile.setGender(Gender.UNKNOWN);
-        userProfileMapper.insert(profile);
+        String email = EmailUtils.normalize(request.email());
+        UserAccount existing = findUserByEmail(email);
+        if (purpose == EmailCodePurpose.REGISTER) {
+            if (existing != null) {
+                throw new BusinessException(UserApiCode.EMAIL_ALREADY_EXISTS);
+            }
+        } else {
+            if (existing == null) {
+                throw new BusinessException(UserApiCode.EMAIL_NOT_REGISTERED);
+            }
+            assertAccountActive(existing);
+        }
 
-        // 注册完成直接创建会话并签发令牌对
-        log.info("普通用户注册成功: userId={}, username={}", account.getId(), username);
-        return authSessionService.create(account, client);
+        emailCodeService.sendCode(email, purpose);
     }
 
-    /**
-     * 校验用户凭证并执行登录，成功后创建会话并签发认证令牌
-     *
-     * @param request      登录请求参数
-     * @param expectedType 期望的账户类型
-     * @param client       客户端元数据
-     * @return 登录成功后签发的认证令牌视图对象
-     */
     @Override
-    public AuthTokenVO login(LoginRequest request, AccountType expectedType, ClientMetadata client) {
-        // 去除用户名首尾空白字符
-        String username = request.username().strip();
-
-        // 校验当前登录主体是否未触发防爆破锁定
-        loginGuardService.assertNotLocked(expectedType, username, client.ipAddress());
-
-        // 按账户类型与用户名查询目标账户
-        UserAccount account = userAccountMapper.selectOne(new LambdaQueryWrapper<UserAccount>()
-                .eq(UserAccount::getAccountType, expectedType)
-                .eq(UserAccount::getUsername, username));
-
-        // 账户不存在或密码不匹配时记录失败次数并抛出凭证无效异常
-        if (account == null || !passwordEncoder.matches(request.password(), account.getPasswordHash())) {
-            loginGuardService.recordFailure(expectedType, username, client.ipAddress());
-            throw new BusinessException(UserApiCode.INVALID_CREDENTIALS);
+    public AuthTokenVO registerUser(RegisterRequest request, ClientMetadata client) {
+        String email = EmailUtils.normalize(request.email());
+        if (findUserByEmail(email) != null) {
+            throw new BusinessException(UserApiCode.EMAIL_ALREADY_EXISTS);
         }
 
-        // 校验账户是否处于正常可用状态
+        // 在事务外核销 Redis 一次性验证码，保持数据库事务简短
+        emailCodeService.verifyAndConsume(email, EmailCodePurpose.REGISTER, request.code());
+
+        String nickname = StringUtils.hasText(request.nickname())
+                ? request.nickname().strip()
+                : EmailUtils.deriveNicknameFromEmail(email);
+        String encodedPassword = passwordEncoder.encode(request.password());
+
+        return transactionTemplate.execute(status -> {
+            UserAccount account = insertNewUserAccount(email, nickname, encodedPassword);
+
+            UserProfile profile = new UserProfile();
+            profile.setUserId(account.getId());
+            profile.setGender(Gender.UNKNOWN);
+            userProfileMapper.insert(profile);
+
+            log.info("普通用户邮箱注册成功: userId={}, username={}, email={}",
+                    account.getId(), account.getUsername(), email);
+            return authSessionService.create(account, client);
+        });
+    }
+
+    @Override
+    public AuthTokenVO loginUser(LoginRequest request, ClientMetadata client) {
+        String identifier = EmailUtils.normalizeLoginIdentifier(request.identifier());
+        loginGuardService.assertNotLocked(AccountType.USER, identifier, client.ipAddress());
+
+        UserAccount account = EmailUtils.looksLikeEmail(identifier)
+                ? findUserByEmail(identifier)
+                : findAccountByUsername(AccountType.USER, identifier);
+
+        return authenticateWithPassword(account, identifier, request.password(), AccountType.USER, client);
+    }
+
+    @Override
+    public AuthTokenVO loginByEmailCode(EmailCodeLoginRequest request, ClientMetadata client) {
+        String email = EmailUtils.normalize(request.email());
+        loginGuardService.assertNotLocked(AccountType.USER, email, client.ipAddress());
+
+        UserAccount account = findUserByEmail(email);
+        if (account == null) {
+            throw new BusinessException(UserApiCode.EMAIL_NOT_REGISTERED);
+        }
         assertAccountActive(account);
 
-        // 在事务中更新登录时间并创建会话签发令牌
+        try {
+            emailCodeService.verifyAndConsume(email, EmailCodePurpose.LOGIN, request.code());
+        } catch (BusinessException ex) {
+            if (ex.getApiCode() == UserApiCode.EMAIL_CODE_INVALID) {
+                loginGuardService.recordFailure(AccountType.USER, email, client.ipAddress());
+            }
+            throw ex;
+        }
+
         AuthTokenVO tokenVO = transactionTemplate.execute(status -> {
-            // 获取当前 UTC 时间并以密码哈希与 ACTIVE 状态作条件更新，防止并发改密或封禁后登录仍创建会话
+            OffsetDateTime now = TimeUtils.utcNow();
+            int updated = userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
+                    .eq(UserAccount::getId, account.getId())
+                    .eq(UserAccount::getStatus, AccountStatus.ACTIVE)
+                    .set(UserAccount::getLastLoginAt, now)
+                    .set(UserAccount::getUpdatedAt, now));
+            if (updated == 0) {
+                UserAccount latest = userAccountMapper.selectById(account.getId());
+                if (latest != null && latest.getStatus() != AccountStatus.ACTIVE) {
+                    assertAccountActive(latest);
+                }
+                throw new BusinessException(UserApiCode.USER_NOT_FOUND);
+            }
+            return authSessionService.create(account, client);
+        });
+
+        loginGuardService.clearFailures(AccountType.USER, email, client.ipAddress());
+        return tokenVO;
+    }
+
+    @Override
+    public AuthTokenVO loginAdmin(AdminLoginRequest request, ClientMetadata client) {
+        String username = request.username().strip();
+        loginGuardService.assertNotLocked(AccountType.ADMIN, username, client.ipAddress());
+
+        UserAccount account = findAccountByUsername(AccountType.ADMIN, username);
+        return authenticateWithPassword(account, username, request.password(), AccountType.ADMIN, client);
+    }
+
+    @Override
+    public AuthTokenVO refresh(String refreshToken, AccountType expectedType, ClientMetadata client) {
+        JwtRefreshPayload payload = jwtTokenCodec.verifyRefreshToken(
+                refreshToken, expectedType, UserApiCode.REFRESH_TOKEN_INVALID);
+
+        AuthSession session = authSessionService.requireActiveSession(payload, expectedType);
+
+        UserAccount account = userAccountMapper.selectById(payload.accountId());
+        if (account == null || account.getAccountType() != expectedType) {
+            throw new BusinessException(UserApiCode.REFRESH_TOKEN_INVALID);
+        }
+        if (account.getStatus() != AccountStatus.ACTIVE) {
+            authSessionService.revokeSessionById(session.getId());
+            assertAccountActive(account);
+        }
+
+        return authSessionService.rotate(session, payload.jti(), account, client);
+    }
+
+    @Override
+    public void resetPassword(ResetPasswordRequest request) {
+        String email = EmailUtils.normalize(request.email());
+        UserAccount account = findUserByEmail(email);
+        if (account == null) {
+            throw new BusinessException(UserApiCode.EMAIL_NOT_REGISTERED);
+        }
+        assertAccountActive(account);
+
+        emailCodeService.verifyAndConsume(email, EmailCodePurpose.RESET_PASSWORD, request.code());
+        String encodedPassword = passwordEncoder.encode(request.newPassword());
+
+        transactionTemplate.executeWithoutResult(status -> {
+            OffsetDateTime now = TimeUtils.utcNow();
+            int updated = userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
+                    .eq(UserAccount::getId, account.getId())
+                    .eq(UserAccount::getStatus, AccountStatus.ACTIVE)
+                    .set(UserAccount::getPasswordHash, encodedPassword)
+                    .set(UserAccount::getUpdatedAt, now));
+            if (updated == 0) {
+                UserAccount latest = userAccountMapper.selectById(account.getId());
+                if (latest != null && latest.getStatus() != AccountStatus.ACTIVE) {
+                    assertAccountActive(latest);
+                }
+                throw new BusinessException(UserApiCode.USER_NOT_FOUND);
+            }
+            authSessionService.revokeAllActiveSessions(account.getId(), AccountType.USER);
+        });
+
+        log.info("用户通过邮箱验证码重置密码并吊销全部活跃会话: userId={}, email={}", account.getId(), email);
+    }
+
+    @Override
+    @Transactional
+    public void changePassword(Long accountId, AccountType expectedType, ChangePasswordRequest request) {
+        UserAccount account = userAccountMapper.selectById(accountId);
+        if (account == null || account.getAccountType() != expectedType) {
+            throw new BusinessException(UserApiCode.USER_NOT_FOUND);
+        }
+        assertAccountActive(account);
+
+        OffsetDateTime now = TimeUtils.utcNow();
+        String encodedNewPassword = passwordEncoder.encode(request.newPassword());
+        LambdaUpdateWrapper<UserAccount> updateWrapper = new LambdaUpdateWrapper<UserAccount>()
+                .eq(UserAccount::getId, account.getId())
+                .set(UserAccount::getPasswordHash, encodedNewPassword)
+                .set(UserAccount::getUpdatedAt, now);
+
+        if (account.hasPassword()) {
+            if (!StringUtils.hasText(request.currentPassword())
+                    || !passwordEncoder.matches(request.currentPassword(), account.getPasswordHash())) {
+                throw new BusinessException(UserApiCode.INVALID_CURRENT_PASSWORD);
+            }
+            if (request.newPassword().equals(request.currentPassword())) {
+                throw new BusinessException(UserApiCode.PASSWORD_UNCHANGED);
+            }
+            updateWrapper.eq(UserAccount::getPasswordHash, account.getPasswordHash());
+        } else {
+            updateWrapper.isNull(UserAccount::getPasswordHash);
+        }
+
+        int updated = userAccountMapper.update(null, updateWrapper);
+        if (updated == 0) {
+            throw new BusinessException(UserApiCode.INVALID_CURRENT_PASSWORD);
+        }
+
+        authSessionService.revokeAllActiveSessions(account.getId(), expectedType);
+        log.info("账号更新密码成功并已全量吊销活跃会话: accountId={}, accountType={}", account.getId(), expectedType);
+    }
+
+    @Override
+    public AuthAccountVO getCurrentAccount(Long accountId, AccountType expectedType) {
+        UserAccount account = userAccountMapper.selectById(accountId);
+        if (account == null || account.getAccountType() != expectedType) {
+            throw new BusinessException(UserApiCode.USER_NOT_FOUND);
+        }
+
+        assertAccountActive(account);
+        return AuthAccountVO.of(account, fileUrlResolver.resolvePublicUrl(account.getAvatarObjectKey()));
+    }
+
+    private AuthTokenVO authenticateWithPassword(
+            UserAccount account,
+            String guardIdentifier,
+            String rawPassword,
+            AccountType expectedType,
+            ClientMetadata client) {
+        if (account == null || !account.hasPassword() || !passwordEncoder.matches(rawPassword, account.getPasswordHash())) {
+            loginGuardService.recordFailure(expectedType, guardIdentifier, client.ipAddress());
+            throw new BusinessException(UserApiCode.INVALID_CREDENTIALS);
+        }
+        assertAccountActive(account);
+
+        AuthTokenVO tokenVO = transactionTemplate.execute(status -> {
             OffsetDateTime now = TimeUtils.utcNow();
             int updated = userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
                     .eq(UserAccount::getId, account.getId())
@@ -135,7 +298,6 @@ public class AuthServiceImpl implements AuthService {
                     .set(UserAccount::getLastLoginAt, now)
                     .set(UserAccount::getUpdatedAt, now));
 
-            // 更新行数为 0 说明期间凭证或账号状态已变更，回查区分异常原因
             if (updated == 0) {
                 UserAccount latest = userAccountMapper.selectById(account.getId());
                 if (latest != null && latest.getStatus() != AccountStatus.ACTIVE) {
@@ -143,120 +305,48 @@ public class AuthServiceImpl implements AuthService {
                 }
                 throw new BusinessException(UserApiCode.INVALID_CREDENTIALS);
             }
-
-            // 创建会话并签发认证令牌
             return authSessionService.create(account, client);
         });
 
-        // 登录成功后清除历史登录失败记录
-        loginGuardService.clearFailures(expectedType, username, client.ipAddress());
-
+        loginGuardService.clearFailures(expectedType, guardIdentifier, client.ipAddress());
         return tokenVO;
     }
 
-    /**
-     * 校验刷新令牌并轮换签发新的认证令牌对
-     *
-     * @param refreshToken 刷新令牌
-     * @param expectedType 期望的账户类型
-     * @param client       客户端元数据
-     * @return 轮换后的认证令牌视图对象
-     */
-    @Override
-    public AuthTokenVO refresh(String refreshToken, AccountType expectedType, ClientMetadata client) {
-        // 解析刷新令牌并校验对应会话处于有效状态
-        JwtRefreshPayload payload = jwtTokenCodec.verifyRefreshToken(
-                refreshToken, expectedType, UserApiCode.REFRESH_TOKEN_INVALID);
-
-        AuthSession session = authSessionService.requireActiveSession(payload, expectedType);
-
-        // 查询账户并校验存在性与账户类型一致
-        UserAccount account = userAccountMapper.selectById(payload.accountId());
-        if (account == null || account.getAccountType() != expectedType) {
-            throw new BusinessException(UserApiCode.REFRESH_TOKEN_INVALID);
+    private UserAccount insertNewUserAccount(String email, String nickname, String encodedPassword) {
+        for (int attempt = 0; attempt < MAX_USERNAME_GENERATE_RETRIES; attempt++) {
+            UserAccount account = new UserAccount();
+            account.setAccountType(AccountType.USER);
+            account.setUsername(EmailUtils.generateUsername());
+            account.setEmail(email);
+            account.setNickname(nickname);
+            account.setPasswordHash(encodedPassword);
+            account.setRole(RoleCode.USER);
+            account.setStatus(AccountStatus.ACTIVE);
+            account.setLastLoginAt(TimeUtils.utcNow());
+            try {
+                userAccountMapper.insert(account);
+                return account;
+            } catch (DuplicateKeyException ex) {
+                if (findUserByEmail(email) != null) {
+                    throw new BusinessException(UserApiCode.EMAIL_ALREADY_EXISTS);
+                }
+            }
         }
-        // 账户状态异常时吊销当前会话并抛出对应业务异常
-        if (account.getStatus() != AccountStatus.ACTIVE) {
-            authSessionService.revokeSessionById(session.getId());
-            assertAccountActive(account);
-        }
-
-        // 轮换刷新令牌标识并签发新的令牌对
-        return authSessionService.rotate(session, payload.jti(), account, client);
+        throw new BusinessException(UserApiCode.USERNAME_ALREADY_EXISTS);
     }
 
-    /**
-     * 修改账号密码并吊销所有活跃会话
-     *
-     * @param accountId    账号 ID
-     * @param expectedType 预期账号类型
-     * @param request      修改密码请求参数
-     */
-    @Override
-    @Transactional
-    public void changePassword(Long accountId, AccountType expectedType, ChangePasswordRequest request) {
-        // 查询账号并校验账号类型是否匹配
-        UserAccount account = userAccountMapper.selectById(accountId);
-        if (account == null || account.getAccountType() != expectedType) {
-            throw new BusinessException(UserApiCode.USER_NOT_FOUND);
-        }
-
-        // 校验账号是否处于正常可用状态
-        assertAccountActive(account);
-
-        // 校验当前密码是否正确
-        if (!passwordEncoder.matches(request.currentPassword(), account.getPasswordHash())) {
-            throw new BusinessException(UserApiCode.INVALID_CURRENT_PASSWORD);
-        }
-
-        // 校验新密码是否与当前密码相同
-        if (request.newPassword().equals(request.currentPassword())) {
-            throw new BusinessException(UserApiCode.PASSWORD_UNCHANGED);
-        }
-
-        // 获取当前 UTC 时间
-        OffsetDateTime now = TimeUtils.utcNow();
-
-        // 更新加密后的新密码与更新时间
-        int updated = userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
-                .eq(UserAccount::getId, account.getId())
-                .eq(UserAccount::getPasswordHash, account.getPasswordHash())
-                .set(UserAccount::getPasswordHash, passwordEncoder.encode(request.newPassword()))
-                .set(UserAccount::getUpdatedAt, now));
-        if (updated == 0) {
-            throw new BusinessException(UserApiCode.INVALID_CURRENT_PASSWORD);
-        }
-
-        // 吊销该账号下所有活跃会话，强制重新登录
-        authSessionService.revokeAllActiveSessions(account.getId(), expectedType);
-        log.info("账号修改密码成功并已全量吊销活跃会话: accountId={}, accountType={}", account.getId(), expectedType);
+    private UserAccount findUserByEmail(String normalizedEmail) {
+        return userAccountMapper.selectOne(new LambdaQueryWrapper<UserAccount>()
+                .eq(UserAccount::getAccountType, AccountType.USER)
+                .eq(UserAccount::getEmail, normalizedEmail));
     }
 
-    /**
-     * 获取当前登录账号信息
-     *
-     * @param accountId    账号 ID
-     * @param expectedType 期望的账号类型
-     * @return 当前账号视图对象
-     */
-    @Override
-    public AuthAccountVO getCurrentAccount(Long accountId, AccountType expectedType) {
-        // 查询账号并校验账号是否存在及类型是否匹配
-        UserAccount account = userAccountMapper.selectById(accountId);
-        if (account == null || account.getAccountType() != expectedType) {
-            throw new BusinessException(UserApiCode.USER_NOT_FOUND);
-        }
-
-        // 校验账号状态正常后转换为视图对象返回
-        assertAccountActive(account);
-        return AuthAccountVO.of(account, fileUrlResolver.resolvePublicUrl(account.getAvatarObjectKey()));
+    private UserAccount findAccountByUsername(AccountType accountType, String username) {
+        return userAccountMapper.selectOne(new LambdaQueryWrapper<UserAccount>()
+                .eq(UserAccount::getAccountType, accountType)
+                .eq(UserAccount::getUsername, username));
     }
 
-    /**
-     * 校验账户状态是否为正常可用，异常状态时抛出对应业务异常
-     *
-     * @param account 待校验的用户账户
-     */
     private void assertAccountActive(UserAccount account) {
         switch (account.getStatus()) {
             case ACTIVE -> {
@@ -265,5 +355,4 @@ public class AuthServiceImpl implements AuthService {
             case DISABLED -> throw new BusinessException(UserApiCode.ACCOUNT_DISABLED);
         }
     }
-
 }

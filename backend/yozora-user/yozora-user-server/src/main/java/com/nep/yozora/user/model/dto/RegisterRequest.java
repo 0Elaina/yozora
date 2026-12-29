@@ -2,19 +2,24 @@ package com.nep.yozora.user.model.dto;
 
 import com.nep.yozora.user.model.enums.RefreshTokenMode;
 
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
- * C 端用户注册请求
+ * C 端用户邮箱注册请求（用户名由服务端自动分配）
  */
 public record RegisterRequest(
-        @NotBlank(message = "用户名不能为空")
-        @Size(min = 3, max = 40, message = "用户名长度须在 3 到 40 个字符之间")
-        @Pattern(regexp = "^[a-zA-Z0-9_-]+$", message = "用户名仅支持字母、数字、下划线和连字符")
-        String username,
+        @NotBlank(message = "邮箱不能为空")
+        @Email(message = "邮箱格式不正确")
+        @Size(max = 255, message = "邮箱长度不能超过 255 个字符")
+        String email,
+
+        @NotBlank(message = "验证码不能为空")
+        @Pattern(regexp = "^\\d{6}$", message = "验证码须为 6 位数字")
+        String code,
 
         @NotBlank(message = "密码不能为空")
         @Size(min = 8, max = 64, message = "密码长度须在 8 到 64 个字符之间")
