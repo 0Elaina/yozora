@@ -63,7 +63,7 @@ export function UsersToolbar({
             <Input
               value={keywordInput}
               onChange={(event) => setKeywordInput(event.target.value)}
-              placeholder="搜索用户名或昵称"
+              placeholder="搜索用户名、昵称或邮箱"
               maxLength={100}
               className="pl-9"
             />

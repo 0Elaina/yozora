@@ -280,7 +280,7 @@ export function MainLayout() {
                           {account.nickname}
                         </p>
                         <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
-                          @{account.username}
+                          {account.email ?? `@${account.username}`}
                         </p>
                       </div>
                     </div>
