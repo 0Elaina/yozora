@@ -1,5 +1,29 @@
 # 复制为 backend/yozora-user/yozora-user-server/config/application-dev.yml（**/config/ 已忽略）
 
+spring:
+  mail:
+    # 示例 1: QQ 邮箱 SSL（端口 465，password 填邮箱授权码而非登录密码）
+    host: smtp.qq.com
+    port: 465
+    username: <YOUR_EMAIL@qq.com>
+    password: <YOUR_SMTP_AUTH_CODE>
+    default-encoding: UTF-8
+    properties:
+      mail:
+        smtp:
+          auth: true
+          ssl:
+            enable: true
+          connectiontimeout: 5000
+          timeout: 10000
+          writetimeout: 10000
+    # 示例 2: 本地 Mailpit 捕获收件箱（无需认证与 SSL）
+    # host: localhost
+    # port: 1025
+    # username: noreply@yozora.dev
+    # properties:
+    #   mail.smtp.auth: false
+
 yozora:
   auth:
     bootstrap-admin:
@@ -7,3 +31,7 @@ yozora:
       username: admin
       password: <CHANGE_ME_ADMIN_PASSWORD>
       nickname: 超级管理员
+    email-code:
+      # 可选，不填时默认复用 spring.mail.username
+      mail-from: <YOUR_EMAIL@qq.com>
+      mail-from-name: Yozora

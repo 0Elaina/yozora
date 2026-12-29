@@ -13,7 +13,8 @@ public record AuthProperties(
         @DefaultValue("10s") Duration refreshGraceTtl,
         @DefaultValue BootstrapAdmin bootstrapAdmin,
         @DefaultValue RefreshCookie refreshCookie,
-        @DefaultValue SessionCleanup sessionCleanup) {
+        @DefaultValue SessionCleanup sessionCleanup,
+        @DefaultValue EmailCode emailCode) {
 
     public record BootstrapAdmin(
             @DefaultValue("false") boolean enabled,
@@ -51,5 +52,15 @@ public record AuthProperties(
             @DefaultValue("0 0 4 * * *") String cron,
             @DefaultValue("7d") Duration retention,
             @DefaultValue("500") int batchSize) {
+    }
+
+    public record EmailCode(
+            @DefaultValue("6") int codeLength,
+            @DefaultValue("5m") Duration codeTtl,
+            @DefaultValue("60s") Duration cooldown,
+            @DefaultValue("5") int maxVerifyAttempts,
+            @DefaultValue("15") int dailyLimitPerEmail,
+            String mailFrom,
+            @DefaultValue("Yozora") String mailFromName) {
     }
 }

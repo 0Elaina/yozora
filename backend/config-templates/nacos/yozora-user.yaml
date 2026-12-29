@@ -42,3 +42,10 @@ yozora:
       cron: "0 0 4 * * *"
       retention: 7d
       batch-size: 500
+    email-code:
+      code-length: 6
+      code-ttl: 5m
+      cooldown: 60s
+      max-verify-attempts: 5
+      daily-limit-per-email: 15
+      mail-from-name: Yozora

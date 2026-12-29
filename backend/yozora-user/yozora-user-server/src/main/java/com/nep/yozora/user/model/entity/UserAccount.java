@@ -2,6 +2,8 @@ package com.nep.yozora.user.model.entity;
 
 import java.time.OffsetDateTime;
 
+import org.springframework.util.StringUtils;
+
 import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
@@ -28,6 +30,7 @@ public class UserAccount {
 
     private AccountType accountType;
     private String username;
+    private String email;
     private String nickname;
     private Long avatarFileId;
     private String avatarObjectKey;
@@ -41,6 +44,10 @@ public class UserAccount {
 
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private OffsetDateTime updatedAt;
+
+    public boolean hasPassword() {
+        return StringUtils.hasText(passwordHash);
+    }
 
     public UserSummaryDTO toSummaryDTO(String resolvedAvatarUrl) {
         return UserSummaryDTO.builder()

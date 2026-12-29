@@ -74,6 +74,7 @@ class AuthSessionServiceImplTest {
                 Duration.ofSeconds(10),
                 null,
                 null,
+                null,
                 null);
         authSessionService = new AuthSessionServiceImpl(
                 authSessionMapper, jwtTokenCodec, fileUrlResolver, redisHelper, properties);
