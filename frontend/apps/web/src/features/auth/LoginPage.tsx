@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { AuthLayout } from "@/layouts/AuthLayout";
 import { LoginForm } from "./components/LoginForm";
+import { OAuthButtons } from "./components/OAuthButtons";
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -21,15 +22,18 @@ export function LoginPage() {
           navigate(redirectTarget, { replace: true });
         }}
         footer={
-          <p className="pt-2 text-center text-sm text-muted-foreground">
-            没有账号？{" "}
-            <Link
-              to={registerLink}
-              className="font-medium text-primary underline-offset-4 hover:underline"
-            >
-              注册
-            </Link>
-          </p>
+          <div className="space-y-4">
+            <OAuthButtons redirectPath={redirectTarget} />
+            <p className="pt-1 text-center text-sm text-muted-foreground">
+              没有账号？{" "}
+              <Link
+                to={registerLink}
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                注册
+              </Link>
+            </p>
+          </div>
         }
       />
     </AuthLayout>
