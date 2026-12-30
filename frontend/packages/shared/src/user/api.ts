@@ -50,10 +50,14 @@ export interface UpdateUserProfileParams {
   birthday: string | null;
 }
 
-export interface UpdateEmailParams {
+export interface SecurityReauthParams {
+  currentPassword?: string;
+  verificationCode?: string;
+}
+
+export interface UpdateEmailParams extends SecurityReauthParams {
   email: string;
   code: string;
-  currentPassword?: string;
 }
 
 export interface AuthSession {
@@ -130,6 +134,9 @@ export function createWebUserApi(client: HttpClient) {
     changePassword(params: ChangePasswordParams): Promise<void> {
       return client.put<void>("/users/me/password", params);
     },
+    sendSecurityVerificationCode(): Promise<void> {
+      return client.post<void>("/users/me/security/code", {});
+    },
     sendBindEmailCode(email: string): Promise<void> {
       return client.post<void>("/users/me/email/code", { email });
     },
@@ -141,19 +148,23 @@ export function createWebUserApi(client: HttpClient) {
     },
     authorizeBindOAuth(
       provider: OAuthProvider,
-      currentPassword?: string,
+      reauth?: SecurityReauthParams,
     ): Promise<OAuthAuthorizePayload> {
       return client.post<OAuthAuthorizePayload>(
         `/users/me/oauth/${toOAuthProviderSlug(provider)}/authorize`,
-        currentPassword ? { currentPassword } : {},
+        reauth ?? {},
       );
     },
     completeBindOAuth(ticket: string): Promise<OAuthIdentity> {
       return client.post<OAuthIdentity>("/users/me/oauth/complete", { ticket });
     },
-    unbindOAuth(provider: OAuthProvider): Promise<void> {
-      return client.delete<void>(
-        `/users/me/oauth/${toOAuthProviderSlug(provider)}`,
+    unbindOAuth(
+      provider: OAuthProvider,
+      reauth?: SecurityReauthParams,
+    ): Promise<void> {
+      return client.post<void>(
+        `/users/me/oauth/${toOAuthProviderSlug(provider)}/unbind`,
+        reauth ?? {},
       );
     },
     listSessions(): Promise<AuthSession[]> {

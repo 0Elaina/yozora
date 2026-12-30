@@ -4,7 +4,7 @@ import {
   applyApiFieldErrors,
   createUpdateEmailFormSchema,
   getErrorMessage,
-  type UpdateEmailWithPasswordFormValues,
+  type UpdateEmailSecurityFormValues,
   type UserProfile,
 } from "@yozora/shared";
 import { Alert, AlertDescription } from "@yozora/ui/components/alert";
@@ -41,13 +41,19 @@ function EmailBindingForm({
 }: EmailBindingFormProps) {
   const [formError, setFormError] = useState<string | null>(null);
 
-  const form = useForm<UpdateEmailWithPasswordFormValues>({
+  const form = useForm<UpdateEmailSecurityFormValues>({
     resolver: zodResolver(createUpdateEmailFormSchema(hasPassword)),
     defaultValues: {
       currentPassword: "",
+      verificationCode: "",
       email: "",
       code: "",
     },
+  });
+
+  const sendSecurityCodeMutation = useMutation({
+    meta: { silentError: true },
+    mutationFn: () => webUserApi.sendSecurityVerificationCode(),
   });
 
   const sendCodeMutation = useMutation({
@@ -57,7 +63,7 @@ function EmailBindingForm({
 
   const updateEmailMutation = useMutation({
     meta: { silentError: true },
-    mutationFn: async (values: UpdateEmailWithPasswordFormValues) => {
+    mutationFn: async (values: UpdateEmailSecurityFormValues) => {
       const ownerAccountId = webAuthStore.getState().account?.id ?? null;
       const normalizedEmail = values.email.trim().toLowerCase();
       await webUserApi.updateEmail({
@@ -66,12 +72,20 @@ function EmailBindingForm({
         ...(hasPassword && values.currentPassword
           ? { currentPassword: values.currentPassword }
           : {}),
+        ...(!hasPassword && values.verificationCode
+          ? { verificationCode: values.verificationCode.trim() }
+          : {}),
       });
       return { ownerAccountId, normalizedEmail };
     },
     onSuccess({ ownerAccountId, normalizedEmail }) {
       setFormError(null);
-      form.reset({ currentPassword: "", email: "", code: "" });
+      form.reset({
+        currentPassword: "",
+        verificationCode: "",
+        email: "",
+        code: "",
+      });
       const current = webAuthStore.getState().account;
       if (current && current.id === ownerAccountId) {
         webAuthStore.getState().setAccount({
@@ -94,7 +108,8 @@ function EmailBindingForm({
         if (
           field === "email" ||
           field === "code" ||
-          field === "currentPassword"
+          field === "currentPassword" ||
+          field === "verificationCode"
         ) {
           form.setError(field, { message });
         }
@@ -104,6 +119,18 @@ function EmailBindingForm({
       }
     },
   });
+
+  const handleSendSecurityCode = async (): Promise<boolean> => {
+    setFormError(null);
+    try {
+      await sendSecurityCodeMutation.mutateAsync();
+      toast.success("安全验证码已发送至当前绑定邮箱，请查收");
+      return true;
+    } catch (error) {
+      setFormError(getErrorMessage(error, "发送安全验证码失败"));
+      return false;
+    }
+  };
 
   const handleSendCode = async (): Promise<boolean> => {
     setFormError(null);
@@ -137,7 +164,7 @@ function EmailBindingForm({
         </Alert>
       )}
 
-      {hasPassword && (
+      {hasPassword ? (
         <div className="space-y-1.5">
           <Label htmlFor="web-bind-current-password">当前登录密码</Label>
           <PasswordInput
@@ -154,6 +181,16 @@ function EmailBindingForm({
             </p>
           )}
         </div>
+      ) : (
+        <EmailCodeField
+          id="web-bind-verification-code"
+          label="当前邮箱安全验证码"
+          error={form.formState.errors.verificationCode?.message}
+          inputProps={form.register("verificationCode")}
+          sending={sendSecurityCodeMutation.isPending}
+          disabled={updateEmailMutation.isPending}
+          onSendCode={handleSendSecurityCode}
+        />
       )}
 
       <div className="space-y-1.5">

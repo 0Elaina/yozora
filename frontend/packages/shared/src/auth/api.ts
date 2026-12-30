@@ -78,6 +78,7 @@ export interface ResetPasswordParams {
 
 export interface ChangePasswordParams {
   currentPassword?: string;
+  verificationCode?: string;
   newPassword: string;
 }
 

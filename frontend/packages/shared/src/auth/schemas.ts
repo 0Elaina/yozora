@@ -101,6 +101,9 @@ export function createUpdateEmailFormSchema(requireCurrentPassword: boolean) {
     currentPassword: requireCurrentPassword
       ? passwordLoginSchema
       : z.string().max(128, "当前密码长度不能超过 128 个字符"),
+    verificationCode: requireCurrentPassword
+      ? z.string().max(6, "安全验证码长度不能超过 6 位")
+      : emailCodeSchema,
     email: emailSchema,
     code: emailCodeSchema,
   });
@@ -108,6 +111,7 @@ export function createUpdateEmailFormSchema(requireCurrentPassword: boolean) {
 
 export const setInitialPasswordFormSchema = z
   .object({
+    verificationCode: emailCodeSchema,
     newPassword: passwordNewSchema,
     confirmPassword: z.string().min(1, "请再次输入新密码"),
   })
@@ -139,6 +143,9 @@ export type ResetPasswordFormValues = z.infer<typeof resetPasswordFormSchema>;
 export type UpdateEmailFormValues = z.infer<typeof updateEmailFormSchema>;
 export type UpdateEmailWithPasswordFormValues = z.infer<
   typeof updateEmailWithPasswordFormSchema
+>;
+export type UpdateEmailSecurityFormValues = z.infer<
+  ReturnType<typeof createUpdateEmailFormSchema>
 >;
 export type SetInitialPasswordFormValues = z.infer<
   typeof setInitialPasswordFormSchema

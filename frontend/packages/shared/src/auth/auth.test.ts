@@ -456,10 +456,18 @@ describe("auth schemas", () => {
     ).toBe(false);
     expect(
       setInitialPasswordFormSchema.safeParse({
+        verificationCode: "123456",
         newPassword: "InitPassword!1",
         confirmPassword: "InitPassword!1",
       }).success,
     ).toBe(true);
+    expect(
+      setInitialPasswordFormSchema.safeParse({
+        verificationCode: "",
+        newPassword: "InitPassword!1",
+        confirmPassword: "InitPassword!1",
+      }).success,
+    ).toBe(false);
   });
 
   it("拒绝新密码与当前密码相同", () => {
@@ -501,8 +509,11 @@ describe("auth schemas", () => {
     const webUser = createWebUserApi(client);
     await webAuth.authorizeOAuth("GITHUB", "/me/profile");
     await webAuth.exchangeOAuthTicket("ticket-123");
-    await webUser.authorizeBindOAuth("GOOGLE", "CurrentPass!1");
-    await webUser.authorizeBindOAuth("GITHUB");
+    await webUser.sendSecurityVerificationCode();
+    await webUser.authorizeBindOAuth("GOOGLE", {
+      currentPassword: "CurrentPass!1",
+    });
+    await webUser.unbindOAuth("GITHUB", { verificationCode: "123456" });
 
     expect(calls).toEqual([
       {
@@ -520,13 +531,18 @@ describe("auth schemas", () => {
       },
       {
         method: "post",
+        url: "/users/me/security/code",
+        data: JSON.stringify({}),
+      },
+      {
+        method: "post",
         url: "/users/me/oauth/google/authorize",
         data: JSON.stringify({ currentPassword: "CurrentPass!1" }),
       },
       {
         method: "post",
-        url: "/users/me/oauth/github/authorize",
-        data: JSON.stringify({}),
+        url: "/users/me/oauth/github/unbind",
+        data: JSON.stringify({ verificationCode: "123456" }),
       },
     ]);
   });

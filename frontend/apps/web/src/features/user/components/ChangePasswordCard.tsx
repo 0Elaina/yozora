@@ -19,6 +19,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
+import { EmailCodeField } from "@/features/auth/components/EmailCodeField";
 import { PasswordStrengthBar } from "@/features/auth/components/PasswordStrengthBar";
 import {
   useWebAuth,
@@ -171,14 +172,21 @@ function UpdateExistingPasswordForm({ onCancel }: { onCancel: () => void }) {
 
 function SetInitialPasswordForm({ onCancel }: { onCancel: () => void }) {
   const navigate = useNavigate();
+  const currentEmail = useWebAuth((state) => state.account?.email ?? null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const form = useForm<SetInitialPasswordFormValues>({
     resolver: zodResolver(setInitialPasswordFormSchema),
     defaultValues: {
+      verificationCode: "",
       newPassword: "",
       confirmPassword: "",
     },
+  });
+
+  const sendCodeMutation = useMutation({
+    meta: { silentError: true },
+    mutationFn: () => webUserApi.sendSecurityVerificationCode(),
   });
 
   const passwordMutation = useMutation({
@@ -190,6 +198,7 @@ function SetInitialPasswordForm({ onCancel }: { onCancel: () => void }) {
         sessionEpoch: state.sessionEpoch,
       };
       await webUserApi.changePassword({
+        verificationCode: values.verificationCode.trim(),
         newPassword: values.newPassword,
       });
       return snapshot;
@@ -209,7 +218,7 @@ function SetInitialPasswordForm({ onCancel }: { onCancel: () => void }) {
     },
     onError(error) {
       const mapped = applyApiFieldErrors(error, (field, message) => {
-        if (field === "newPassword") {
+        if (field === "verificationCode" || field === "newPassword") {
           form.setError(field, { message });
         }
       });
@@ -218,6 +227,18 @@ function SetInitialPasswordForm({ onCancel }: { onCancel: () => void }) {
       }
     },
   });
+
+  const handleSendCode = async (): Promise<boolean> => {
+    setPasswordError(null);
+    try {
+      await sendCodeMutation.mutateAsync();
+      toast.success("安全验证码已发送至当前绑定邮箱，请查收");
+      return true;
+    } catch (error) {
+      setPasswordError(getErrorMessage(error, "发送安全验证码失败"));
+      return false;
+    }
+  };
 
   const handleSubmit = form.handleSubmit((values) => {
     setPasswordError(null);
@@ -238,6 +259,23 @@ function SetInitialPasswordForm({ onCancel }: { onCancel: () => void }) {
           <AlertDescription>{passwordError}</AlertDescription>
         </Alert>
       )}
+
+      {currentEmail && (
+        <p className="text-xs text-muted-foreground">
+          首次设置密码前，请先验证当前绑定邮箱{" "}
+          <span className="font-mono text-foreground">{currentEmail}</span>
+        </p>
+      )}
+
+      <EmailCodeField
+        id="web-init-verification-code"
+        label="当前邮箱安全验证码"
+        error={form.formState.errors.verificationCode?.message}
+        inputProps={form.register("verificationCode")}
+        sending={sendCodeMutation.isPending}
+        disabled={passwordMutation.isPending}
+        onSendCode={handleSendCode}
+      />
 
       <div className="space-y-1.5">
         <Label htmlFor="web-init-new-password">登录密码</Label>
