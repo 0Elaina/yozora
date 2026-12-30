@@ -149,7 +149,7 @@
 
 ## POST /api/v1/users/me/email/code
 
-普通用户向待绑定或待更换的新邮箱发送 6 位一次性验证码（前置校验新邮箱与当前邮箱不同且未被其他普通用户占用；网关配置独立低频限流）。
+普通用户向待绑定或待更换的新邮箱发送 6 位一次性验证码（校验当前会话未吊销、新邮箱与当前邮箱不同且未被其他普通用户占用；验证码绑定发起账号 ID 防跨账号核销；网关配置独立低频限流）。
 
 **请求参数**
 
@@ -182,7 +182,7 @@
 
 ## PUT /api/v1/users/me/email
 
-普通用户校验新邮箱一次性验证码并绑定或更换邮箱（行锁防并发冲突，捕获唯一索引冲突返回 `EMAIL_ALREADY_EXISTS`）。
+普通用户绑定或更换邮箱（校验当前会话未吊销；已有密码账号须同步校验 `currentPassword`，无密码账号免填；核销绑定发起账号 ID 的新邮箱验证码后在行锁与原邮箱条件下落库，唯一索引冲突返回 `EMAIL_ALREADY_EXISTS`）。
 
 **请求参数**
 
@@ -190,6 +190,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `email` | `string` | `body` | ✅ | 新邮箱地址，最大 255 字符 |
 | `code` | `string` | `body` | ✅ | 6 位数字一次性邮箱验证码（`BIND_EMAIL` 用途） |
+| `currentPassword` | `string` | `body` | ❌ | 当前登录密码，最大 128 字符；账号已有密码时必填，无密码账号可留空 |
 
 **响应示例**
 
@@ -204,7 +205,7 @@
 
 | 状态码 | 错误码 |
 | :--- | :--- |
-| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` / `EMAIL_UNCHANGED` / `EMAIL_CODE_INVALID` |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` / `INVALID_CURRENT_PASSWORD` / `EMAIL_UNCHANGED` / `EMAIL_CODE_INVALID` |
 | `401` | `UNAUTHORIZED` |
 | `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
 | `404` | `USER_NOT_FOUND` |
@@ -215,7 +216,7 @@
 
 ## PUT /api/v1/users/me/password
 
-普通用户修改或首次设置登录密码（已有密码账号须校验 `currentPassword`，无密码账号允许留空完成首设），并在同一事务中全量吊销本人全部活跃登录会话，同时清除 C 端刷新令牌 Cookie（前端需清理本地访问令牌并重新登录）。
+普通用户修改或首次设置登录密码（校验当前会话未吊销；已有密码账号须校验 `currentPassword`，无密码账号允许留空完成首设），并在同一事务中全量吊销本人全部活跃登录会话，同时清除 C 端刷新令牌 Cookie（前端需清理本地访问令牌并重新登录）。
 
 **请求参数**
 

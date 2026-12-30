@@ -25,7 +25,7 @@
 
 ## POST /api/v1/auth/email-codes
 
-发送公开场景一次性 6 位邮箱验证码（内置 60 秒冷却、单邮箱 UTC 日上限与网关独立低频 IP 限流；`REGISTER` 要求邮箱未注册，`LOGIN`/`RESET_PASSWORD` 要求邮箱已注册且账号处于 `ACTIVE` 状态）。
+发送公开场景一次性 6 位邮箱验证码（内置 60 秒冷却、单邮箱 UTC 日上限与网关独立低频 IP 限流；`REGISTER` 要求邮箱未注册并返回明确冲突，`LOGIN`/`RESET_PASSWORD` 采用分层防枚举策略，未注册或非 `ACTIVE` 账号静默受理且不发信）。
 
 **请求参数**
 
@@ -48,8 +48,6 @@
 | 状态码 | 错误码 |
 | :--- | :--- |
 | `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
-| `403` | `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
-| `404` | `EMAIL_NOT_REGISTERED` |
 | `409` | `EMAIL_ALREADY_EXISTS` |
 | `429` | `EMAIL_CODE_TOO_FREQUENT` / `EMAIL_CODE_DAILY_LIMIT` / `TOO_MANY_REQUESTS` |
 | `503` | `EMAIL_SEND_FAILED` |
@@ -155,7 +153,7 @@
 
 ## POST /api/v1/auth/login/email-code
 
-普通用户凭已注册邮箱与一次性验证码免密登录（校验账号处于 `ACTIVE` 状态，受防爆破守卫保护，按 `refreshTokenMode` 下发刷新令牌）。
+普通用户凭已注册邮箱与一次性验证码免密登录（验证码绑定签发时账号 ID，未注册或验证码错误统一返回 `EMAIL_CODE_INVALID`，核销通过后再校验 `ACTIVE` 状态并以邮箱为条件更新登录时间，受防爆破守卫保护，按 `refreshTokenMode` 下发刷新令牌）。
 
 **请求参数**
 
@@ -196,14 +194,13 @@
 | :--- | :--- |
 | `400` | `VALIDATION_FAILED` / `BAD_REQUEST` / `EMAIL_CODE_INVALID` |
 | `403` | `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
-| `404` | `EMAIL_NOT_REGISTERED` |
 | `429` | `LOGIN_ATTEMPTS_EXCEEDED` / `TOO_MANY_REQUESTS` |
 
 ---
 
 ## POST /api/v1/auth/password/reset
 
-普通用户忘记密码时凭已注册邮箱与一次性验证码重置登录密码，并全量吊销活跃登录会话及清除刷新令牌 Cookie。
+普通用户忘记密码时凭已注册邮箱与一次性验证码重置登录密码（验证码绑定签发时账号 ID，未注册或验证码错误统一返回 `EMAIL_CODE_INVALID`，核销通过后再校验 `ACTIVE` 状态并以邮箱为条件更新密码），并全量吊销活跃登录会话及清除刷新令牌 Cookie。
 
 **请求参数**
 
@@ -228,7 +225,6 @@
 | :--- | :--- |
 | `400` | `VALIDATION_FAILED` / `BAD_REQUEST` / `EMAIL_CODE_INVALID` |
 | `403` | `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
-| `404` | `EMAIL_NOT_REGISTERED` |
 | `429` | `TOO_MANY_REQUESTS` |
 
 ---
