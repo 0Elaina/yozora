@@ -62,6 +62,15 @@ export function createUserColumns({
       },
     },
     {
+      accessorKey: "email",
+      header: "邮箱",
+      cell: ({ row }) => (
+        <span className="font-mono text-xs text-muted-foreground">
+          {row.original.email ?? "未绑定"}
+        </span>
+      ),
+    },
+    {
       accessorKey: "status",
       header: "状态",
       cell: ({ row }) => <UserStatusBadge status={row.original.status} />,

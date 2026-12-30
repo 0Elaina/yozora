@@ -103,4 +103,33 @@ class JwtAuthGlobalFilterTest {
         assertThat(forwarded[0].getRequest().getHeaders().getFirst(AuthHeaders.ACCOUNT_ROLE)).isEqualTo("SUPER_ADMIN");
         assertThat(forwarded[0].getRequest().getHeaders().getFirst(AuthHeaders.INTERNAL_TOKEN)).isNull();
     }
+
+    @Test
+    void filterAllowsPublicEmailAuthPathsAndStripsSpoofedHeaders() {
+        for (String path : new String[] {
+                "/api/v1/auth/email-codes",
+                "/api/v1/auth/login/email-code",
+                "/api/v1/auth/password/reset" }) {
+            MockServerHttpRequest request = MockServerHttpRequest
+                    .post(path)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token")
+                    .header(AuthHeaders.ACCOUNT_ID, "999")
+                    .header(AuthHeaders.INTERNAL_TOKEN, "spoofed")
+                    .build();
+            MockServerWebExchange exchange = MockServerWebExchange.from(request);
+
+            final ServerWebExchange[] forwarded = new ServerWebExchange[1];
+            GatewayFilterChain chain = mutated -> {
+                forwarded[0] = mutated;
+                return Mono.empty();
+            };
+
+            filter.filter(exchange, chain).block();
+
+            assertThat(forwarded[0]).isNotNull();
+            assertThat(forwarded[0].getRequest().getHeaders().getFirst(AuthHeaders.ACCOUNT_ID)).isNull();
+            assertThat(forwarded[0].getRequest().getHeaders().getFirst(AuthHeaders.INTERNAL_TOKEN)).isNull();
+        }
+        verify(jwtTokenCodec, never()).verifyAccessToken(any());
+    }
 }

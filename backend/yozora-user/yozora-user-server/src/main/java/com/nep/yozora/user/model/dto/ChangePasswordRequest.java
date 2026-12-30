@@ -5,10 +5,9 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
- * 用户修改登录密码请求
+ * 用户修改或首次设置登录密码请求（已有密码时 currentPassword 必填，无密码账号首次设密可留空）
  */
 public record ChangePasswordRequest(
-        @NotBlank(message = "当前密码不能为空")
         @Size(max = 128, message = "当前密码长度不能超过 128 个字符")
         String currentPassword,
 

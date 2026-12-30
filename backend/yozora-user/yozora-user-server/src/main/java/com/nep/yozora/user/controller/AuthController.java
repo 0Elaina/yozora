@@ -22,9 +22,12 @@ import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.response.ApiResponse;
 import com.nep.yozora.user.api.constants.UserApiCode;
+import com.nep.yozora.user.model.dto.EmailCodeLoginRequest;
 import com.nep.yozora.user.model.dto.LoginRequest;
 import com.nep.yozora.user.model.dto.RefreshTokenRequest;
 import com.nep.yozora.user.model.dto.RegisterRequest;
+import com.nep.yozora.user.model.dto.ResetPasswordRequest;
+import com.nep.yozora.user.model.dto.SendEmailCodeRequest;
 import com.nep.yozora.user.model.enums.RefreshTokenMode;
 import com.nep.yozora.user.model.vo.AuthSessionVO;
 import com.nep.yozora.user.model.vo.AuthTokenVO;
@@ -51,72 +54,50 @@ public class AuthController {
     private final AuthSessionService authSessionService;
     private final AuthCookieHelper authCookieHelper;
 
-    /**
-     * 普通用户注册并签发认证令牌
-     *
-     * @param registerRequest 注册请求参数
-     * @param request         HTTP请求对象
-     * @param response        HTTP响应对象
-     * @return 包含认证令牌信息的统一响应
-     */
-    @Operation(summary = "普通用户注册")
+    @Operation(summary = "发送邮箱验证码（注册/登录/重置密码）")
+    @PostMapping("/email-codes")
+    public ApiResponse<Void> sendEmailCode(@Valid @RequestBody SendEmailCodeRequest request) {
+        authService.sendPublicEmailCode(request);
+        return ApiResponse.success();
+    }
+
+    @Operation(summary = "普通用户邮箱注册")
     @PostMapping("/register")
     public ApiResponse<AuthTokenVO> register(@Valid @RequestBody RegisterRequest registerRequest,
             HttpServletRequest request, HttpServletResponse response) {
-        // 执行用户注册并签发初始令牌对
         AuthTokenVO tokens = authService.registerUser(registerRequest, AuthRequestUtils.extractClient(request));
-
-        // Cookie模式下将刷新令牌写入响应Cookie并隐藏响应体中的刷新令牌
-        if (registerRequest.refreshTokenMode() == RefreshTokenMode.COOKIE) {
-            authCookieHelper.writeRefreshToken(
-                    response,
-                    AccountType.USER,
-                    tokens.refreshToken(),
-                    Duration.ofSeconds(tokens.refreshExpiresIn()));
-            return ApiResponse.success(tokens.hideRT());
-        }
-        return ApiResponse.success(tokens);
+        return respondWithTokens(tokens, registerRequest.refreshTokenMode(), response);
     }
 
-    /**
-     * 普通用户登录并签发认证令牌
-     *
-     * @param loginRequest 登录请求参数
-     * @param request      HTTP请求对象
-     * @param response     HTTP响应对象
-     * @return 包含认证令牌信息的统一响应
-     */
-    @Operation(summary = "普通用户登录")
+    @Operation(summary = "普通用户账号密码登录（支持邮箱或用户名）")
     @PostMapping("/login")
     public ApiResponse<AuthTokenVO> login(@Valid @RequestBody LoginRequest loginRequest, HttpServletRequest request,
             HttpServletResponse response) {
-        // 校验凭证并签发登录令牌对
-        AuthTokenVO tokens = authService.login(loginRequest, AccountType.USER, AuthRequestUtils.extractClient(request));
-        // Cookie模式下将刷新令牌写入响应Cookie并隐藏响应体中的刷新令牌
-        if (loginRequest.refreshTokenMode() == RefreshTokenMode.COOKIE) {
-            authCookieHelper.writeRefreshToken(
-                    response,
-                    AccountType.USER,
-                    tokens.refreshToken(),
-                    Duration.ofSeconds(tokens.refreshExpiresIn()));
-            return ApiResponse.success(tokens.hideRT());
-        }
-        return ApiResponse.success(tokens);
+        AuthTokenVO tokens = authService.loginUser(loginRequest, AuthRequestUtils.extractClient(request));
+        return respondWithTokens(tokens, loginRequest.refreshTokenMode(), response);
     }
 
-    /**
-     * 使用刷新令牌轮换签发新的认证令牌对
-     *
-     * @param refreshRequest 刷新令牌请求参数
-     * @param request        HTTP请求对象
-     * @param response       HTTP响应对象
-     * @return 包含新认证令牌的统一响应
-     */
+    @Operation(summary = "普通用户邮箱验证码登录")
+    @PostMapping("/login/email-code")
+    public ApiResponse<AuthTokenVO> loginByEmailCode(@Valid @RequestBody EmailCodeLoginRequest loginRequest,
+            HttpServletRequest request, HttpServletResponse response) {
+        AuthTokenVO tokens = authService.loginByEmailCode(loginRequest, AuthRequestUtils.extractClient(request));
+        return respondWithTokens(tokens, loginRequest.refreshTokenMode(), response);
+    }
+
+    @Operation(summary = "忘记密码邮箱验证码重置")
+    @PostMapping("/password/reset")
+    public ApiResponse<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest resetRequest,
+            HttpServletResponse response) {
+        authService.resetPassword(resetRequest);
+        authCookieHelper.clearRefreshToken(response, AccountType.USER);
+        return ApiResponse.success();
+    }
+
     @Operation(summary = "刷新访问令牌")
     @PostMapping(value = "/refresh", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ApiResponse<AuthTokenVO> refresh(@Valid @RequestBody RefreshTokenRequest refreshRequest,
             HttpServletRequest request, HttpServletResponse response) {
-        // JSON模式下直接校验请求体中的刷新令牌并轮换返回完整令牌对
         if (refreshRequest.refreshTokenMode() == RefreshTokenMode.JSON) {
             if (!StringUtils.hasText(refreshRequest.refreshToken())) {
                 throw new BusinessException(ApiCode.BAD_REQUEST, "刷新令牌不能为空");
@@ -126,14 +107,12 @@ public class AuthController {
                             AuthRequestUtils.extractClient(request)));
         }
 
-        // Cookie模式下读取刷新令牌，缺失时清除Cookie并抛出异常
         String refreshToken = authCookieHelper.readRefreshToken(request, AccountType.USER);
         if (!StringUtils.hasText(refreshToken)) {
             authCookieHelper.clearRefreshToken(response, AccountType.USER);
             throw new BusinessException(UserApiCode.REFRESH_TOKEN_INVALID);
         }
 
-        // 执行令牌轮换，鉴权失败或被禁止时同步清除客户端Cookie
         AuthTokenVO tokens;
         try {
             tokens = authService.refresh(refreshToken, AccountType.USER, AuthRequestUtils.extractClient(request));
@@ -145,7 +124,6 @@ public class AuthController {
             throw ex;
         }
 
-        // 将轮换后的新刷新令牌回写Cookie并隐藏响应体中的刷新令牌
         authCookieHelper.writeRefreshToken(
                 response,
                 AccountType.USER,
@@ -154,64 +132,50 @@ public class AuthController {
         return ApiResponse.success(tokens.hideRT());
     }
 
-    /**
-     * 退出当前登录会话并吊销对应刷新令牌
-     *
-     * @param refreshRequest 刷新令牌请求参数
-     * @param request        HTTP请求对象
-     * @param response       HTTP响应对象
-     * @return 空数据的统一成功响应
-     */
     @Operation(summary = "退出当前登录会话")
     @PostMapping(value = "/logout", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ApiResponse<Void> logout(@Valid @RequestBody RefreshTokenRequest refreshRequest, HttpServletRequest request,
             HttpServletResponse response) {
-        // JSON模式下按请求体中的刷新令牌吊销会话
         if (refreshRequest.refreshTokenMode() == RefreshTokenMode.JSON) {
             authSessionService.logoutByRefreshToken(refreshRequest.refreshToken(), AccountType.USER);
             return ApiResponse.success();
         }
 
-        // 读取Cookie中的刷新令牌执行吊销并清除客户端Cookie
         String refreshToken = authCookieHelper.readRefreshToken(request, AccountType.USER);
         authSessionService.logoutByRefreshToken(refreshToken, AccountType.USER);
         authCookieHelper.clearRefreshToken(response, AccountType.USER);
         return ApiResponse.success();
     }
 
-    /**
-     * 查询当前登录用户的活跃会话列表
-     *
-     * @param request HTTP请求对象
-     * @return 当前用户的活跃会话视图列表响应
-     */
     @Operation(summary = "查询当前用户的活跃登录会话")
     @GetMapping("/sessions")
     public ApiResponse<List<AuthSessionVO>> listSessions(HttpServletRequest request) {
-        // 获取当前认证用户并结合请求中的会话ID查询活跃会话
         AuthAccount currentUser = AuthContext.requireUser();
         return ApiResponse.success(
                 authSessionService.listActiveSessions(currentUser, AuthRequestUtils.parseCurrentSessionId(request)));
     }
 
-    /**
-     * 吊销当前用户本人名下的指定登录会话
-     *
-     * @param sessionId 待吊销的会话主键
-     * @param request   HTTP请求对象
-     * @param response  HTTP响应对象
-     * @return 空数据的统一成功响应
-     */
     @Operation(summary = "吊销本人指定登录会话")
     @DeleteMapping("/sessions/{sessionId}")
     public ApiResponse<Void> revokeSession(@PathVariable @Positive(message = "会话 ID 必须大于 0") Long sessionId,
             HttpServletRequest request, HttpServletResponse response) {
-        // 校验会话归属当前用户并执行吊销
         authSessionService.revokeOwnedSession(AuthContext.requireUser(), sessionId);
-        // 若吊销的是当前所在会话则同步清除刷新令牌Cookie
         if (sessionId.equals(AuthRequestUtils.parseCurrentSessionId(request))) {
             authCookieHelper.clearRefreshToken(response, AccountType.USER);
         }
         return ApiResponse.success();
+    }
+
+    private ApiResponse<AuthTokenVO> respondWithTokens(
+            AuthTokenVO tokens, RefreshTokenMode mode, HttpServletResponse response) {
+        if (mode == RefreshTokenMode.COOKIE) {
+            authCookieHelper.writeRefreshToken(
+                    response,
+                    AccountType.USER,
+                    tokens.refreshToken(),
+                    Duration.ofSeconds(tokens.refreshExpiresIn()));
+            return ApiResponse.success(tokens.hideRT());
+        }
+        return ApiResponse.success(tokens);
     }
 }

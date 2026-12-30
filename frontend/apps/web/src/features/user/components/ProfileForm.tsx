@@ -24,6 +24,7 @@ import {
 import { Textarea } from "@yozora/ui/components/textarea";
 import { Loader2 } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import { webAuthStore, webQueryClient, webUserApi } from "@/lib/client";
 
@@ -125,10 +126,18 @@ export function ProfileForm({
     >
       <fieldset disabled={updateMutation.isPending} className="space-y-5">
         <div className="space-y-1.5">
-          <Label htmlFor="profile-username">用户名</Label>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="profile-email">绑定邮箱</Label>
+            <Link
+              to="/me/security"
+              className="text-xs text-primary underline-offset-4 hover:underline"
+            >
+              {profile.email ? "更换邮箱" : "去绑定"}
+            </Link>
+          </div>
           <Input
-            id="profile-username"
-            value={profile.username}
+            id="profile-email"
+            value={profile.email ?? "未绑定"}
             disabled
             className="font-mono"
           />

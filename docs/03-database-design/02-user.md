@@ -14,11 +14,12 @@
 | :--- | :--- | :--- | :--- |
 | `id` | `BIGINT` | `PK` | 主键 ID（应用层雪花算法生成） |
 | `account_type` | `VARCHAR(32)` | `NOT NULL` | 账号类型：`USER`=普通用户，`ADMIN`=管理员 |
-| `username` | `VARCHAR(64)` | `NOT NULL` | 登录用户名（注册业务校验上限 40，库层放宽至 64 兜底） |
-| `nickname` | `VARCHAR(64)` | `NOT NULL` | 展示昵称（注册业务校验上限 48，缺省取用户名） |
+| `username` | `VARCHAR(64)` | `NOT NULL` | 内部唯一登录用户名（C 端邮箱注册由服务端自动生成，管理员与历史账号支持用户名登录） |
+| `email` | `VARCHAR(255)` | — | 绑定邮箱（小写归一化存储，可空；同 `account_type` 下非空唯一） |
+| `nickname` | `VARCHAR(64)` | `NOT NULL` | 展示昵称（注册业务校验上限 48，缺省取邮箱前缀） |
 | `avatar_file_id` | `BIGINT` | — | 头像文件资产 ID（逻辑关联 `yozora-file`，可空） |
 | `avatar_object_key` | `VARCHAR(512)` | — | 头像对象相对路径（可空，对外返回时由 `FileUrlResolver` 拼接公开前缀） |
-| `password_hash` | `VARCHAR(255)` | `NOT NULL` | 带算法前缀的密码哈希（`DelegatingPasswordEncoder`，默认 `{bcrypt}`） |
+| `password_hash` | `VARCHAR(255)` | — | 带算法前缀的密码哈希（`DelegatingPasswordEncoder`，默认 `{bcrypt}`；允许为空以兼容后续无密码 OAuth 账号） |
 | `role` | `VARCHAR(32)` | `NOT NULL` | 角色编码：`USER`=普通用户，`ADMIN`=普通管理员，`SUPER_ADMIN`=超级管理员 |
 | `status` | `VARCHAR(32)` | `NOT NULL` | 账号状态：`ACTIVE`=正常，`BANNED`=封禁，`DISABLED`=停用 |
 | `last_login_at` | `TIMESTAMPTZ` | — | 最近登录时间（UTC） |
@@ -29,7 +30,8 @@
 
 | 索引名 | 类型 | 字段 | 理由 |
 | :--- | :--- | :--- | :--- |
-| `uk_user_accounts_type_username` | 唯一约束 | `(account_type, username)` | 登录按端与用户名精准查询 + 保证同端用户名唯一 |
+| `uk_user_accounts_type_username` | 唯一约束 | `(account_type, username)` | 按端与用户名精准查询 + 保证同端用户名唯一 |
+| `uk_user_accounts_type_email` | 部分唯一索引 | `(account_type, email) WHERE email IS NOT NULL` | 邮箱注册/登录/找回密码与换绑精准查重 + 保证同端非空邮箱唯一 |
 | `idx_user_accounts_type_status_created` | 普通索引 | `(account_type, status, created_at DESC)` | 支撑管理端按账号类型与状态分页列表按创建时间倒序展示 |
 
 **关系**
@@ -47,10 +49,11 @@ CREATE TABLE user_accounts (
     id BIGINT PRIMARY KEY,
     account_type VARCHAR(32) NOT NULL,
     username VARCHAR(64) NOT NULL,
+    email VARCHAR(255),
     nickname VARCHAR(64) NOT NULL,
     avatar_file_id BIGINT,
     avatar_object_key VARCHAR(512),
-    password_hash VARCHAR(255) NOT NULL,
+    password_hash VARCHAR(255),
     role VARCHAR(32) NOT NULL,
     status VARCHAR(32) NOT NULL,
     last_login_at TIMESTAMPTZ,
@@ -58,11 +61,13 @@ CREATE TABLE user_accounts (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uk_user_accounts_type_username UNIQUE (account_type, username)
 );
+CREATE UNIQUE INDEX uk_user_accounts_type_email ON user_accounts (account_type, email) WHERE email IS NOT NULL;
 CREATE INDEX idx_user_accounts_type_status_created ON user_accounts (account_type, status, created_at DESC);
 COMMENT ON TABLE user_accounts IS '统一账号表';
 COMMENT ON COLUMN user_accounts.id IS '主键 ID (雪花算法)';
 COMMENT ON COLUMN user_accounts.account_type IS '账号类型';
 COMMENT ON COLUMN user_accounts.username IS '登录用户名';
+COMMENT ON COLUMN user_accounts.email IS '绑定邮箱 (小写归一化)';
 COMMENT ON COLUMN user_accounts.nickname IS '展示昵称';
 COMMENT ON COLUMN user_accounts.avatar_file_id IS '头像文件 ID';
 COMMENT ON COLUMN user_accounts.avatar_object_key IS '头像对象相对路径';

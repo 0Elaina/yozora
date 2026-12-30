@@ -14,7 +14,7 @@ export function RegisterPage() {
     : "/login";
 
   return (
-    <AuthLayout title="注册">
+    <AuthLayout title="创建账号" description="验证邮箱后即可开启你的追番记录">
       <RegisterForm
         onSuccess={() => {
           toast.success("注册成功");

@@ -15,8 +15,29 @@ public final class UserApiCode {
     public static final ApiCode USERNAME_ALREADY_EXISTS = new ApiCode(
             HttpStatus.CONFLICT, "USERNAME_ALREADY_EXISTS", "用户名已被占用");
 
+    public static final ApiCode EMAIL_ALREADY_EXISTS = new ApiCode(
+            HttpStatus.CONFLICT, "EMAIL_ALREADY_EXISTS", "邮箱已被占用");
+
+    public static final ApiCode EMAIL_NOT_REGISTERED = new ApiCode(
+            HttpStatus.NOT_FOUND, "EMAIL_NOT_REGISTERED", "该邮箱尚未注册");
+
+    public static final ApiCode EMAIL_CODE_INVALID = new ApiCode(
+            HttpStatus.BAD_REQUEST, "EMAIL_CODE_INVALID", "邮箱验证码错误或已过期");
+
+    public static final ApiCode EMAIL_CODE_TOO_FREQUENT = new ApiCode(
+            HttpStatus.TOO_MANY_REQUESTS, "EMAIL_CODE_TOO_FREQUENT", "验证码发送过于频繁，请稍后再试");
+
+    public static final ApiCode EMAIL_CODE_DAILY_LIMIT = new ApiCode(
+            HttpStatus.TOO_MANY_REQUESTS, "EMAIL_CODE_DAILY_LIMIT", "今日验证码发送次数已达上限，请明天再试");
+
+    public static final ApiCode EMAIL_SEND_FAILED = new ApiCode(
+            HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_SEND_FAILED", "验证码邮件发送失败，请稍后重试");
+
+    public static final ApiCode EMAIL_UNCHANGED = new ApiCode(
+            HttpStatus.BAD_REQUEST, "EMAIL_UNCHANGED", "新邮箱不能与当前邮箱相同");
+
     public static final ApiCode INVALID_CREDENTIALS = new ApiCode(
-            HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "用户名或密码错误");
+            HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "账号或密码错误");
 
     public static final ApiCode ACCOUNT_BANNED = new ApiCode(
             HttpStatus.FORBIDDEN, "ACCOUNT_BANNED", "账号已被封禁");

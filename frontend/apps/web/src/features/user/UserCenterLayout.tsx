@@ -38,7 +38,7 @@ export function UserCenterLayout() {
                 {account.nickname}
               </p>
               <p className="truncate font-mono text-xs text-muted-foreground">
-                @{account.username}
+                {account.email ?? `@${account.username}`}
               </p>
             </div>
           </div>

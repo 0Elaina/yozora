@@ -27,6 +27,7 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 
 import com.nep.yozora.common.core.context.AccountType;
 import com.nep.yozora.common.core.exception.BusinessException;
+import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.jwt.JwtTokenCodec;
 import com.nep.yozora.common.jwt.model.JwtRefreshPayload;
@@ -74,6 +75,7 @@ class AuthSessionServiceImplTest {
                 Duration.ofSeconds(10),
                 null,
                 null,
+                null,
                 null);
         authSessionService = new AuthSessionServiceImpl(
                 authSessionMapper, jwtTokenCodec, fileUrlResolver, redisHelper, properties);
@@ -99,6 +101,28 @@ class AuthSessionServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.REFRESH_TOKEN_INVALID);
+    }
+
+    @Test
+    void requireActiveAccessSessionRejectsRevokedOrMissingSession() {
+        assertThatThrownBy(() -> authSessionService.requireActiveAccessSession(null, 10L, AccountType.USER))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(ApiCode.UNAUTHORIZED);
+
+        AuthSession revoked = buildSession(20L, 10L, AccountType.USER, "jti-1",
+                TimeUtils.utcNow().plusDays(1), TimeUtils.utcNow());
+        when(authSessionMapper.selectById(20L)).thenReturn(revoked);
+
+        assertThatThrownBy(() -> authSessionService.requireActiveAccessSession(20L, 10L, AccountType.USER))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(ApiCode.UNAUTHORIZED);
+
+        AuthSession active = buildSession(21L, 10L, AccountType.USER, "jti-2",
+                TimeUtils.utcNow().plusDays(1), null);
+        when(authSessionMapper.selectById(21L)).thenReturn(active);
+        authSessionService.requireActiveAccessSession(21L, 10L, AccountType.USER);
     }
 
     @Test

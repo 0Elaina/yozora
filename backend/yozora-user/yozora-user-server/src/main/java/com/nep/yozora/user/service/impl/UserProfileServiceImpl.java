@@ -2,12 +2,16 @@ package com.nep.yozora.user.service.impl;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Objects;
 
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.common.core.context.AccountType;
 import com.nep.yozora.common.core.exception.BusinessException;
@@ -18,14 +22,21 @@ import com.nep.yozora.file.api.helper.FileCleanupOutboxHelper;
 import com.nep.yozora.file.api.model.dto.FileObjectDTO;
 import com.nep.yozora.file.api.model.enums.FileCategory;
 import com.nep.yozora.user.api.constants.UserApiCode;
+import com.nep.yozora.user.mail.EmailCodeService;
 import com.nep.yozora.user.mapper.UserAccountMapper;
 import com.nep.yozora.user.mapper.UserProfileMapper;
+import com.nep.yozora.user.model.dto.SendBindEmailCodeRequest;
 import com.nep.yozora.user.model.dto.UpdateAvatarRequest;
+import com.nep.yozora.user.model.dto.UpdateEmailRequest;
 import com.nep.yozora.user.model.dto.UpdateUserProfileRequest;
 import com.nep.yozora.user.model.entity.UserAccount;
 import com.nep.yozora.user.model.entity.UserProfile;
+import com.nep.yozora.user.model.enums.EmailCodePurpose;
 import com.nep.yozora.user.model.vo.UserProfileVO;
+import com.nep.yozora.user.security.LoginGuardService;
+import com.nep.yozora.user.service.AuthSessionService;
 import com.nep.yozora.user.service.UserProfileService;
+import com.nep.yozora.user.utils.EmailUtils;
 
 import lombok.RequiredArgsConstructor;
 
@@ -37,6 +48,10 @@ public class UserProfileServiceImpl implements UserProfileService {
     private final FileAssetHelper fileAssetHelper;
     private final FileCleanupOutboxHelper fileCleanupOutboxHelper;
     private final FileUrlResolver fileUrlResolver;
+    private final EmailCodeService emailCodeService;
+    private final AuthSessionService authSessionService;
+    private final LoginGuardService loginGuardService;
+    private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate transactionTemplate;
 
     /**
@@ -87,6 +102,82 @@ public class UserProfileServiceImpl implements UserProfileService {
         // 资料记录不存在时抛出用户不存在异常
         if (updated == 0) {
             throw new BusinessException(UserApiCode.USER_NOT_FOUND);
+        }
+    }
+
+    @Override
+    public void sendBindEmailCode(Long userId, Long sessionId, SendBindEmailCodeRequest request) {
+        authSessionService.requireActiveAccessSession(sessionId, userId, AccountType.USER);
+        UserAccount account = requireActiveUserAccount(userId);
+        String newEmail = EmailUtils.normalize(request.email());
+        if (newEmail.equals(account.getEmail())) {
+            throw new BusinessException(UserApiCode.EMAIL_UNCHANGED);
+        }
+        assertEmailNotOccupiedByOther(userId, newEmail);
+        emailCodeService.sendCode(newEmail, EmailCodePurpose.BIND_EMAIL, userId);
+    }
+
+    @Override
+    public void updateEmail(Long userId, Long sessionId, UpdateEmailRequest request) {
+        authSessionService.requireActiveAccessSession(sessionId, userId, AccountType.USER);
+        UserAccount account = requireActiveUserAccount(userId);
+        String originalEmail = account.getEmail();
+        String originalPasswordHash = account.getPasswordHash();
+        String newEmail = EmailUtils.normalize(request.email());
+        if (newEmail.equals(originalEmail)) {
+            throw new BusinessException(UserApiCode.EMAIL_UNCHANGED);
+        }
+        assertEmailNotOccupiedByOther(userId, newEmail);
+
+        // 有密码账号换绑或首绑邮箱前须校验当前密码（接入账号维度失败计数防爆破），避免先核销验证码再因密码输错作废
+        if (account.hasPassword()) {
+            loginGuardService.assertPasswordVerifyNotLocked(AccountType.USER, userId);
+            if (!StringUtils.hasText(request.currentPassword())
+                    || !passwordEncoder.matches(request.currentPassword(), originalPasswordHash)) {
+                loginGuardService.recordPasswordVerifyFailure(AccountType.USER, userId);
+                throw new BusinessException(UserApiCode.INVALID_CURRENT_PASSWORD);
+            }
+            loginGuardService.clearPasswordVerifyFailures(AccountType.USER, userId);
+        }
+
+        emailCodeService.verifyAndConsume(newEmail, EmailCodePurpose.BIND_EMAIL, request.code(), userId);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            UserAccount locked = assertActiveUserAccount(userAccountMapper.selectByIdForUpdate(userId));
+            authSessionService.requireActiveAccessSession(sessionId, userId, AccountType.USER);
+            if (!Objects.equals(originalPasswordHash, locked.getPasswordHash())) {
+                throw new BusinessException(UserApiCode.INVALID_CURRENT_PASSWORD);
+            }
+            if (newEmail.equals(locked.getEmail()) || !Objects.equals(originalEmail, locked.getEmail())) {
+                throw new BusinessException(UserApiCode.EMAIL_UNCHANGED);
+            }
+            try {
+                LambdaUpdateWrapper<UserAccount> updateWrapper = new LambdaUpdateWrapper<UserAccount>()
+                        .eq(UserAccount::getId, userId)
+                        .set(UserAccount::getEmail, newEmail)
+                        .set(UserAccount::getUpdatedAt, TimeUtils.utcNow());
+                if (originalEmail == null) {
+                    updateWrapper.isNull(UserAccount::getEmail);
+                } else {
+                    updateWrapper.eq(UserAccount::getEmail, originalEmail);
+                }
+                int updated = userAccountMapper.update(null, updateWrapper);
+                if (updated == 0) {
+                    throw new BusinessException(UserApiCode.EMAIL_UNCHANGED);
+                }
+            } catch (DuplicateKeyException ex) {
+                throw new BusinessException(UserApiCode.EMAIL_ALREADY_EXISTS);
+            }
+        });
+    }
+
+    private void assertEmailNotOccupiedByOther(Long userId, String normalizedEmail) {
+        Long count = userAccountMapper.selectCount(new LambdaQueryWrapper<UserAccount>()
+                .eq(UserAccount::getAccountType, AccountType.USER)
+                .eq(UserAccount::getEmail, normalizedEmail)
+                .ne(UserAccount::getId, userId));
+        if (count != null && count > 0) {
+            throw new BusinessException(UserApiCode.EMAIL_ALREADY_EXISTS);
         }
     }
 

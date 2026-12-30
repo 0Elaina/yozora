@@ -14,7 +14,7 @@ export function LoginPage() {
     : "/register";
 
   return (
-    <AuthLayout title="登录">
+    <AuthLayout title="欢迎回来" description="使用邮箱或用户名继续追番">
       <LoginForm
         onSuccess={() => {
           toast.success("登录成功");

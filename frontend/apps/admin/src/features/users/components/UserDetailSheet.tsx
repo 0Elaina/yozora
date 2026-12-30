@@ -173,6 +173,12 @@ export function UserDetailSheet({
                   <dt className="text-xs text-muted-foreground">用户 ID</dt>
                   <dd className="mt-1 font-mono text-xs">{user.id}</dd>
                 </div>
+                <div className="col-span-2">
+                  <dt className="text-xs text-muted-foreground">绑定邮箱</dt>
+                  <dd className="mt-1 font-mono text-xs">
+                    {user.email ?? "未绑定"}
+                  </dd>
+                </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">性别</dt>
                   <dd className="mt-1">{USER_GENDER_LABELS[user.gender]}</dd>

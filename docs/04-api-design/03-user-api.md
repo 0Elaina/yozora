@@ -29,12 +29,14 @@
   "message": "响应成功",
   "data": {
     "id": "1928374655123456001",
-    "username": "yozora_fan",
+    "username": "u_a8k3m9x2p1",
+    "email": "fan@yozora.dev",
     "nickname": "夜空旅人",
     "avatarUrl": "http://localhost:9000/yozora-public/images/2026/12/1928374655123456001.png",
     "bio": "每季必追轻百合与原创番",
     "gender": "UNKNOWN",
     "birthday": "2000-01-01",
+    "hasPassword": true,
     "createdAt": "2026-12-08T14:00:00Z"
   }
 }
@@ -145,15 +147,82 @@
 
 ---
 
-## PUT /api/v1/users/me/password
+## POST /api/v1/users/me/email/code
 
-普通用户修改登录密码，并在同一事务中全量吊销本人全部活跃登录会话，同时清除 C 端刷新令牌 Cookie（前端需清理本地访问令牌并重新登录）。
+普通用户向待绑定或待更换的新邮箱发送 6 位一次性验证码（校验当前会话未吊销、新邮箱与当前邮箱不同且未被其他普通用户占用；验证码绑定发起账号 ID 防跨账号核销；网关配置独立低频限流）。
 
 **请求参数**
 
 | 字段 | 类型 | 位置 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| `currentPassword` | `string` | `body` | ✅ | 当前登录密码，非空，最大 128 字符 |
+| `email` | `string` | `body` | ✅ | 新邮箱地址，最大 255 字符（服务端小写归一化） |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功"
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` / `EMAIL_UNCHANGED` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
+| `404` | `USER_NOT_FOUND` |
+| `409` | `EMAIL_ALREADY_EXISTS` |
+| `429` | `EMAIL_CODE_TOO_FREQUENT` / `EMAIL_CODE_DAILY_LIMIT` / `TOO_MANY_REQUESTS` |
+| `503` | `EMAIL_SEND_FAILED` |
+
+---
+
+## PUT /api/v1/users/me/email
+
+普通用户绑定或更换邮箱（校验当前会话未吊销；已有密码账号须同步校验 `currentPassword`，无密码账号免填；核销绑定发起账号 ID 的新邮箱验证码后在行锁与原邮箱条件下落库，唯一索引冲突返回 `EMAIL_ALREADY_EXISTS`）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `email` | `string` | `body` | ✅ | 新邮箱地址，最大 255 字符 |
+| `code` | `string` | `body` | ✅ | 6 位数字一次性邮箱验证码（`BIND_EMAIL` 用途） |
+| `currentPassword` | `string` | `body` | ❌ | 当前登录密码，最大 128 字符；账号已有密码时必填，无密码账号可留空 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功"
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` / `INVALID_CURRENT_PASSWORD` / `EMAIL_UNCHANGED` / `EMAIL_CODE_INVALID` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
+| `404` | `USER_NOT_FOUND` |
+| `409` | `EMAIL_ALREADY_EXISTS` |
+| `429` | `LOGIN_ATTEMPTS_EXCEEDED` / `TOO_MANY_REQUESTS` |
+
+---
+
+## PUT /api/v1/users/me/password
+
+普通用户修改或首次设置登录密码（校验当前会话未吊销；已有密码账号须校验 `currentPassword`，无密码账号允许留空完成首设），并在同一事务中全量吊销本人全部活跃登录会话，同时清除 C 端刷新令牌 Cookie（前端需清理本地访问令牌并重新登录）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `currentPassword` | `string` | `body` | ❌ | 当前登录密码，最大 128 字符；账号已有密码时必填，无密码账号首次设密可留空 |
 | `newPassword` | `string` | `body` | ✅ | 新密码，长度 8~64，仅支持可见 ASCII 字符（不含空格与中文），不可与当前密码相同 |
 
 **响应示例**
@@ -188,7 +257,7 @@
 | `page` | `long` | `query` | ❌ | 页码，默认 `1`，最小 `1` |
 | `size` | `long` | `query` | ❌ | 每页条数，默认 `20`，范围 `1`~`100` |
 | `status` | `string` | `query` | ❌ | 账号状态筛选：`ACTIVE`=正常，`BANNED`=封禁，`DISABLED`=停用 |
-| `keyword` | `string` | `query` | ❌ | 用户名或昵称模糊匹配关键词，最大 100 字符 |
+| `keyword` | `string` | `query` | ❌ | 用户名、昵称或邮箱模糊匹配关键词，最大 100 字符 |
 
 **响应示例**
 
@@ -200,7 +269,8 @@
     "items": [
       {
         "id": "1928374655123456001",
-        "username": "yozora_fan",
+        "username": "u_a8k3m9x2p1",
+        "email": "fan@yozora.dev",
         "nickname": "夜空旅人",
         "avatarUrl": "http://localhost:9000/yozora-public/images/2026/12/1928374655123456001.png",
         "status": "ACTIVE",
@@ -244,7 +314,8 @@
   "message": "响应成功",
   "data": {
     "id": "1928374655123456001",
-    "username": "yozora_fan",
+    "username": "u_a8k3m9x2p1",
+    "email": "fan@yozora.dev",
     "nickname": "夜空旅人",
     "avatarUrl": "http://localhost:9000/yozora-public/images/2026/12/1928374655123456001.png",
     "status": "ACTIVE",

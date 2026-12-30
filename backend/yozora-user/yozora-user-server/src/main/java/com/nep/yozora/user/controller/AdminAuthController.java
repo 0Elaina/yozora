@@ -18,8 +18,8 @@ import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.response.ApiResponse;
 import com.nep.yozora.user.api.constants.UserApiCode;
+import com.nep.yozora.user.model.dto.AdminLoginRequest;
 import com.nep.yozora.user.model.dto.ChangePasswordRequest;
-import com.nep.yozora.user.model.dto.LoginRequest;
 import com.nep.yozora.user.model.enums.RefreshTokenMode;
 import com.nep.yozora.user.model.vo.AuthAccountVO;
 import com.nep.yozora.user.model.vo.AuthTokenVO;
@@ -54,13 +54,13 @@ public class AdminAuthController {
      */
     @Operation(summary = "管理员登录")
     @PostMapping("/login")
-    public ApiResponse<AuthTokenVO> login(@Valid @RequestBody LoginRequest loginRequest, HttpServletRequest request,
+    public ApiResponse<AuthTokenVO> login(@Valid @RequestBody AdminLoginRequest loginRequest, HttpServletRequest request,
             HttpServletResponse response) {
         // 管理端强制仅允许 Cookie 模式
         if (loginRequest.refreshTokenMode() != RefreshTokenMode.COOKIE) {
             throw new BusinessException(ApiCode.BAD_REQUEST, "管理端仅支持 Cookie 刷新令牌模式");
         }
-        AuthTokenVO tokens = authService.login(loginRequest, AccountType.ADMIN, AuthRequestUtils.extractClient(request));
+        AuthTokenVO tokens = authService.loginAdmin(loginRequest, AuthRequestUtils.extractClient(request));
         authCookieHelper.writeRefreshToken(
                 response,
                 AccountType.ADMIN,
@@ -145,8 +145,12 @@ public class AdminAuthController {
     @Operation(summary = "修改当前管理员密码")
     @PutMapping("/password")
     public ApiResponse<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request,
-            HttpServletResponse response) {
-        authService.changePassword(AuthContext.requireAdmin().accountId(), AccountType.ADMIN, request);
+            HttpServletRequest httpRequest, HttpServletResponse response) {
+        authService.changePassword(
+                AuthContext.requireAdmin().accountId(),
+                AuthRequestUtils.parseCurrentSessionId(httpRequest),
+                AccountType.ADMIN,
+                request);
         authCookieHelper.clearRefreshToken(response, AccountType.ADMIN);
         return ApiResponse.success();
     }

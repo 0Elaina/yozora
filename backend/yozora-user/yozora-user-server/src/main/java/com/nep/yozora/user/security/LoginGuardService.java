@@ -29,23 +29,7 @@ public class LoginGuardService {
      * @param clientIp    客户端 IP 地址
      */
     public void assertNotLocked(AccountType accountType, String username, String clientIp) {
-        // 查询当前维度下的登录失败计数
-        String raw = redisHelper.template().opsForValue().get(
-                UserRedisConstants.loginFailKey(accountType, username, clientIp));
-
-        long attempts;
-        if (StringUtils.hasText(raw)) {
-            try {
-                attempts = Long.parseLong(raw);
-            } catch (NumberFormatException ignored) {
-                // 缓存值异常时兜底视为未失败，避免误锁正常请求
-                attempts = 0L;
-            }
-            // 失败次数达到上限则拒绝登录
-            if (attempts >= authProperties.loginMaxAttempts()) {
-                throw new BusinessException(UserApiCode.LOGIN_ATTEMPTS_EXCEEDED);
-            }
-        }
+        assertKeyNotLocked(UserRedisConstants.loginFailKey(accountType, username, clientIp));
     }
 
     /**
@@ -71,5 +55,44 @@ public class LoginGuardService {
      */
     public void clearFailures(AccountType accountType, String username, String clientIp) {
         redisHelper.delete(UserRedisConstants.loginFailKey(accountType, username, clientIp));
+    }
+
+    /**
+     * 校验敏感操作（改密/换绑邮箱）当前密码校验是否未触发防爆破锁定
+     */
+    public void assertPasswordVerifyNotLocked(AccountType accountType, Long accountId) {
+        assertKeyNotLocked(UserRedisConstants.passwordVerifyFailKey(accountType, accountId));
+    }
+
+    /**
+     * 记录一次敏感操作当前密码校验失败
+     */
+    public void recordPasswordVerifyFailure(AccountType accountType, Long accountId) {
+        redisHelper.increment(
+                UserRedisConstants.passwordVerifyFailKey(accountType, accountId),
+                1L,
+                authProperties.loginLockTtl());
+    }
+
+    /**
+     * 清除敏感操作当前密码校验失败计数
+     */
+    public void clearPasswordVerifyFailures(AccountType accountType, Long accountId) {
+        redisHelper.delete(UserRedisConstants.passwordVerifyFailKey(accountType, accountId));
+    }
+
+    private void assertKeyNotLocked(String key) {
+        String raw = redisHelper.template().opsForValue().get(key);
+        if (StringUtils.hasText(raw)) {
+            long attempts;
+            try {
+                attempts = Long.parseLong(raw);
+            } catch (NumberFormatException ignored) {
+                attempts = 0L;
+            }
+            if (attempts >= authProperties.loginMaxAttempts()) {
+                throw new BusinessException(UserApiCode.LOGIN_ATTEMPTS_EXCEEDED);
+            }
+        }
     }
 }

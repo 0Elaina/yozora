@@ -7,12 +7,12 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /**
- * 双端通用登录请求
+ * C 端用户密码登录请求（支持邮箱或用户名）
  */
 public record LoginRequest(
-        @NotBlank(message = "用户名不能为空")
-        @Size(max = 64, message = "用户名长度不能超过 64 个字符")
-        String username,
+        @NotBlank(message = "账号不能为空")
+        @Size(max = 255, message = "账号长度不能超过 255 个字符")
+        String identifier,
 
         @NotBlank(message = "密码不能为空")
         @Size(max = 128, message = "密码长度不能超过 128 个字符")

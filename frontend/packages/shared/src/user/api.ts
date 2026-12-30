@@ -27,11 +27,13 @@ export const ADMIN_BATCH_LIMIT = 100;
 export interface UserProfile {
   id: string;
   username: string;
+  email: string | null;
   nickname: string;
   avatarUrl: string | null;
   bio: string | null;
   gender: UserGender;
   birthday: string | null;
+  hasPassword: boolean;
   createdAt: string;
 }
 
@@ -40,6 +42,12 @@ export interface UpdateUserProfileParams {
   bio: string | null;
   gender: UserGender;
   birthday: string | null;
+}
+
+export interface UpdateEmailParams {
+  email: string;
+  code: string;
+  currentPassword?: string;
 }
 
 export interface AuthSession {
@@ -54,6 +62,7 @@ export interface AuthSession {
 export interface AdminUserListItem {
   id: string;
   username: string;
+  email: string | null;
   nickname: string;
   avatarUrl: string | null;
   status: AccountStatus;
@@ -113,6 +122,12 @@ export function createWebUserApi(client: HttpClient) {
     },
     changePassword(params: ChangePasswordParams): Promise<void> {
       return client.put<void>("/users/me/password", params);
+    },
+    sendBindEmailCode(email: string): Promise<void> {
+      return client.post<void>("/users/me/email/code", { email });
+    },
+    updateEmail(params: UpdateEmailParams): Promise<void> {
+      return client.put<void>("/users/me/email", params);
     },
     listSessions(): Promise<AuthSession[]> {
       return client.get<AuthSession[]>("/auth/sessions");

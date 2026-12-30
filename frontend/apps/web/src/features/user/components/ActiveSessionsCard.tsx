@@ -78,21 +78,28 @@ export function ActiveSessionsCard() {
   });
 
   return (
-    <section className="yozora-surface space-y-5 rounded-2xl p-6 sm:p-8">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="font-display text-lg font-semibold tracking-tight">
-            登录设备
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            管理当前有效的登录会话
-          </p>
+    <section className="yozora-surface space-y-5 rounded-2xl p-6 sm:p-7">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3.5">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+            <Monitor className="size-5" />
+          </div>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-lg font-semibold tracking-tight">
+                登录设备
+              </h2>
+              {sessionsQuery.data && (
+                <Badge variant="secondary" className="font-mono text-[11px]">
+                  {sessionsQuery.data.length} 台活跃
+                </Badge>
+              )}
+            </div>
+            <p className="text-sm text-muted-foreground">
+              管理当前有效的登录会话，可随时远程下线异常设备
+            </p>
+          </div>
         </div>
-        {sessionsQuery.data && (
-          <span className="font-mono text-xs text-muted-foreground">
-            {sessionsQuery.data.length} 台设备
-          </span>
-        )}
       </div>
 
       {sessionsQuery.isLoading && (

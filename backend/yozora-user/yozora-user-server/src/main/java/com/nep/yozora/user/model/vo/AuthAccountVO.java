@@ -14,18 +14,22 @@ public record AuthAccountVO(
         String id,
         AccountType accountType,
         String username,
+        String email,
         String nickname,
         String avatarUrl,
-        RoleCode role) {
+        RoleCode role,
+        boolean hasPassword) {
 
     public static AuthAccountVO of(UserAccount account, String avatarUrl) {
         return builder()
                 .id(String.valueOf(account.getId()))
                 .accountType(account.getAccountType())
                 .username(account.getUsername())
+                .email(account.getEmail())
                 .nickname(account.getNickname())
                 .avatarUrl(avatarUrl)
                 .role(account.getRole())
+                .hasPassword(account.hasPassword())
                 .build();
     }
 }
