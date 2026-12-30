@@ -13,6 +13,7 @@ import {
   resetPasswordFormSchema,
   setInitialPasswordFormSchema,
   updateEmailFormSchema,
+  updateEmailWithPasswordFormSchema,
 } from "../index";
 
 const accountA: AccountSummary = {
@@ -437,6 +438,20 @@ describe("auth schemas", () => {
         code: "000111",
       }).success,
     ).toBe(true);
+    expect(
+      updateEmailWithPasswordFormSchema.safeParse({
+        currentPassword: "OldPassword!1",
+        email: "new@yozora.dev",
+        code: "000111",
+      }).success,
+    ).toBe(true);
+    expect(
+      updateEmailWithPasswordFormSchema.safeParse({
+        currentPassword: "",
+        email: "new@yozora.dev",
+        code: "000111",
+      }).success,
+    ).toBe(false);
     expect(
       setInitialPasswordFormSchema.safeParse({
         newPassword: "InitPassword!1",

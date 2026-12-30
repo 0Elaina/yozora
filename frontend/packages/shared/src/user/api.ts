@@ -47,6 +47,7 @@ export interface UpdateUserProfileParams {
 export interface UpdateEmailParams {
   email: string;
   code: string;
+  currentPassword?: string;
 }
 
 export interface AuthSession {

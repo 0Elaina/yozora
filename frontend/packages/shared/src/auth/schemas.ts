@@ -90,6 +90,12 @@ export const updateEmailFormSchema = z.object({
   code: emailCodeSchema,
 });
 
+export const updateEmailWithPasswordFormSchema = z.object({
+  currentPassword: passwordLoginSchema,
+  email: emailSchema,
+  code: emailCodeSchema,
+});
+
 export const setInitialPasswordFormSchema = z
   .object({
     newPassword: passwordNewSchema,
@@ -121,6 +127,9 @@ export type EmailCodeLoginFormValues = z.infer<typeof emailCodeLoginFormSchema>;
 export type RegisterFormValues = z.infer<typeof registerFormSchema>;
 export type ResetPasswordFormValues = z.infer<typeof resetPasswordFormSchema>;
 export type UpdateEmailFormValues = z.infer<typeof updateEmailFormSchema>;
+export type UpdateEmailWithPasswordFormValues = z.infer<
+  typeof updateEmailWithPasswordFormSchema
+>;
 export type SetInitialPasswordFormValues = z.infer<
   typeof setInitialPasswordFormSchema
 >;
