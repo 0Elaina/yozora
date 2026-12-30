@@ -6,9 +6,11 @@ import java.util.Locale;
 import org.springframework.util.StringUtils;
 
 /**
- * 邮箱规范化、登录标识判别与默认账号标识生成工具
+ * 邮箱规范化、脱敏、登录标识判别与默认账号标识生成工具
  */
 public final class EmailUtils {
+    public static final int VERIFICATION_CODE_LENGTH = 6;
+
     private static final String USERNAME_PREFIX = "u_";
     private static final String USERNAME_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
     private static final int USERNAME_RANDOM_LENGTH = 10;
@@ -27,6 +29,24 @@ public final class EmailUtils {
             throw new IllegalArgumentException("邮箱不能为空");
         }
         return email.strip().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * 对邮箱进行日志脱敏（例如 alice@qq.com -> a***@qq.com）
+     */
+    public static String mask(String email) {
+        if (!StringUtils.hasText(email)) {
+            return "***";
+        }
+        String trimmed = email.strip();
+        int atIndex = trimmed.indexOf('@');
+        if (atIndex <= 0 || atIndex == trimmed.length() - 1) {
+            return "***";
+        }
+        String local = trimmed.substring(0, atIndex);
+        String domain = trimmed.substring(atIndex);
+        int visiblePrefix = local.length() <= 2 ? 1 : 2;
+        return local.substring(0, visiblePrefix) + "***" + domain;
     }
 
     /**
@@ -77,11 +97,11 @@ public final class EmailUtils {
     }
 
     /**
-     * 生成指定长度的纯数字随机验证码
+     * 生成固定 6 位纯数字随机验证码
      */
-    public static String generateNumericCode(int length) {
-        StringBuilder sb = new StringBuilder(length);
-        for (int i = 0; i < length; i++) {
+    public static String generateVerificationCode() {
+        StringBuilder sb = new StringBuilder(VERIFICATION_CODE_LENGTH);
+        for (int i = 0; i < VERIFICATION_CODE_LENGTH; i++) {
             sb.append(SECURE_RANDOM.nextInt(10));
         }
         return sb.toString();

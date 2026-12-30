@@ -55,7 +55,6 @@ public record AuthProperties(
     }
 
     public record EmailCode(
-            @DefaultValue("6") int codeLength,
             @DefaultValue("5m") Duration codeTtl,
             @DefaultValue("60s") Duration cooldown,
             @DefaultValue("5") int maxVerifyAttempts,

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,6 @@ class EmailCodeServiceImplTest {
                 null,
                 null,
                 new AuthProperties.EmailCode(
-                        6,
                         Duration.ofMinutes(5),
                         Duration.ofSeconds(60),
                         5,
@@ -67,7 +67,7 @@ class EmailCodeServiceImplTest {
     void sendCodeRejectsDuringCooldown() {
         when(redisHelper.setIfAbsent(anyString(), eq("1"), eq(Duration.ofSeconds(60)))).thenReturn(false);
 
-        assertThatThrownBy(() -> emailCodeService.sendCode("Test@Example.com", EmailCodePurpose.REGISTER))
+        assertThatThrownBy(() -> emailCodeService.sendCode("Test@Example.com", EmailCodePurpose.REGISTER, null))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.EMAIL_CODE_TOO_FREQUENT);
@@ -81,7 +81,7 @@ class EmailCodeServiceImplTest {
         when(redisHelper.template()).thenReturn(stringRedisTemplate);
         when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
 
-        assertThatThrownBy(() -> emailCodeService.sendCode("Test@Example.com", EmailCodePurpose.REGISTER))
+        assertThatThrownBy(() -> emailCodeService.sendCode("Test@Example.com", EmailCodePurpose.REGISTER, null))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.EMAIL_CODE_DAILY_LIMIT);
@@ -91,7 +91,7 @@ class EmailCodeServiceImplTest {
     }
 
     @Test
-    void sendCodeStoresHashedPayloadAndRollsBackOnMailFailure() {
+    void sendCodeStoresHashedPayloadWithBoundAccountAndRollsBackOnMailFailure() {
         when(redisHelper.setIfAbsent(anyString(), eq("1"), eq(Duration.ofSeconds(60)))).thenReturn(true);
         when(redisHelper.increment(anyString(), eq(1L), any(Duration.class))).thenReturn(1L);
         when(redisHelper.template()).thenReturn(stringRedisTemplate);
@@ -99,7 +99,7 @@ class EmailCodeServiceImplTest {
         doThrow(new BusinessException(UserApiCode.EMAIL_SEND_FAILED))
                 .when(emailMailSender).sendVerificationCode(eq("test@example.com"), eq(EmailCodePurpose.LOGIN), anyString(), eq(Duration.ofMinutes(5)));
 
-        assertThatThrownBy(() -> emailCodeService.sendCode(" Test@Example.com ", EmailCodePurpose.LOGIN))
+        assertThatThrownBy(() -> emailCodeService.sendCode(" Test@Example.com ", EmailCodePurpose.LOGIN, 1001L))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.EMAIL_SEND_FAILED);
@@ -109,7 +109,7 @@ class EmailCodeServiceImplTest {
         assertThat(codeCaptor.getValue()).matches("^\\d{6}$");
         verify(valueOperations).set(
                 eq("yozora:user:email-code:login:test@example.com"),
-                eq(EmailCodeServiceImpl.sha256Hex(codeCaptor.getValue()) + ":5"),
+                eq(EmailCodeServiceImpl.sha256Hex(codeCaptor.getValue()) + ":5:1001"),
                 eq(Duration.ofMinutes(5)));
         verify(redisHelper).delete("yozora:user:email-code:login:test@example.com");
         verify(redisHelper).delete("yozora:user:email-code-cooldown:login:test@example.com");
@@ -117,18 +117,42 @@ class EmailCodeServiceImplTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void verifyAndConsumeSucceedsOnlyWhenLuaReturnsOne() {
+    void sendBindEmailCodeScopesRedisKeysByOwnerUserId() {
+        when(redisHelper.setIfAbsent(eq("yozora:user:email-code-cooldown:bind_email:88:new@example.com"), eq("1"), eq(Duration.ofSeconds(60))))
+                .thenReturn(true);
+        when(redisHelper.increment(anyString(), eq(1L), any(Duration.class))).thenReturn(1L);
         when(redisHelper.template()).thenReturn(stringRedisTemplate);
-        when(stringRedisTemplate.execute(any(RedisScript.class), anyList(), eq(EmailCodeServiceImpl.sha256Hex("123456"))))
+        when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
+
+        emailCodeService.sendCode("New@Example.com", EmailCodePurpose.BIND_EMAIL, 88L);
+
+        verify(valueOperations).set(
+                eq("yozora:user:email-code:bind_email:88:new@example.com"),
+                anyString(),
+                eq(Duration.ofMinutes(5)));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void verifyAndConsumeMatchesHashAndBoundAccountId() {
+        when(redisHelper.template()).thenReturn(stringRedisTemplate);
+        when(stringRedisTemplate.execute(
+                any(RedisScript.class),
+                eq(List.of("yozora:user:email-code:bind_email:88:test@example.com")),
+                eq(EmailCodeServiceImpl.sha256Hex("123456")),
+                eq("88")))
                 .thenReturn(1L);
 
-        emailCodeService.verifyAndConsume("Test@Example.com", EmailCodePurpose.REGISTER, " 123456 ");
+        emailCodeService.verifyAndConsume("Test@Example.com", EmailCodePurpose.BIND_EMAIL, " 123456 ", 88L);
 
-        when(stringRedisTemplate.execute(any(RedisScript.class), anyList(), eq(EmailCodeServiceImpl.sha256Hex("000000"))))
+        when(stringRedisTemplate.execute(
+                any(RedisScript.class),
+                anyList(),
+                eq(EmailCodeServiceImpl.sha256Hex("000000")),
+                eq("88")))
                 .thenReturn(0L);
 
-        assertThatThrownBy(() -> emailCodeService.verifyAndConsume("Test@Example.com", EmailCodePurpose.REGISTER, "000000"))
+        assertThatThrownBy(() -> emailCodeService.verifyAndConsume("Test@Example.com", EmailCodePurpose.BIND_EMAIL, "000000", 88L))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.EMAIL_CODE_INVALID);

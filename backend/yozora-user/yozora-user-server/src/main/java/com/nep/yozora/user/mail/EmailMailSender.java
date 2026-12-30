@@ -16,6 +16,7 @@ import com.nep.yozora.common.core.exception.BusinessException;
 import com.nep.yozora.user.api.constants.UserApiCode;
 import com.nep.yozora.user.config.properties.AuthProperties;
 import com.nep.yozora.user.model.enums.EmailCodePurpose;
+import com.nep.yozora.user.utils.EmailUtils;
 
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
@@ -75,7 +76,7 @@ public class EmailMailSender {
             helper.setText(htmlBody, true);
             mailSender.send(message);
         } catch (MailException | MessagingException | UnsupportedEncodingException ex) {
-            log.error("验证码邮件发送失败: recipient={}, purpose={}", recipient, purpose, ex);
+            log.error("验证码邮件发送失败: recipient={}, purpose={}", EmailUtils.mask(recipient), purpose, ex);
             throw new BusinessException(UserApiCode.EMAIL_SEND_FAILED);
         }
     }

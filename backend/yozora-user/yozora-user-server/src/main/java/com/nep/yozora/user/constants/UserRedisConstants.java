@@ -94,29 +94,30 @@ public final class UserRedisConstants {
     }
 
     /**
-     * 构造邮箱验证码存储键（按用途与规范化邮箱隔离）
+     * 构造邮箱验证码存储键（按用途、可选归属账号与规范化邮箱隔离）
      */
-    public static String emailCodeKey(EmailCodePurpose purpose, String normalizedEmail) {
+    public static String emailCodeKey(EmailCodePurpose purpose, String normalizedEmail, Long ownerUserId) {
         Objects.requireNonNull(purpose, "验证码用途不能为空");
         requireEmail(normalizedEmail);
-        return RedisKeyUtils.of(
-                DOMAIN,
-                SCENE_EMAIL_CODE,
-                purpose.name().toLowerCase(Locale.ROOT),
-                normalizedEmail);
+        String purposePart = purpose.name().toLowerCase(Locale.ROOT);
+        if (ownerUserId != null) {
+            return RedisKeyUtils.of(DOMAIN, SCENE_EMAIL_CODE, purposePart, String.valueOf(ownerUserId), normalizedEmail);
+        }
+        return RedisKeyUtils.of(DOMAIN, SCENE_EMAIL_CODE, purposePart, normalizedEmail);
     }
 
     /**
-     * 构造邮箱验证码发送冷却键（按用途与规范化邮箱隔离）
+     * 构造邮箱验证码发送冷却键（按用途、可选归属账号与规范化邮箱隔离）
      */
-    public static String emailCodeCooldownKey(EmailCodePurpose purpose, String normalizedEmail) {
+    public static String emailCodeCooldownKey(EmailCodePurpose purpose, String normalizedEmail, Long ownerUserId) {
         Objects.requireNonNull(purpose, "验证码用途不能为空");
         requireEmail(normalizedEmail);
-        return RedisKeyUtils.of(
-                DOMAIN,
-                SCENE_EMAIL_CODE_COOLDOWN,
-                purpose.name().toLowerCase(Locale.ROOT),
-                normalizedEmail);
+        String purposePart = purpose.name().toLowerCase(Locale.ROOT);
+        if (ownerUserId != null) {
+            return RedisKeyUtils.of(
+                    DOMAIN, SCENE_EMAIL_CODE_COOLDOWN, purposePart, String.valueOf(ownerUserId), normalizedEmail);
+        }
+        return RedisKeyUtils.of(DOMAIN, SCENE_EMAIL_CODE_COOLDOWN, purposePart, normalizedEmail);
     }
 
     /**
