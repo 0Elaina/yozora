@@ -481,7 +481,11 @@ describe("auth schemas", () => {
       refreshSession: vi.fn(async () => null),
       onAuthInvalidated: vi.fn(),
       adapter: async (config) => {
-        calls.push({ method: config.method, url: config.url, data: config.data });
+        calls.push({
+          method: config.method,
+          url: config.url,
+          data: config.data,
+        });
         return {
           status: 200,
           statusText: "OK",
