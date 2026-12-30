@@ -25,7 +25,7 @@
 | `400` | `OAUTH_STATE_INVALID` | 第三方授权状态无效或已过期，请重试 |
 | `400` | `OAUTH_TICKET_INVALID` | 第三方授权凭证无效或已过期，请重新授权 |
 | `502` | `OAUTH_EXCHANGE_FAILED` | 第三方授权服务调用失败，请稍后重试 |
-| `400` | `OAUTH_EMAIL_REQUIRED` | 该第三方账号未提供已验证邮箱，请先在原平台验证邮箱后重试 |
+| `400` | `OAUTH_EMAIL_REQUIRED` | 该第三方账号暂不支持直接注册登录，请使用站内邮箱注册或登录后在账号安全页手动绑定 |
 | `409` | `OAUTH_ACCOUNT_ALREADY_BOUND` | 该第三方账号已被其他用户绑定 |
 | `409` | `OAUTH_PROVIDER_ALREADY_BOUND` | 当前账号已绑定该第三方平台 |
 | `400` | `OAUTH_UNBIND_LAST_LOGIN_METHOD` | 无法解绑最后一种登录方式，请先绑定邮箱或设置密码 |
@@ -266,7 +266,7 @@
 
 ## POST /api/v1/auth/oauth/{provider}/authorize
 
-发起公开 OAuth 2.0 登录授权（生成一次性 Redis `state`、PKCE S256 挑战码及防 Login CSRF 的短期 `HttpOnly` Cookie `yozora_oauth_nonce`，返回第三方授权页跳转地址）。
+发起公开 OAuth 2.0 登录授权（生成一次性 Redis `state`、PKCE S256 挑战码，并签发或复用当前浏览器有效期内的防 Login CSRF `HttpOnly` Cookie `yozora_oauth_nonce` 后续期，返回第三方授权页跳转地址）。
 
 **请求参数**
 
@@ -329,7 +329,7 @@ Location: http://web.localhost:5173/auth/oauth/callback?ticket=<one-time-ticket>
 
 ## POST /api/v1/auth/oauth/exchange
 
-使用回调获得的一次性 `ticket` 并核对发起浏览器携带的 `yozora_oauth_nonce` Cookie 完成已绑定账号登录或首次无密码自动注册（未绑定且邮箱已在站内存在时拒绝隐式自动关联，返回 `409 EMAIL_ALREADY_EXISTS` 引导登录后前往账号安全手动绑定；消费完成后清除 `yozora_oauth_nonce`），按 `refreshTokenMode` 下发令牌对并返回站内 `redirectPath`。
+使用回调获得的一次性 `ticket` 并核对发起浏览器携带的 `yozora_oauth_nonce` Cookie 完成已绑定账号登录或首次无密码自动注册（未绑定且邮箱已在站内存在时拒绝隐式自动关联，返回 `409 EMAIL_ALREADY_EXISTS` 引导登录后前往账号安全手动绑定；仅在校验通过并完成登录后清除 `yozora_oauth_nonce`），按 `refreshTokenMode` 下发令牌对并返回站内 `redirectPath`。
 
 **请求参数**
 
