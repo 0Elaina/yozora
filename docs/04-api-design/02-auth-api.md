@@ -20,6 +20,15 @@
 | `429` | `LOGIN_ATTEMPTS_EXCEEDED` | 登录失败次数过多，请稍后再试 |
 | `401` | `REFRESH_TOKEN_INVALID` | 刷新令牌无效或已过期，请重新登录 |
 | `404` | `SESSION_NOT_FOUND` | 会话不存在 |
+| `400` | `OAUTH_PROVIDER_NOT_SUPPORTED` | 不支持的第三方登录平台 |
+| `503` | `OAUTH_PROVIDER_DISABLED` | 该第三方登录平台暂未启用 |
+| `400` | `OAUTH_STATE_INVALID` | 第三方授权状态无效或已过期，请重试 |
+| `400` | `OAUTH_TICKET_INVALID` | 第三方授权凭证无效或已过期，请重新授权 |
+| `502` | `OAUTH_EXCHANGE_FAILED` | 第三方授权服务调用失败，请稍后重试 |
+| `400` | `OAUTH_EMAIL_REQUIRED` | 该第三方账号未提供已验证邮箱，请先在原平台验证邮箱后重试 |
+| `409` | `OAUTH_ACCOUNT_ALREADY_BOUND` | 该第三方账号已被其他用户绑定 |
+| `409` | `OAUTH_PROVIDER_ALREADY_BOUND` | 当前账号已绑定该第三方平台 |
+| `400` | `OAUTH_UNBIND_LAST_LOGIN_METHOD` | 无法解绑最后一种登录方式，请先绑定邮箱或设置密码 |
 
 ---
 
@@ -225,6 +234,142 @@
 | :--- | :--- |
 | `400` | `VALIDATION_FAILED` / `BAD_REQUEST` / `EMAIL_CODE_INVALID` |
 | `403` | `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
+| `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## GET /api/v1/auth/oauth/providers
+
+查询当前环境已启用且配齐客户端凭据的第三方 OAuth 2.0 平台列表。
+
+**请求参数**
+
+无请求参数。
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": ["GITHUB", "GOOGLE"]
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## POST /api/v1/auth/oauth/{provider}/authorize
+
+发起公开 OAuth 2.0 登录授权（生成一次性 Redis `state` 与 PKCE S256 挑战码，返回第三方授权页跳转地址）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `provider` | `string` | `path` | ✅ | 平台标识（大小写不敏感）：`github` / `google` |
+| `redirect` | `string` | `body` | ❌ | 登录完成后的站内相对回跳路径，最大 256 字符（非法或外链自动回退 `/`） |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "authorizeUrl": "https://github.com/login/oauth/authorize?client_id=..."
+  }
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `OAUTH_PROVIDER_NOT_SUPPORTED` |
+| `429` | `TOO_MANY_REQUESTS` |
+| `503` | `OAUTH_PROVIDER_DISABLED` |
+
+---
+
+## GET /api/v1/auth/oauth/{provider}/callback
+
+网关统一承接第三方 OAuth 2.0 重定向回调（原子核销 `state`，出站换取第三方身份并仅采信已验证邮箱，将结果写入 60 秒一次性 Redis `ticket` 后 `302 Found` 跳转前端回调页，不在此接口写库）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `provider` | `string` | `path` | ✅ | 平台标识：`github` / `google` |
+| `code` | `string` | `query` | ❌ | 第三方下发的临时授权码 |
+| `state` | `string` | `query` | ❌ | 原样回传的一次性防 CSRF 状态标识 |
+| `error` | `string` | `query` | ❌ | 用户取消或第三方拒绝时的错误编码 |
+
+**响应示例**
+
+```http
+HTTP/1.1 302 Found
+Location: http://web.localhost:5173/auth/oauth/callback?ticket=<one-time-ticket>&action=LOGIN
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `302` | 失败时通过前端回调页 query 参数 `error` 传递 `OAUTH_STATE_INVALID` / `OAUTH_ACCESS_DENIED` / `OAUTH_EXCHANGE_FAILED` / `OAUTH_PROVIDER_DISABLED` |
+| `400` | `OAUTH_PROVIDER_NOT_SUPPORTED` |
+| `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## POST /api/v1/auth/oauth/exchange
+
+使用回调获得的一次性 `ticket` 完成 OAuth 登录、同已验证邮箱自动关联或首次无密码自动注册，按 `refreshTokenMode` 下发令牌对并返回站内 `redirectPath`。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `ticket` | `string` | `body` | ✅ | 回调跳转携带的 60 秒一次性授权凭证 |
+| `refreshTokenMode` | `string` | `body` | ✅ | 刷新令牌传输模式：`COOKIE` / `JSON` |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
+    "expiresIn": 900,
+    "refreshExpiresIn": 604800,
+    "account": {
+      "id": "1928374655123456001",
+      "accountType": "USER",
+      "username": "u_a8k3m9x2p1",
+      "email": "fan@yozora.dev",
+      "nickname": "夜空旅人",
+      "avatarUrl": null,
+      "role": "USER",
+      "hasPassword": false
+    },
+    "redirectPath": "/"
+  }
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `OAUTH_TICKET_INVALID` / `OAUTH_EMAIL_REQUIRED` |
+| `403` | `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
+| `409` | `OAUTH_ACCOUNT_ALREADY_BOUND` / `OAUTH_PROVIDER_ALREADY_BOUND` / `USERNAME_ALREADY_EXISTS` |
 | `429` | `TOO_MANY_REQUESTS` |
 
 ---
