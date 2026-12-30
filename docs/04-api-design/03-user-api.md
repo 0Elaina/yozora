@@ -284,13 +284,14 @@
 
 ## POST /api/v1/users/me/oauth/{provider}/authorize
 
-已登录普通用户发起绑定第三方账号授权（校验当前会话未吊销且尚未绑定该平台，state 绑定当前用户与会话 ID）。
+已登录普通用户发起绑定第三方账号授权（校验当前会话未吊销且尚未绑定该平台；已有密码账号须同时校验当前密码并接入账号维度失败锁定，state 绑定当前用户与会话 ID）。
 
 **请求参数**
 
 | 字段 | 类型 | 位置 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
 | `provider` | `string` | `path` | ✅ | 平台标识：`github` / `google` |
+| `currentPassword` | `string` | `body` | ❌ | 当前登录密码，已有密码账号必填，最大 128 字符；无密码账号无需传递 |
 
 **响应示例**
 
@@ -308,10 +309,11 @@
 
 | 状态码 | 错误码 |
 | :--- | :--- |
-| `400` | `OAUTH_PROVIDER_NOT_SUPPORTED` |
+| `400` | `VALIDATION_FAILED` / `OAUTH_PROVIDER_NOT_SUPPORTED` / `INVALID_CURRENT_PASSWORD` |
 | `401` | `UNAUTHORIZED` |
 | `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
 | `409` | `OAUTH_PROVIDER_ALREADY_BOUND` |
+| `423` | `ACCOUNT_LOCKED` |
 | `429` | `TOO_MANY_REQUESTS` |
 | `503` | `OAUTH_PROVIDER_DISABLED` |
 
@@ -430,144 +432,6 @@
 | `400` | `VALIDATION_FAILED` / `BAD_REQUEST` |
 | `401` | `UNAUTHORIZED` |
 | `403` | `FORBIDDEN` |
-| `429` | `TOO_MANY_REQUESTS` |
-
----
-
-## GET /api/v1/users/me/oauth
-
-普通用户查询本人已绑定的第三方 OAuth 账号列表。
-
-**请求参数**
-
-无请求参数（需在请求头携带有效 `Authorization: Bearer <accessToken>`）。
-
-**响应示例**
-
-```json
-{
-  "code": "SUCCESS",
-  "message": "响应成功",
-  "data": [
-    {
-      "provider": "GITHUB",
-      "providerUsername": "octocat",
-      "providerEmail": "octo@example.com",
-      "boundAt": "2026-12-30T06:00:00Z"
-    }
-  ]
-}
-```
-
-**错误码**
-
-| 状态码 | 错误码 |
-| :--- | :--- |
-| `401` | `UNAUTHORIZED` |
-| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
-| `404` | `USER_NOT_FOUND` |
-| `429` | `TOO_MANY_REQUESTS` |
-
----
-
-## POST /api/v1/users/me/oauth/{provider}/authorize
-
-已登录普通用户发起绑定第三方账号授权（校验当前会话未吊销且尚未绑定该平台，state 绑定当前用户与会话 ID）。
-
-**请求参数**
-
-| 字段 | 类型 | 位置 | 必填 | 说明 |
-| :--- | :--- | :--- | :--- | :--- |
-| `provider` | `string` | `path` | ✅ | 平台标识：`github` / `google` |
-
-**响应示例**
-
-```json
-{
-  "code": "SUCCESS",
-  "message": "响应成功",
-  "data": {
-    "authorizeUrl": "https://github.com/login/oauth/authorize?client_id=..."
-  }
-}
-```
-
-**错误码**
-
-| 状态码 | 错误码 |
-| :--- | :--- |
-| `400` | `OAUTH_PROVIDER_NOT_SUPPORTED` |
-| `401` | `UNAUTHORIZED` |
-| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
-| `409` | `OAUTH_PROVIDER_ALREADY_BOUND` |
-| `429` | `TOO_MANY_REQUESTS` |
-| `503` | `OAUTH_PROVIDER_DISABLED` |
-
----
-
-## POST /api/v1/users/me/oauth/complete
-
-已登录普通用户凭回调获得的 `BIND` 一次性票据完成第三方账号绑定（校验当前会话未吊销，且票据归属用户与会话 ID 一致，不要求第三方邮箱与站内邮箱相同）。
-
-**请求参数**
-
-| 字段 | 类型 | 位置 | 必填 | 说明 |
-| :--- | :--- | :--- | :--- | :--- |
-| `ticket` | `string` | `body` | ✅ | 回调跳转携带的 60 秒一次性授权凭证 |
-
-**响应示例**
-
-```json
-{
-  "code": "SUCCESS",
-  "message": "响应成功",
-  "data": {
-    "provider": "GITHUB",
-    "providerUsername": "octocat",
-    "providerEmail": "octo@example.com",
-    "boundAt": "2026-12-30T06:00:00Z"
-  }
-}
-```
-
-**错误码**
-
-| 状态码 | 错误码 |
-| :--- | :--- |
-| `400` | `VALIDATION_FAILED` / `OAUTH_TICKET_INVALID` |
-| `401` | `UNAUTHORIZED` |
-| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
-| `409` | `OAUTH_ACCOUNT_ALREADY_BOUND` / `OAUTH_PROVIDER_ALREADY_BOUND` |
-| `429` | `TOO_MANY_REQUESTS` |
-
----
-
-## DELETE /api/v1/users/me/oauth/{provider}
-
-已登录普通用户解绑指定第三方平台（校验当前会话未吊销并执行防锁死护栏，幂等）。
-
-**请求参数**
-
-| 字段 | 类型 | 位置 | 必填 | 说明 |
-| :--- | :--- | :--- | :--- | :--- |
-| `provider` | `string` | `path` | ✅ | 平台标识：`github` / `google` |
-
-**响应示例**
-
-```json
-{
-  "code": "SUCCESS",
-  "message": "响应成功"
-}
-```
-
-**错误码**
-
-| 状态码 | 错误码 |
-| :--- | :--- |
-| `400` | `OAUTH_PROVIDER_NOT_SUPPORTED` / `OAUTH_UNBIND_LAST_LOGIN_METHOD` |
-| `401` | `UNAUTHORIZED` |
-| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
 | `429` | `TOO_MANY_REQUESTS` |
 
 ---

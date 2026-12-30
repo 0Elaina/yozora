@@ -266,7 +266,7 @@
 
 ## POST /api/v1/auth/oauth/{provider}/authorize
 
-发起公开 OAuth 2.0 登录授权（生成一次性 Redis `state` 与 PKCE S256 挑战码，返回第三方授权页跳转地址）。
+发起公开 OAuth 2.0 登录授权（生成一次性 Redis `state`、PKCE S256 挑战码及防 Login CSRF 的短期 `HttpOnly` Cookie `yozora_oauth_nonce`，返回第三方授权页跳转地址）。
 
 **请求参数**
 
@@ -299,7 +299,7 @@
 
 ## GET /api/v1/auth/oauth/{provider}/callback
 
-网关统一承接第三方 OAuth 2.0 重定向回调（原子核销 `state`，出站换取第三方身份并仅采信已验证邮箱，将结果写入 60 秒一次性 Redis `ticket` 后 `302 Found` 跳转前端回调页，不在此接口写库）。
+网关统一承接第三方 OAuth 2.0 重定向回调（原子核销 `state`，出站换取第三方身份并仅采信可信已验证邮箱——其中 Google 仅采信 `@gmail.com`/`@googlemail.com` 或携带 Workspace `hd` 声明的已验证邮箱，将结果写入 60 秒一次性 Redis `ticket` 后 `302 Found` 跳转前端回调页，不在此接口写库）。
 
 **请求参数**
 
@@ -329,7 +329,7 @@ Location: http://web.localhost:5173/auth/oauth/callback?ticket=<one-time-ticket>
 
 ## POST /api/v1/auth/oauth/exchange
 
-使用回调获得的一次性 `ticket` 完成 OAuth 登录、同已验证邮箱自动关联或首次无密码自动注册，按 `refreshTokenMode` 下发令牌对并返回站内 `redirectPath`。
+使用回调获得的一次性 `ticket` 并核对发起浏览器携带的 `yozora_oauth_nonce` Cookie 完成已绑定账号登录或首次无密码自动注册（未绑定且邮箱已在站内存在时拒绝隐式自动关联，返回 `409 EMAIL_ALREADY_EXISTS` 引导登录后前往账号安全手动绑定；消费完成后清除 `yozora_oauth_nonce`），按 `refreshTokenMode` 下发令牌对并返回站内 `redirectPath`。
 
 **请求参数**
 
@@ -369,7 +369,7 @@ Location: http://web.localhost:5173/auth/oauth/callback?ticket=<one-time-ticket>
 | :--- | :--- |
 | `400` | `VALIDATION_FAILED` / `OAUTH_TICKET_INVALID` / `OAUTH_EMAIL_REQUIRED` |
 | `403` | `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
-| `409` | `OAUTH_ACCOUNT_ALREADY_BOUND` / `OAUTH_PROVIDER_ALREADY_BOUND` / `USERNAME_ALREADY_EXISTS` |
+| `409` | `EMAIL_ALREADY_EXISTS` / `USERNAME_ALREADY_EXISTS` |
 | `429` | `TOO_MANY_REQUESTS` |
 
 ---
