@@ -8,6 +8,8 @@ TRUNCATE TABLE outbox_events;
 DELETE FROM auth_sessions
 WHERE account_type = 'USER';
 
+DELETE FROM user_oauth_identities;
+
 DELETE FROM user_profiles;
 
 DELETE FROM user_accounts

@@ -43,6 +43,12 @@ public final class UserRedisConstants {
     /** 敏感操作当前密码校验失败计数场景 */
     public static final String SCENE_PASSWORD_VERIFY_FAIL = "password-verify-fail";
 
+    /** OAuth 授权状态临时存储场景 */
+    public static final String SCENE_OAUTH_STATE = "oauth-state";
+
+    /** OAuth 一次性换票临时存储场景 */
+    public static final String SCENE_OAUTH_TICKET = "oauth-ticket";
+
     private static final DateTimeFormatter BASIC_UTC_DATE = DateTimeFormatter.BASIC_ISO_DATE;
 
     /**
@@ -146,6 +152,26 @@ public final class UserRedisConstants {
                 SCENE_EMAIL_CODE_DAILY,
                 utcDate.format(BASIC_UTC_DATE),
                 normalizedEmail);
+    }
+
+    /**
+     * 构造 OAuth 授权 state 存储键
+     */
+    public static String oauthStateKey(String state) {
+        if (!StringUtils.hasText(state)) {
+            throw new IllegalArgumentException("OAuth state 不能为空");
+        }
+        return RedisKeyUtils.of(DOMAIN, SCENE_OAUTH_STATE, state.strip());
+    }
+
+    /**
+     * 构造 OAuth 一次性换票 ticket 存储键
+     */
+    public static String oauthTicketKey(String ticket) {
+        if (!StringUtils.hasText(ticket)) {
+            throw new IllegalArgumentException("OAuth ticket 不能为空");
+        }
+        return RedisKeyUtils.of(DOMAIN, SCENE_OAUTH_TICKET, ticket.strip());
     }
 
     private static void requireEmail(String normalizedEmail) {

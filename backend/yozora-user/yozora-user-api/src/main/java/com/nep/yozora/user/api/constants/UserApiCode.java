@@ -65,4 +65,31 @@ public final class UserApiCode {
 
     public static final ApiCode PASSWORD_UNCHANGED = new ApiCode(
             HttpStatus.BAD_REQUEST, "PASSWORD_UNCHANGED", "新密码不能与当前密码相同");
+
+    public static final ApiCode OAUTH_PROVIDER_NOT_SUPPORTED = new ApiCode(
+            HttpStatus.BAD_REQUEST, "OAUTH_PROVIDER_NOT_SUPPORTED", "不支持的第三方登录平台");
+
+    public static final ApiCode OAUTH_PROVIDER_DISABLED = new ApiCode(
+            HttpStatus.SERVICE_UNAVAILABLE, "OAUTH_PROVIDER_DISABLED", "该第三方登录平台暂未启用");
+
+    public static final ApiCode OAUTH_STATE_INVALID = new ApiCode(
+            HttpStatus.BAD_REQUEST, "OAUTH_STATE_INVALID", "第三方授权状态无效或已过期，请重试");
+
+    public static final ApiCode OAUTH_TICKET_INVALID = new ApiCode(
+            HttpStatus.BAD_REQUEST, "OAUTH_TICKET_INVALID", "第三方授权凭证无效或已过期，请重新授权");
+
+    public static final ApiCode OAUTH_EXCHANGE_FAILED = new ApiCode(
+            HttpStatus.BAD_GATEWAY, "OAUTH_EXCHANGE_FAILED", "第三方授权服务调用失败，请稍后重试");
+
+    public static final ApiCode OAUTH_EMAIL_REQUIRED = new ApiCode(
+            HttpStatus.BAD_REQUEST, "OAUTH_EMAIL_REQUIRED", "该第三方账号未提供已验证邮箱，请先在原平台验证邮箱后重试");
+
+    public static final ApiCode OAUTH_ACCOUNT_ALREADY_BOUND = new ApiCode(
+            HttpStatus.CONFLICT, "OAUTH_ACCOUNT_ALREADY_BOUND", "该第三方账号已被其他用户绑定");
+
+    public static final ApiCode OAUTH_PROVIDER_ALREADY_BOUND = new ApiCode(
+            HttpStatus.CONFLICT, "OAUTH_PROVIDER_ALREADY_BOUND", "当前账号已绑定该第三方平台");
+
+    public static final ApiCode OAUTH_UNBIND_LAST_LOGIN_METHOD = new ApiCode(
+            HttpStatus.BAD_REQUEST, "OAUTH_UNBIND_LAST_LOGIN_METHOD", "无法解绑最后一种登录方式，请先绑定邮箱或设置密码");
 }
