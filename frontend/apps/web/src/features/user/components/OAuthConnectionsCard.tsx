@@ -18,9 +18,19 @@ import {
 } from "@yozora/ui/components/alert-dialog";
 import { Badge } from "@yozora/ui/components/badge";
 import { Button } from "@yozora/ui/components/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@yozora/ui/components/dialog";
+import { Input } from "@yozora/ui/components/input";
+import { Label } from "@yozora/ui/components/label";
 import { Skeleton } from "@yozora/ui/components/skeleton";
-import { Link2, Loader2, Unlink } from "lucide-react";
-import { useState } from "react";
+import { AlertCircle, Link2, Loader2, RefreshCw, Unlink } from "lucide-react";
+import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { OAuthProviderIcon } from "@/features/auth/components/OAuthProviderIcon";
 import {
@@ -35,6 +45,9 @@ export function OAuthConnectionsCard() {
   const [bindingProvider, setBindingProvider] = useState<OAuthProvider | null>(
     null,
   );
+  const [pendingBind, setPendingBind] = useState<OAuthProvider | null>(null);
+  const [bindPassword, setBindPassword] = useState("");
+  const [bindError, setBindError] = useState<string | null>(null);
   const [pendingUnbind, setPendingUnbind] = useState<OAuthProvider | null>(
     null,
   );
@@ -54,14 +67,25 @@ export function OAuthConnectionsCard() {
 
   const bindMutation = useMutation({
     meta: { silentError: true },
-    mutationFn: (provider: OAuthProvider) =>
-      webUserApi.authorizeBindOAuth(provider),
+    mutationFn: (params: {
+      provider: OAuthProvider;
+      currentPassword?: string;
+    }) =>
+      webUserApi.authorizeBindOAuth(params.provider, params.currentPassword),
     onSuccess(data) {
+      setPendingBind(null);
+      setBindPassword("");
+      setBindError(null);
       window.location.assign(data.authorizeUrl);
     },
-    onError(error) {
+    onError(error, variables) {
       setBindingProvider(null);
-      toast.error(getErrorMessage(error, "发起第三方绑定失败"));
+      const message = getErrorMessage(error, "发起第三方绑定失败");
+      if (variables.currentPassword !== undefined) {
+        setBindError(message);
+      } else {
+        toast.error(message);
+      }
     },
   });
 
@@ -80,6 +104,32 @@ export function OAuthConnectionsCard() {
       toast.error(getErrorMessage(error, "解绑失败"));
     },
   });
+
+  const handleStartBind = (provider: OAuthProvider) => {
+    if (account?.hasPassword) {
+      setPendingBind(provider);
+      setBindPassword("");
+      setBindError(null);
+      return;
+    }
+    setBindingProvider(provider);
+    bindMutation.mutate({ provider });
+  };
+
+  const handleConfirmPasswordBind = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!pendingBind) return;
+    if (!bindPassword.trim()) {
+      setBindError("请输入当前密码");
+      return;
+    }
+    setBindError(null);
+    setBindingProvider(pendingBind);
+    bindMutation.mutate({
+      provider: pendingBind,
+      currentPassword: bindPassword,
+    });
+  };
 
   const enabledSet = new Set(providersQuery.data ?? []);
   const identities = identitiesQuery.data ?? [];
@@ -102,7 +152,7 @@ export function OAuthConnectionsCard() {
             <h2 className="font-display text-lg font-semibold tracking-tight">
               第三方账号
             </h2>
-            {identities.length > 0 && (
+            {identitiesQuery.isSuccess && identities.length > 0 && (
               <Badge variant="secondary" className="font-mono text-[11px]">
                 已绑 {identities.length} 项
               </Badge>
@@ -118,6 +168,30 @@ export function OAuthConnectionsCard() {
         <div className="space-y-3">
           <Skeleton className="h-16 w-full rounded-xl" />
           <Skeleton className="h-16 w-full rounded-xl" />
+        </div>
+      ) : identitiesQuery.isError && !identitiesQuery.data ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3.5 text-sm">
+          <div className="flex items-center gap-2.5 text-destructive">
+            <AlertCircle className="size-4 shrink-0" />
+            <span>
+              {getErrorMessage(
+                identitiesQuery.error,
+                "加载第三方账号绑定状态失败",
+              )}
+            </span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={identitiesQuery.isFetching}
+            onClick={() => void identitiesQuery.refetch()}
+          >
+            <RefreshCw
+              className={`mr-1.5 size-3.5 ${identitiesQuery.isFetching ? "animate-spin" : ""}`}
+            />
+            重试
+          </Button>
         </div>
       ) : (
         <div className="divide-y divide-border/60 rounded-xl border border-border/70 bg-muted/20">
@@ -185,10 +259,7 @@ export function OAuthConnectionsCard() {
                     variant="outline"
                     size="sm"
                     disabled={!enabled || bindMutation.isPending}
-                    onClick={() => {
-                      setBindingProvider(provider);
-                      bindMutation.mutate(provider);
-                    }}
+                    onClick={() => handleStartBind(provider)}
                   >
                     {isBinding && (
                       <Loader2 className="mr-1.5 size-3.5 animate-spin" />
@@ -201,6 +272,69 @@ export function OAuthConnectionsCard() {
           })}
         </div>
       )}
+
+      <Dialog
+        open={Boolean(pendingBind)}
+        onOpenChange={(open) => {
+          if (!open && !bindMutation.isPending) {
+            setPendingBind(null);
+            setBindPassword("");
+            setBindError(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              验证身份以绑定{" "}
+              {pendingBind ? OAUTH_PROVIDER_LABELS[pendingBind] : ""}
+            </DialogTitle>
+            <DialogDescription>
+              为保护账号安全，请输入当前登录密码后再前往第三方平台完成授权。
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleConfirmPasswordBind} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="oauth-bind-current-password">当前密码</Label>
+              <Input
+                id="oauth-bind-current-password"
+                type="password"
+                autoComplete="current-password"
+                placeholder="请输入当前账号密码"
+                value={bindPassword}
+                disabled={bindMutation.isPending}
+                onChange={(event) => {
+                  setBindPassword(event.target.value);
+                  if (bindError) setBindError(null);
+                }}
+              />
+              {bindError && (
+                <p className="text-xs text-destructive">{bindError}</p>
+              )}
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={bindMutation.isPending}
+                onClick={() => {
+                  setPendingBind(null);
+                  setBindPassword("");
+                  setBindError(null);
+                }}
+              >
+                取消
+              </Button>
+              <Button type="submit" disabled={bindMutation.isPending}>
+                {bindMutation.isPending && (
+                  <Loader2 className="mr-2 size-4 animate-spin" />
+                )}
+                继续授权
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog
         open={Boolean(pendingUnbind)}

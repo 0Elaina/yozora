@@ -47,7 +47,8 @@ export function OAuthCallbackPage() {
 
   useEffect(() => {
     if (callbackError || !ticket) return;
-    if (action === "BIND" && authStatus === "hydrating") return;
+    // 等待冷启动 bootstrapWebAuth() 完成再消费票据，防止迟到的 /refresh 响应覆盖或清除刚写入的刷新令牌 Cookie
+    if (authStatus === "hydrating") return;
 
     const requestKey = `${action}:${ticket}`;
     if (handledKeyRef.current === requestKey) return;

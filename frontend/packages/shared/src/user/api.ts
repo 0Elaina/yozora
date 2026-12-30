@@ -141,10 +141,11 @@ export function createWebUserApi(client: HttpClient) {
     },
     authorizeBindOAuth(
       provider: OAuthProvider,
+      currentPassword?: string,
     ): Promise<OAuthAuthorizePayload> {
       return client.post<OAuthAuthorizePayload>(
         `/users/me/oauth/${toOAuthProviderSlug(provider)}/authorize`,
-        {},
+        currentPassword ? { currentPassword } : {},
       );
     },
     completeBindOAuth(ticket: string): Promise<OAuthIdentity> {

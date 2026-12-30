@@ -9,6 +9,7 @@ import {
   createAuthStore,
   createHttpClient,
   createWebAuthApi,
+  createWebUserApi,
   emailCodeLoginFormSchema,
   registerFormSchema,
   resetPasswordFormSchema,
@@ -497,8 +498,11 @@ describe("auth schemas", () => {
     });
 
     const webAuth = createWebAuthApi(client);
+    const webUser = createWebUserApi(client);
     await webAuth.authorizeOAuth("GITHUB", "/me/profile");
     await webAuth.exchangeOAuthTicket("ticket-123");
+    await webUser.authorizeBindOAuth("GOOGLE", "CurrentPass!1");
+    await webUser.authorizeBindOAuth("GITHUB");
 
     expect(calls).toEqual([
       {
@@ -513,6 +517,16 @@ describe("auth schemas", () => {
           ticket: "ticket-123",
           refreshTokenMode: "COOKIE",
         }),
+      },
+      {
+        method: "post",
+        url: "/users/me/oauth/google/authorize",
+        data: JSON.stringify({ currentPassword: "CurrentPass!1" }),
+      },
+      {
+        method: "post",
+        url: "/users/me/oauth/github/authorize",
+        data: JSON.stringify({}),
       },
     ]);
   });
