@@ -31,6 +31,7 @@ import com.nep.yozora.user.mapper.UserProfileMapper;
 import com.nep.yozora.user.model.dto.BatchUpdateUserStatusRequest;
 import com.nep.yozora.user.model.dto.UpdateUserStatusRequest;
 import com.nep.yozora.user.model.entity.UserAccount;
+import com.nep.yozora.user.oauth.mapper.UserOAuthIdentityMapper;
 import com.nep.yozora.user.service.AuthSessionService;
 
 @ExtendWith(MockitoExtension.class)
@@ -40,6 +41,8 @@ class UserManageServiceImplTest {
     private UserAccountMapper userAccountMapper;
     @Mock
     private UserProfileMapper userProfileMapper;
+    @Mock
+    private UserOAuthIdentityMapper oauthIdentityMapper;
     @Mock
     private AuthSessionService authSessionService;
     @Mock
@@ -55,7 +58,7 @@ class UserManageServiceImplTest {
     @BeforeEach
     void setUp() {
         userManageService = new UserManageServiceImpl(
-                userAccountMapper, userProfileMapper, authSessionService, fileUrlResolver);
+                userAccountMapper, userProfileMapper, oauthIdentityMapper, authSessionService, fileUrlResolver);
     }
 
     @Test
