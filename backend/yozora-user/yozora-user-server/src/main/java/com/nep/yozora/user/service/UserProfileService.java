@@ -26,18 +26,20 @@ public interface UserProfileService {
     /**
      * 向待绑定或更换的新邮箱发送验证码
      *
-     * @param userId  用户 ID
-     * @param request 发送绑定邮箱验证码请求
+     * @param userId    用户 ID
+     * @param sessionId 当前会话 ID
+     * @param request   发送绑定邮箱验证码请求
      */
-    void sendBindEmailCode(Long userId, SendBindEmailCodeRequest request);
+    void sendBindEmailCode(Long userId, Long sessionId, SendBindEmailCodeRequest request);
 
     /**
-     * 校验验证码并绑定或更换当前用户邮箱
+     * 校验活跃会话、当前密码（有密码账号）与新邮箱验证码并绑定或更换邮箱
      *
-     * @param userId  用户 ID
-     * @param request 绑定或更换邮箱请求
+     * @param userId    用户 ID
+     * @param sessionId 当前会话 ID
+     * @param request   绑定或更换邮箱请求
      */
-    void updateEmail(Long userId, UpdateEmailRequest request);
+    void updateEmail(Long userId, Long sessionId, UpdateEmailRequest request);
 
     /**
      * 更新用户头像并清理旧头像文件

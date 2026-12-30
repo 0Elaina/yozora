@@ -2,8 +2,10 @@ package com.nep.yozora.user.service.impl;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -31,6 +33,7 @@ import com.nep.yozora.user.model.entity.UserAccount;
 import com.nep.yozora.user.model.entity.UserProfile;
 import com.nep.yozora.user.model.enums.EmailCodePurpose;
 import com.nep.yozora.user.model.vo.UserProfileVO;
+import com.nep.yozora.user.service.AuthSessionService;
 import com.nep.yozora.user.service.UserProfileService;
 import com.nep.yozora.user.utils.EmailUtils;
 
@@ -45,6 +48,8 @@ public class UserProfileServiceImpl implements UserProfileService {
     private final FileCleanupOutboxHelper fileCleanupOutboxHelper;
     private final FileUrlResolver fileUrlResolver;
     private final EmailCodeService emailCodeService;
+    private final AuthSessionService authSessionService;
+    private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate transactionTemplate;
 
     /**
@@ -99,37 +104,62 @@ public class UserProfileServiceImpl implements UserProfileService {
     }
 
     @Override
-    public void sendBindEmailCode(Long userId, SendBindEmailCodeRequest request) {
+    public void sendBindEmailCode(Long userId, Long sessionId, SendBindEmailCodeRequest request) {
+        authSessionService.requireActiveAccessSession(sessionId, userId, AccountType.USER);
         UserAccount account = requireActiveUserAccount(userId);
         String newEmail = EmailUtils.normalize(request.email());
         if (newEmail.equals(account.getEmail())) {
             throw new BusinessException(UserApiCode.EMAIL_UNCHANGED);
         }
         assertEmailNotOccupiedByOther(userId, newEmail);
-        emailCodeService.sendCode(newEmail, EmailCodePurpose.BIND_EMAIL);
+        emailCodeService.sendCode(newEmail, EmailCodePurpose.BIND_EMAIL, userId);
     }
 
     @Override
-    public void updateEmail(Long userId, UpdateEmailRequest request) {
+    public void updateEmail(Long userId, Long sessionId, UpdateEmailRequest request) {
+        authSessionService.requireActiveAccessSession(sessionId, userId, AccountType.USER);
         UserAccount account = requireActiveUserAccount(userId);
+        String originalEmail = account.getEmail();
+        String originalPasswordHash = account.getPasswordHash();
         String newEmail = EmailUtils.normalize(request.email());
-        if (newEmail.equals(account.getEmail())) {
+        if (newEmail.equals(originalEmail)) {
             throw new BusinessException(UserApiCode.EMAIL_UNCHANGED);
         }
         assertEmailNotOccupiedByOther(userId, newEmail);
 
-        emailCodeService.verifyAndConsume(newEmail, EmailCodePurpose.BIND_EMAIL, request.code());
+        // 有密码账号换绑或首绑邮箱前须校验当前密码，避免先核销验证码再因密码输错作废
+        if (account.hasPassword()) {
+            if (!StringUtils.hasText(request.currentPassword())
+                    || !passwordEncoder.matches(request.currentPassword(), originalPasswordHash)) {
+                throw new BusinessException(UserApiCode.INVALID_CURRENT_PASSWORD);
+            }
+        }
+
+        emailCodeService.verifyAndConsume(newEmail, EmailCodePurpose.BIND_EMAIL, request.code(), userId);
 
         transactionTemplate.executeWithoutResult(status -> {
             UserAccount locked = assertActiveUserAccount(userAccountMapper.selectByIdForUpdate(userId));
-            if (newEmail.equals(locked.getEmail())) {
+            authSessionService.requireActiveAccessSession(sessionId, userId, AccountType.USER);
+            if (!Objects.equals(originalPasswordHash, locked.getPasswordHash())) {
+                throw new BusinessException(UserApiCode.INVALID_CURRENT_PASSWORD);
+            }
+            if (newEmail.equals(locked.getEmail()) || !Objects.equals(originalEmail, locked.getEmail())) {
                 throw new BusinessException(UserApiCode.EMAIL_UNCHANGED);
             }
             try {
-                userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
+                LambdaUpdateWrapper<UserAccount> updateWrapper = new LambdaUpdateWrapper<UserAccount>()
                         .eq(UserAccount::getId, userId)
                         .set(UserAccount::getEmail, newEmail)
-                        .set(UserAccount::getUpdatedAt, TimeUtils.utcNow()));
+                        .set(UserAccount::getUpdatedAt, TimeUtils.utcNow());
+                if (originalEmail == null) {
+                    updateWrapper.isNull(UserAccount::getEmail);
+                } else {
+                    updateWrapper.eq(UserAccount::getEmail, originalEmail);
+                }
+                int updated = userAccountMapper.update(null, updateWrapper);
+                if (updated == 0) {
+                    throw new BusinessException(UserApiCode.EMAIL_UNCHANGED);
+                }
             } catch (DuplicateKeyException ex) {
                 throw new BusinessException(UserApiCode.EMAIL_ALREADY_EXISTS);
             }

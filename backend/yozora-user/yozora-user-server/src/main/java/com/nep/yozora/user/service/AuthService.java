@@ -52,7 +52,7 @@ public interface AuthService {
     /**
      * 修改或首次设置账号密码并吊销所有活跃会话
      */
-    void changePassword(Long accountId, AccountType expectedType, ChangePasswordRequest request);
+    void changePassword(Long accountId, Long sessionId, AccountType expectedType, ChangePasswordRequest request);
 
     /**
      * 获取当前登录账号信息

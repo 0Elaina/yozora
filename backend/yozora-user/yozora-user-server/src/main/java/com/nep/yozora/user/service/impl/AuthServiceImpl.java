@@ -76,14 +76,18 @@ public class AuthServiceImpl implements AuthService {
             if (existing != null) {
                 throw new BusinessException(UserApiCode.EMAIL_ALREADY_EXISTS);
             }
-        } else {
-            if (existing == null) {
-                throw new BusinessException(UserApiCode.EMAIL_NOT_REGISTERED);
-            }
-            assertAccountActive(existing);
+            emailCodeService.sendCode(email, purpose, null);
+            return;
         }
 
-        emailCodeService.sendCode(email, purpose);
+        // 登录与重置密码场景不向未验证邮箱所有权的调用方披露注册或封禁状态
+        if (existing == null || existing.getStatus() != AccountStatus.ACTIVE) {
+            log.info("跳过公开验证码发送（邮箱未注册或账号不可用）: recipient={}, purpose={}",
+                    EmailUtils.mask(email), purpose);
+            return;
+        }
+
+        emailCodeService.sendCode(email, purpose, existing.getId());
     }
 
     @Override
@@ -94,25 +98,43 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // 在事务外核销 Redis 一次性验证码，保持数据库事务简短
-        emailCodeService.verifyAndConsume(email, EmailCodePurpose.REGISTER, request.code());
+        emailCodeService.verifyAndConsume(email, EmailCodePurpose.REGISTER, request.code(), null);
 
         String nickname = StringUtils.hasText(request.nickname())
                 ? request.nickname().strip()
                 : EmailUtils.deriveNicknameFromEmail(email);
         String encodedPassword = passwordEncoder.encode(request.password());
 
-        return transactionTemplate.execute(status -> {
-            UserAccount account = insertNewUserAccount(email, nickname, encodedPassword);
+        // 每次尝试使用独立短事务，避免 PostgreSQL 唯一键冲突后同事务中止导致重查/重试报错
+        for (int attempt = 0; attempt < MAX_USERNAME_GENERATE_RETRIES; attempt++) {
+            try {
+                return transactionTemplate.execute(status -> {
+                    UserAccount account = new UserAccount();
+                    account.setAccountType(AccountType.USER);
+                    account.setUsername(EmailUtils.generateUsername());
+                    account.setEmail(email);
+                    account.setNickname(nickname);
+                    account.setPasswordHash(encodedPassword);
+                    account.setRole(RoleCode.USER);
+                    account.setStatus(AccountStatus.ACTIVE);
+                    account.setLastLoginAt(TimeUtils.utcNow());
+                    userAccountMapper.insert(account);
 
-            UserProfile profile = new UserProfile();
-            profile.setUserId(account.getId());
-            profile.setGender(Gender.UNKNOWN);
-            userProfileMapper.insert(profile);
+                    UserProfile profile = new UserProfile();
+                    profile.setUserId(account.getId());
+                    profile.setGender(Gender.UNKNOWN);
+                    userProfileMapper.insert(profile);
 
-            log.info("普通用户邮箱注册成功: userId={}, username={}, email={}",
-                    account.getId(), account.getUsername(), email);
-            return authSessionService.create(account, client);
-        });
+                    log.info("普通用户邮箱注册成功: userId={}, recipient={}", account.getId(), EmailUtils.mask(email));
+                    return authSessionService.create(account, client);
+                });
+            } catch (DuplicateKeyException ex) {
+                if (findUserByEmail(email) != null) {
+                    throw new BusinessException(UserApiCode.EMAIL_ALREADY_EXISTS);
+                }
+            }
+        }
+        throw new BusinessException(UserApiCode.USERNAME_ALREADY_EXISTS);
     }
 
     @Override
@@ -134,23 +156,25 @@ public class AuthServiceImpl implements AuthService {
 
         UserAccount account = findUserByEmail(email);
         if (account == null) {
-            throw new BusinessException(UserApiCode.EMAIL_NOT_REGISTERED);
+            loginGuardService.recordFailure(AccountType.USER, email, client.ipAddress());
+            throw new BusinessException(UserApiCode.EMAIL_CODE_INVALID);
         }
-        assertAccountActive(account);
 
         try {
-            emailCodeService.verifyAndConsume(email, EmailCodePurpose.LOGIN, request.code());
+            emailCodeService.verifyAndConsume(email, EmailCodePurpose.LOGIN, request.code(), account.getId());
         } catch (BusinessException ex) {
             if (ex.getApiCode() == UserApiCode.EMAIL_CODE_INVALID) {
                 loginGuardService.recordFailure(AccountType.USER, email, client.ipAddress());
             }
             throw ex;
         }
+        assertAccountActive(account);
 
         AuthTokenVO tokenVO = transactionTemplate.execute(status -> {
             OffsetDateTime now = TimeUtils.utcNow();
             int updated = userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
                     .eq(UserAccount::getId, account.getId())
+                    .eq(UserAccount::getEmail, email)
                     .eq(UserAccount::getStatus, AccountStatus.ACTIVE)
                     .set(UserAccount::getLastLoginAt, now)
                     .set(UserAccount::getUpdatedAt, now));
@@ -159,7 +183,7 @@ public class AuthServiceImpl implements AuthService {
                 if (latest != null && latest.getStatus() != AccountStatus.ACTIVE) {
                     assertAccountActive(latest);
                 }
-                throw new BusinessException(UserApiCode.USER_NOT_FOUND);
+                throw new BusinessException(UserApiCode.EMAIL_CODE_INVALID);
             }
             return authSessionService.create(account, client);
         });
@@ -201,17 +225,18 @@ public class AuthServiceImpl implements AuthService {
         String email = EmailUtils.normalize(request.email());
         UserAccount account = findUserByEmail(email);
         if (account == null) {
-            throw new BusinessException(UserApiCode.EMAIL_NOT_REGISTERED);
+            throw new BusinessException(UserApiCode.EMAIL_CODE_INVALID);
         }
-        assertAccountActive(account);
 
-        emailCodeService.verifyAndConsume(email, EmailCodePurpose.RESET_PASSWORD, request.code());
+        emailCodeService.verifyAndConsume(email, EmailCodePurpose.RESET_PASSWORD, request.code(), account.getId());
+        assertAccountActive(account);
         String encodedPassword = passwordEncoder.encode(request.newPassword());
 
         transactionTemplate.executeWithoutResult(status -> {
             OffsetDateTime now = TimeUtils.utcNow();
             int updated = userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
                     .eq(UserAccount::getId, account.getId())
+                    .eq(UserAccount::getEmail, email)
                     .eq(UserAccount::getStatus, AccountStatus.ACTIVE)
                     .set(UserAccount::getPasswordHash, encodedPassword)
                     .set(UserAccount::getUpdatedAt, now));
@@ -220,17 +245,20 @@ public class AuthServiceImpl implements AuthService {
                 if (latest != null && latest.getStatus() != AccountStatus.ACTIVE) {
                     assertAccountActive(latest);
                 }
-                throw new BusinessException(UserApiCode.USER_NOT_FOUND);
+                throw new BusinessException(UserApiCode.EMAIL_CODE_INVALID);
             }
             authSessionService.revokeAllActiveSessions(account.getId(), AccountType.USER);
         });
 
-        log.info("用户通过邮箱验证码重置密码并吊销全部活跃会话: userId={}, email={}", account.getId(), email);
+        log.info("用户通过邮箱验证码重置密码并吊销全部活跃会话: userId={}, recipient={}",
+                account.getId(), EmailUtils.mask(email));
     }
 
     @Override
     @Transactional
-    public void changePassword(Long accountId, AccountType expectedType, ChangePasswordRequest request) {
+    public void changePassword(Long accountId, Long sessionId, AccountType expectedType, ChangePasswordRequest request) {
+        authSessionService.requireActiveAccessSession(sessionId, accountId, expectedType);
+
         UserAccount account = userAccountMapper.selectById(accountId);
         if (account == null || account.getAccountType() != expectedType) {
             throw new BusinessException(UserApiCode.USER_NOT_FOUND);
@@ -310,29 +338,6 @@ public class AuthServiceImpl implements AuthService {
 
         loginGuardService.clearFailures(expectedType, guardIdentifier, client.ipAddress());
         return tokenVO;
-    }
-
-    private UserAccount insertNewUserAccount(String email, String nickname, String encodedPassword) {
-        for (int attempt = 0; attempt < MAX_USERNAME_GENERATE_RETRIES; attempt++) {
-            UserAccount account = new UserAccount();
-            account.setAccountType(AccountType.USER);
-            account.setUsername(EmailUtils.generateUsername());
-            account.setEmail(email);
-            account.setNickname(nickname);
-            account.setPasswordHash(encodedPassword);
-            account.setRole(RoleCode.USER);
-            account.setStatus(AccountStatus.ACTIVE);
-            account.setLastLoginAt(TimeUtils.utcNow());
-            try {
-                userAccountMapper.insert(account);
-                return account;
-            } catch (DuplicateKeyException ex) {
-                if (findUserByEmail(email) != null) {
-                    throw new BusinessException(UserApiCode.EMAIL_ALREADY_EXISTS);
-                }
-            }
-        }
-        throw new BusinessException(UserApiCode.USERNAME_ALREADY_EXISTS);
     }
 
     private UserAccount findUserByEmail(String normalizedEmail) {

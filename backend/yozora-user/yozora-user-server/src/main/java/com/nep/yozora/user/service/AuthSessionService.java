@@ -33,6 +33,15 @@ public interface AuthSessionService {
     AuthSession requireActiveSession(JwtRefreshPayload payload, AccountType expectedType);
 
     /**
+     * 校验访问令牌对应的当前会话仍处于未吊销且未过期状态（供改密、换绑邮箱等敏感操作调用）
+     *
+     * @param sessionId    网关透传的会话 ID
+     * @param accountId    当前认证账号 ID
+     * @param expectedType 期望账号类型
+     */
+    void requireActiveAccessSession(Long sessionId, Long accountId, AccountType expectedType);
+
+    /**
      * 轮换会话刷新令牌并签发新令牌对
      *
      * @param authSession 当前认证会话实体

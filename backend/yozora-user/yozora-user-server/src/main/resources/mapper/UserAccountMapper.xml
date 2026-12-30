@@ -25,6 +25,8 @@
     <select id="selectByIdForUpdate" resultType="com.nep.yozora.user.model.entity.UserAccount">
         SELECT id,
                account_type,
+               email,
+               password_hash,
                status,
                avatar_file_id,
                avatar_object_key

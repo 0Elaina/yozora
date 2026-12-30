@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -25,6 +28,7 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.nep.yozora.common.core.context.AccountType;
 import com.nep.yozora.common.core.exception.BusinessException;
+import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.web.file.FileUrlResolver;
 import com.nep.yozora.file.api.helper.FileAssetHelper;
 import com.nep.yozora.file.api.helper.FileCleanupOutboxHelper;
@@ -40,6 +44,7 @@ import com.nep.yozora.user.model.dto.UpdateAvatarRequest;
 import com.nep.yozora.user.model.dto.UpdateEmailRequest;
 import com.nep.yozora.user.model.entity.UserAccount;
 import com.nep.yozora.user.model.enums.EmailCodePurpose;
+import com.nep.yozora.user.service.AuthSessionService;
 
 @ExtendWith(MockitoExtension.class)
 class UserProfileServiceImplTest {
@@ -56,6 +61,10 @@ class UserProfileServiceImplTest {
     private FileUrlResolver fileUrlResolver;
     @Mock
     private EmailCodeService emailCodeService;
+    @Mock
+    private AuthSessionService authSessionService;
+    @Mock
+    private PasswordEncoder passwordEncoder;
     @Mock
     private TransactionTemplate transactionTemplate;
 
@@ -75,6 +84,8 @@ class UserProfileServiceImplTest {
                 fileCleanupOutboxHelper,
                 fileUrlResolver,
                 emailCodeService,
+                authSessionService,
+                passwordEncoder,
                 transactionTemplate);
     }
 
@@ -128,36 +139,74 @@ class UserProfileServiceImplTest {
     }
 
     @Test
-    void sendBindEmailCodeRejectsSameEmailOrOccupiedEmail() {
+    void sendBindEmailCodeRejectsRevokedSessionSameOrOccupiedEmail() {
+        doThrow(new BusinessException(ApiCode.UNAUTHORIZED))
+                .when(authSessionService).requireActiveAccessSession(99L, 10L, AccountType.USER);
+
+        assertThatThrownBy(() -> service.sendBindEmailCode(10L, 99L, new SendBindEmailCodeRequest("new@example.com")))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(ApiCode.UNAUTHORIZED);
+
         UserAccount active = buildUser(10L, AccountStatus.ACTIVE, null, null);
         active.setEmail("old@example.com");
         when(userAccountMapper.selectById(10L)).thenReturn(active);
 
-        assertThatThrownBy(() -> service.sendBindEmailCode(10L, new SendBindEmailCodeRequest("Old@Example.com")))
+        assertThatThrownBy(() -> service.sendBindEmailCode(10L, 100L, new SendBindEmailCodeRequest("Old@Example.com")))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.EMAIL_UNCHANGED);
 
         when(userAccountMapper.selectCount(any())).thenReturn(1L);
-        assertThatThrownBy(() -> service.sendBindEmailCode(10L, new SendBindEmailCodeRequest("taken@example.com")))
+        assertThatThrownBy(() -> service.sendBindEmailCode(10L, 100L, new SendBindEmailCodeRequest("taken@example.com")))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.EMAIL_ALREADY_EXISTS);
-        verify(emailCodeService, never()).sendCode(any(), any());
+        verify(emailCodeService, never()).sendCode(any(), any(), any());
     }
 
     @Test
-    void updateEmailVerifiesCodeAndUpdatesEmailInTransaction() {
+    void updateEmailRequiresCurrentPasswordForPasswordedAccountAndVerifiesBoundCode() {
         UserAccount active = buildUser(10L, AccountStatus.ACTIVE, null, null);
         active.setEmail("old@example.com");
+        active.setPasswordHash("encoded-pw");
         when(userAccountMapper.selectById(10L)).thenReturn(active);
         when(userAccountMapper.selectCount(any())).thenReturn(0L);
+
+        // 缺少或错误当前密码时在核销验证码前直接拦截
+        assertThatThrownBy(() -> service.updateEmail(10L, 100L, new UpdateEmailRequest("new@example.com", "123456", "")))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(UserApiCode.INVALID_CURRENT_PASSWORD);
+        verify(emailCodeService, never()).verifyAndConsume(any(), any(), any(), any());
+
+        when(passwordEncoder.matches("Secret@123", "encoded-pw")).thenReturn(true);
         when(userAccountMapper.selectByIdForUpdate(10L)).thenReturn(active);
+        when(userAccountMapper.update(eq(null), any())).thenReturn(1);
         stubExecuteWithoutResult();
 
-        service.updateEmail(10L, new UpdateEmailRequest("New@Example.com", "123456"));
+        service.updateEmail(10L, 100L, new UpdateEmailRequest("New@Example.com", "123456", "Secret@123"));
 
-        verify(emailCodeService).verifyAndConsume("new@example.com", EmailCodePurpose.BIND_EMAIL, "123456");
+        verify(authSessionService, times(3)).requireActiveAccessSession(100L, 10L, AccountType.USER);
+        verify(emailCodeService).verifyAndConsume("new@example.com", EmailCodePurpose.BIND_EMAIL, "123456", 10L);
+        verify(userAccountMapper).update(eq(null), any());
+    }
+
+    @Test
+    void updateEmailAllowsPasswordlessAccountWithoutCurrentPassword() {
+        UserAccount passwordless = buildUser(11L, AccountStatus.ACTIVE, null, null);
+        passwordless.setEmail(null);
+        passwordless.setPasswordHash(null);
+        when(userAccountMapper.selectById(11L)).thenReturn(passwordless);
+        when(userAccountMapper.selectCount(any())).thenReturn(0L);
+        when(userAccountMapper.selectByIdForUpdate(11L)).thenReturn(passwordless);
+        when(userAccountMapper.update(eq(null), any())).thenReturn(1);
+        stubExecuteWithoutResult();
+
+        service.updateEmail(11L, 101L, new UpdateEmailRequest("oauth@example.com", "654321", null));
+
+        verify(passwordEncoder, never()).matches(any(), any());
+        verify(emailCodeService).verifyAndConsume("oauth@example.com", EmailCodePurpose.BIND_EMAIL, "654321", 11L);
         verify(userAccountMapper).update(eq(null), any());
     }
 

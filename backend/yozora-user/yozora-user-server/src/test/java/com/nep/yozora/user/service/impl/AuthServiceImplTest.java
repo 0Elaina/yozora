@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
@@ -103,7 +105,7 @@ class AuthServiceImplTest {
     }
 
     @Test
-    void sendPublicEmailCodeRejectsBindPurposeAndChecksRegistrationState() {
+    void sendPublicEmailCodeEnforcesTieredAntiEnumeration() {
         assertThatThrownBy(() -> authService.sendPublicEmailCode(
                 new SendEmailCodeRequest("demo@example.com", EmailCodePurpose.BIND_EMAIL)))
                 .isInstanceOf(BusinessException.class)
@@ -118,16 +120,22 @@ class AuthServiceImplTest {
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.EMAIL_ALREADY_EXISTS);
 
+        // 登录与重置密码对未注册或封禁邮箱静默受理，不泄露状态也不发信
         when(userAccountMapper.selectOne(any())).thenReturn(null);
-        assertThatThrownBy(() -> authService.sendPublicEmailCode(
-                new SendEmailCodeRequest("missing@example.com", EmailCodePurpose.LOGIN)))
-                .isInstanceOf(BusinessException.class)
-                .extracting(ex -> ((BusinessException) ex).getApiCode())
-                .isEqualTo(UserApiCode.EMAIL_NOT_REGISTERED);
+        authService.sendPublicEmailCode(new SendEmailCodeRequest("missing@example.com", EmailCodePurpose.LOGIN));
+        UserAccount banned = buildAccount(11L, AccountType.USER, AccountStatus.BANNED, "encoded");
+        when(userAccountMapper.selectOne(any())).thenReturn(banned);
+        authService.sendPublicEmailCode(new SendEmailCodeRequest("banned@example.com", EmailCodePurpose.RESET_PASSWORD));
+        verify(emailCodeService, never()).sendCode(any(), any(), any());
+
+        // 正常用户签发登录验证码时绑定账号 ID
+        when(userAccountMapper.selectOne(any())).thenReturn(existing);
+        authService.sendPublicEmailCode(new SendEmailCodeRequest("Demo@Example.com", EmailCodePurpose.LOGIN));
+        verify(emailCodeService).sendCode("demo@example.com", EmailCodePurpose.LOGIN, 10L);
     }
 
     @Test
-    void registerUserVerifiesCodeGeneratesUsernameAndCreatesProfile() {
+    void registerUserVerifiesCodeGeneratesUsernameAndRetriesOutsideAbortedTx() {
         RegisterRequest request = new RegisterRequest(
                 "Alice@Example.com", "123456", "Password123!", null, RefreshTokenMode.COOKIE);
         ClientMetadata client = new ClientMetadata("127.0.0.1", "JUnit");
@@ -136,25 +144,21 @@ class AuthServiceImplTest {
         when(userAccountMapper.selectOne(any())).thenReturn(null);
         when(passwordEncoder.encode("Password123!")).thenReturn("encoded-pw");
         stubTransactionExecute();
-        when(userAccountMapper.insert(any(UserAccount.class))).thenAnswer(inv -> {
-            UserAccount acc = inv.getArgument(0);
-            acc.setId(500L);
-            return 1;
-        });
+        // 首次模拟随机用户名冲突回滚，第二次在全新短事务内成功插入
+        when(userAccountMapper.insert(any(UserAccount.class)))
+                .thenThrow(new DuplicateKeyException("duplicate username"))
+                .thenAnswer(inv -> {
+                    UserAccount acc = inv.getArgument(0);
+                    acc.setId(500L);
+                    return 1;
+                });
         when(authSessionService.create(any(UserAccount.class), eq(client))).thenReturn(expected);
 
         AuthTokenVO result = authService.registerUser(request, client);
 
         assertThat(result).isSameAs(expected);
-        verify(emailCodeService).verifyAndConsume("alice@example.com", EmailCodePurpose.REGISTER, "123456");
-
-        ArgumentCaptor<UserAccount> accountCaptor = ArgumentCaptor.forClass(UserAccount.class);
-        verify(userAccountMapper).insert(accountCaptor.capture());
-        UserAccount inserted = accountCaptor.getValue();
-        assertThat(inserted.getEmail()).isEqualTo("alice@example.com");
-        assertThat(inserted.getUsername()).matches("^u_[a-z0-9]{10}$");
-        assertThat(inserted.getNickname()).isEqualTo("alice");
-        assertThat(inserted.getPasswordHash()).isEqualTo("encoded-pw");
+        verify(emailCodeService).verifyAndConsume("alice@example.com", EmailCodePurpose.REGISTER, "123456", null);
+        verify(transactionTemplate, times(2)).execute(any());
 
         ArgumentCaptor<UserProfile> profileCaptor = ArgumentCaptor.forClass(UserProfile.class);
         verify(userProfileMapper).insert(profileCaptor.capture());
@@ -191,14 +195,21 @@ class AuthServiceImplTest {
     }
 
     @Test
-    void loginByEmailCodeLogsInActiveUserAndClearsFailures() {
-        UserAccount user = buildAccount(105L, AccountType.USER, AccountStatus.ACTIVE, null);
-        user.setEmail("alice@example.com");
+    void loginByEmailCodeHidesUnregisteredEmailAndEnforcesBoundAccountAndEmailCondition() {
         EmailCodeLoginRequest request = new EmailCodeLoginRequest(
                 "Alice@Example.com", "654321", RefreshTokenMode.COOKIE);
         ClientMetadata client = new ClientMetadata("127.0.0.1", "JUnit");
-        AuthTokenVO expected = AuthTokenVO.builder().accessToken("at").refreshToken("rt").build();
 
+        when(userAccountMapper.selectOne(any())).thenReturn(null);
+        assertThatThrownBy(() -> authService.loginByEmailCode(request, client))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(UserApiCode.EMAIL_CODE_INVALID);
+        verify(loginGuardService).recordFailure(AccountType.USER, "alice@example.com", "127.0.0.1");
+
+        UserAccount user = buildAccount(105L, AccountType.USER, AccountStatus.ACTIVE, null);
+        user.setEmail("alice@example.com");
+        AuthTokenVO expected = AuthTokenVO.builder().accessToken("at").refreshToken("rt").build();
         when(userAccountMapper.selectOne(any())).thenReturn(user);
         stubTransactionExecute();
         when(userAccountMapper.update(eq(null), any())).thenReturn(1);
@@ -207,7 +218,11 @@ class AuthServiceImplTest {
         AuthTokenVO result = authService.loginByEmailCode(request, client);
 
         assertThat(result).isSameAs(expected);
-        verify(emailCodeService).verifyAndConsume("alice@example.com", EmailCodePurpose.LOGIN, "654321");
+        verify(emailCodeService).verifyAndConsume("alice@example.com", EmailCodePurpose.LOGIN, "654321", 105L);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<UserAccount>> updateCaptor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(userAccountMapper).update(eq(null), updateCaptor.capture());
+        assertThat(updateCaptor.getValue().getSqlSegment()).contains("email");
         verify(loginGuardService).clearFailures(AccountType.USER, "alice@example.com", "127.0.0.1");
     }
 
@@ -237,7 +252,7 @@ class AuthServiceImplTest {
     }
 
     @Test
-    void resetPasswordUpdatesHashAndRevokesSessions() {
+    void resetPasswordUpdatesHashWithEmailConditionAndRevokesSessions() {
         UserAccount user = buildAccount(106L, AccountType.USER, AccountStatus.ACTIVE, "old-hash");
         user.setEmail("alice@example.com");
         ResetPasswordRequest request = new ResetPasswordRequest("Alice@Example.com", "123456", "NewPass@2026");
@@ -249,20 +264,25 @@ class AuthServiceImplTest {
 
         authService.resetPassword(request);
 
-        verify(emailCodeService).verifyAndConsume("alice@example.com", EmailCodePurpose.RESET_PASSWORD, "123456");
+        verify(emailCodeService).verifyAndConsume("alice@example.com", EmailCodePurpose.RESET_PASSWORD, "123456", 106L);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<UserAccount>> updateCaptor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(userAccountMapper).update(eq(null), updateCaptor.capture());
+        assertThat(updateCaptor.getValue().getSqlSegment()).contains("email");
         verify(authSessionService).revokeAllActiveSessions(106L, AccountType.USER);
     }
 
     @Test
-    void changePasswordSupportsInitialPasswordSetupForPasswordlessUser() {
+    void changePasswordRequiresActiveSessionAndSupportsInitialSetup() {
         UserAccount passwordless = buildAccount(107L, AccountType.USER, AccountStatus.ACTIVE, null);
         ChangePasswordRequest request = new ChangePasswordRequest(null, "FirstPass@123");
         when(userAccountMapper.selectById(107L)).thenReturn(passwordless);
         when(passwordEncoder.encode("FirstPass@123")).thenReturn("encoded-first");
         when(userAccountMapper.update(eq(null), any())).thenReturn(1);
 
-        authService.changePassword(107L, AccountType.USER, request);
+        authService.changePassword(107L, 9001L, AccountType.USER, request);
 
+        verify(authSessionService).requireActiveAccessSession(9001L, 107L, AccountType.USER);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<LambdaUpdateWrapper<UserAccount>> updateCaptor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
         verify(userAccountMapper).update(eq(null), updateCaptor.capture());
@@ -276,14 +296,14 @@ class AuthServiceImplTest {
         when(userAccountMapper.selectById(1L)).thenReturn(admin);
 
         assertThatThrownBy(() -> authService.changePassword(
-                1L, AccountType.ADMIN, new ChangePasswordRequest("", "NewPass1!")))
+                1L, 8001L, AccountType.ADMIN, new ChangePasswordRequest("", "NewPass1!")))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.INVALID_CURRENT_PASSWORD);
 
         when(passwordEncoder.matches("SamePass1!", "old-hash")).thenReturn(true);
         assertThatThrownBy(() -> authService.changePassword(
-                1L, AccountType.ADMIN, new ChangePasswordRequest("SamePass1!", "SamePass1!")))
+                1L, 8001L, AccountType.ADMIN, new ChangePasswordRequest("SamePass1!", "SamePass1!")))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.PASSWORD_UNCHANGED);

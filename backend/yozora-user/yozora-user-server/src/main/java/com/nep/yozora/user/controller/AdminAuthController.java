@@ -145,8 +145,12 @@ public class AdminAuthController {
     @Operation(summary = "修改当前管理员密码")
     @PutMapping("/password")
     public ApiResponse<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request,
-            HttpServletResponse response) {
-        authService.changePassword(AuthContext.requireAdmin().accountId(), AccountType.ADMIN, request);
+            HttpServletRequest httpRequest, HttpServletResponse response) {
+        authService.changePassword(
+                AuthContext.requireAdmin().accountId(),
+                AuthRequestUtils.parseCurrentSessionId(httpRequest),
+                AccountType.ADMIN,
+                request);
         authCookieHelper.clearRefreshToken(response, AccountType.ADMIN);
         return ApiResponse.success();
     }

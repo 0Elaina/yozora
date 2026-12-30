@@ -13,6 +13,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.nep.yozora.common.core.context.AccountType;
 import com.nep.yozora.common.core.context.AuthAccount;
 import com.nep.yozora.common.core.exception.BusinessException;
+import com.nep.yozora.common.core.response.ApiCode;
 import com.nep.yozora.common.core.utils.TimeUtils;
 import com.nep.yozora.common.jwt.JwtTokenCodec;
 import com.nep.yozora.common.jwt.model.JwtRefreshPayload;
@@ -92,6 +93,22 @@ public class AuthSessionServiceImpl implements AuthSessionService {
             throw new BusinessException(UserApiCode.REFRESH_TOKEN_INVALID);
         }
         return session;
+    }
+
+    @Override
+    public void requireActiveAccessSession(Long sessionId, Long accountId, AccountType expectedType) {
+        if (sessionId == null || accountId == null || expectedType == null) {
+            throw new BusinessException(ApiCode.UNAUTHORIZED, "当前登录会话已失效，请重新登录");
+        }
+        AuthSession session = authSessionMapper.selectById(sessionId);
+        OffsetDateTime now = TimeUtils.utcNow();
+        if (session == null
+                || !session.getAccountId().equals(accountId)
+                || session.getAccountType() != expectedType
+                || session.getRevokedAt() != null
+                || !session.getExpiresAt().isAfter(now)) {
+            throw new BusinessException(ApiCode.UNAUTHORIZED, "当前登录会话已失效，请重新登录");
+        }
     }
 
     /**
