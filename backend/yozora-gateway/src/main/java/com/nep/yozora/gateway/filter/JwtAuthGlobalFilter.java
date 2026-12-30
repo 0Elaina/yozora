@@ -33,6 +33,7 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
     private static final String BEARER_PREFIX = "Bearer ";
     private static final String ADMIN_PATH_ROOT = "/api/v1/admin";
     private static final String ADMIN_PATH_PREFIX = "/api/v1/admin/";
+    private static final String PUBLIC_OAUTH_PATH_PREFIX = "/api/v1/auth/oauth/";
     private static final Set<String> SKIP_AUTH_PATHS = Set.of(
             "/api/v1/auth/email-codes",
             "/api/v1/auth/register",
@@ -62,7 +63,9 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         String path = resolveNormalizedPath(exchange.getRequest());
 
         // 预检请求与免认证路径直接放行，同时剥离外部伪造的内部认证头
-        if (HttpMethod.OPTIONS.equals(exchange.getRequest().getMethod()) || SKIP_AUTH_PATHS.contains(path)) {
+        if (HttpMethod.OPTIONS.equals(exchange.getRequest().getMethod())
+                || SKIP_AUTH_PATHS.contains(path)
+                || path.startsWith(PUBLIC_OAUTH_PATH_PREFIX)) {
             ServerHttpRequest cleanedRequest = mutateAuthHeaders(exchange.getRequest(), null);
             return chain.filter(exchange.mutate().request(cleanedRequest).build());
         }

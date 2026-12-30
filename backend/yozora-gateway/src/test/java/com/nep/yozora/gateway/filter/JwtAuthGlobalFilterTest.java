@@ -109,7 +109,11 @@ class JwtAuthGlobalFilterTest {
         for (String path : new String[] {
                 "/api/v1/auth/email-codes",
                 "/api/v1/auth/login/email-code",
-                "/api/v1/auth/password/reset" }) {
+                "/api/v1/auth/password/reset",
+                "/api/v1/auth/oauth/providers",
+                "/api/v1/auth/oauth/github/authorize",
+                "/api/v1/auth/oauth/google/callback",
+                "/api/v1/auth/oauth/exchange" }) {
             MockServerHttpRequest request = MockServerHttpRequest
                     .post(path)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token")
