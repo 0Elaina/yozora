@@ -2,16 +2,19 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import {
   applyApiFieldErrors,
+  createUpdateEmailFormSchema,
   getErrorMessage,
-  type UpdateEmailFormValues,
+  type UpdateEmailWithPasswordFormValues,
   type UserProfile,
-  updateEmailFormSchema,
 } from "@yozora/shared";
 import { Alert, AlertDescription } from "@yozora/ui/components/alert";
+import { Badge } from "@yozora/ui/components/badge";
 import { Button } from "@yozora/ui/components/button";
 import { Input } from "@yozora/ui/components/input";
 import { Label } from "@yozora/ui/components/label";
-import { AlertCircle, Loader2, Mail } from "lucide-react";
+import { PasswordInput } from "@yozora/ui/components/password-input";
+import { AlertCircle, ChevronUp, Loader2, Mail } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -23,14 +26,25 @@ import {
   webUserApi,
 } from "@/lib/client";
 
-export function EmailBindingCard() {
-  const account = useWebAuth((state) => state.account);
-  const currentEmail = account?.email ?? null;
+interface EmailBindingFormProps {
+  currentEmail: string | null;
+  hasPassword: boolean;
+  onSuccess: () => void;
+  onCancel: () => void;
+}
+
+function EmailBindingForm({
+  currentEmail,
+  hasPassword,
+  onSuccess,
+  onCancel,
+}: EmailBindingFormProps) {
   const [formError, setFormError] = useState<string | null>(null);
 
-  const form = useForm<UpdateEmailFormValues>({
-    resolver: zodResolver(updateEmailFormSchema),
+  const form = useForm<UpdateEmailWithPasswordFormValues>({
+    resolver: zodResolver(createUpdateEmailFormSchema(hasPassword)),
     defaultValues: {
+      currentPassword: "",
       email: "",
       code: "",
     },
@@ -43,18 +57,21 @@ export function EmailBindingCard() {
 
   const updateEmailMutation = useMutation({
     meta: { silentError: true },
-    mutationFn: async (values: UpdateEmailFormValues) => {
+    mutationFn: async (values: UpdateEmailWithPasswordFormValues) => {
       const ownerAccountId = webAuthStore.getState().account?.id ?? null;
       const normalizedEmail = values.email.trim().toLowerCase();
       await webUserApi.updateEmail({
         email: normalizedEmail,
         code: values.code.trim(),
+        ...(hasPassword && values.currentPassword
+          ? { currentPassword: values.currentPassword }
+          : {}),
       });
       return { ownerAccountId, normalizedEmail };
     },
     onSuccess({ ownerAccountId, normalizedEmail }) {
       setFormError(null);
-      form.reset({ email: "", code: "" });
+      form.reset({ currentPassword: "", email: "", code: "" });
       const current = webAuthStore.getState().account;
       if (current && current.id === ownerAccountId) {
         webAuthStore.getState().setAccount({
@@ -70,10 +87,15 @@ export function EmailBindingCard() {
       }
       void webQueryClient.invalidateQueries({ queryKey: ["web", "user"] });
       toast.success(currentEmail ? "绑定邮箱已更换" : "邮箱绑定成功");
+      onSuccess();
     },
     onError(error) {
       const mapped = applyApiFieldErrors(error, (field, message) => {
-        if (field === "email" || field === "code") {
+        if (
+          field === "email" ||
+          field === "code" ||
+          field === "currentPassword"
+        ) {
           form.setError(field, { message });
         }
       });
@@ -103,70 +125,174 @@ export function EmailBindingCard() {
   });
 
   return (
-    <section className="yozora-surface space-y-5 rounded-2xl p-6 sm:p-8">
-      <div>
-        <h2 className="font-display text-xl font-semibold tracking-tight">
-          {currentEmail ? "绑定邮箱" : "绑定登录邮箱"}
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          用于邮箱验证码登录与找回密码
-        </p>
-      </div>
+    <form
+      onSubmit={handleSubmit}
+      className="max-w-md space-y-4 border-t border-border/60 pt-5"
+      noValidate
+    >
+      {formError && (
+        <Alert variant="destructive">
+          <AlertCircle className="size-4" />
+          <AlertDescription>{formError}</AlertDescription>
+        </Alert>
+      )}
 
-      <div className="flex max-w-md items-center gap-2.5 rounded-xl border border-border/70 bg-muted/40 px-3.5 py-2.5 text-sm">
-        <Mail className="size-4 shrink-0 text-muted-foreground" />
-        <span className="text-muted-foreground">当前邮箱：</span>
-        <span className="truncate font-mono text-foreground">
-          {currentEmail ?? "未绑定"}
-        </span>
-      </div>
-
-      <form onSubmit={handleSubmit} className="max-w-md space-y-4" noValidate>
-        {formError && (
-          <Alert variant="destructive">
-            <AlertCircle className="size-4" />
-            <AlertDescription>{formError}</AlertDescription>
-          </Alert>
-        )}
-
+      {hasPassword && (
         <div className="space-y-1.5">
-          <Label htmlFor="web-bind-email">
-            {currentEmail ? "新邮箱地址" : "邮箱地址"}
-          </Label>
+          <Label htmlFor="web-bind-current-password">当前登录密码</Label>
+          <PasswordInput
+            id="web-bind-current-password"
+            autoComplete="current-password"
+            placeholder="输入当前密码以验证身份"
+            aria-invalid={Boolean(form.formState.errors.currentPassword)}
+            className="h-10"
+            {...form.register("currentPassword")}
+          />
+          {form.formState.errors.currentPassword && (
+            <p className="text-xs text-destructive">
+              {form.formState.errors.currentPassword.message}
+            </p>
+          )}
+        </div>
+      )}
+
+      <div className="space-y-1.5">
+        <Label htmlFor="web-bind-email">
+          {currentEmail ? "新邮箱地址" : "邮箱地址"}
+        </Label>
+        <div className="relative flex items-center">
+          <Mail className="pointer-events-none absolute left-3 size-4 text-muted-foreground/80" />
           <Input
             id="web-bind-email"
             type="email"
             autoComplete="email"
             placeholder="you@example.com"
             aria-invalid={Boolean(form.formState.errors.email)}
+            className="h-10 pl-9"
             {...form.register("email")}
           />
-          {form.formState.errors.email && (
-            <p className="text-xs text-destructive">
-              {form.formState.errors.email.message}
-            </p>
+        </div>
+        {form.formState.errors.email && (
+          <p className="text-xs text-destructive">
+            {form.formState.errors.email.message}
+          </p>
+        )}
+      </div>
+
+      <EmailCodeField
+        id="web-bind-email-code"
+        label="新邮箱验证码"
+        error={form.formState.errors.code?.message}
+        inputProps={form.register("code")}
+        sending={sendCodeMutation.isPending}
+        disabled={updateEmailMutation.isPending}
+        onSendCode={handleSendCode}
+      />
+
+      <div className="flex items-center gap-2 pt-1">
+        <Button type="submit" disabled={updateEmailMutation.isPending}>
+          {updateEmailMutation.isPending && (
+            <Loader2 className="mr-2 size-4 animate-spin" />
           )}
-        </div>
-
-        <EmailCodeField
-          id="web-bind-email-code"
-          label="新邮箱验证码"
-          error={form.formState.errors.code?.message}
-          inputProps={form.register("code")}
-          sending={sendCodeMutation.isPending}
+          {currentEmail ? "确认更换" : "确认绑定"}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
           disabled={updateEmailMutation.isPending}
-          onSendCode={handleSendCode}
-        />
+          onClick={onCancel}
+        >
+          取消
+        </Button>
+      </div>
+    </form>
+  );
+}
 
-        <div className="pt-1">
-          <Button type="submit" disabled={updateEmailMutation.isPending}>
-            {updateEmailMutation.isPending && (
-              <Loader2 className="mr-2 size-4 animate-spin" />
-            )}
-            {currentEmail ? "更换邮箱" : "绑定邮箱"}
-          </Button>
+export function EmailBindingCard() {
+  const account = useWebAuth((state) => state.account);
+  const currentEmail = account?.email ?? null;
+  const hasPassword = account?.hasPassword ?? true;
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <section className="yozora-surface rounded-2xl p-6 sm:p-7">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start gap-3.5">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+            <Mail className="size-5" />
+          </div>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-lg font-semibold tracking-tight">
+                绑定邮箱
+              </h2>
+              {currentEmail ? (
+                <Badge
+                  variant="outline"
+                  className="border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                >
+                  已绑定
+                </Badge>
+              ) : (
+                <Badge variant="secondary">未绑定</Badge>
+              )}
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {currentEmail ? (
+                <>
+                  当前绑定{" "}
+                  <span className="font-mono text-foreground">
+                    {currentEmail}
+                  </span>
+                  ，可用于验证码登录与找回密码
+                </>
+              ) : (
+                "绑定邮箱后可用于验证码登录与找回密码"
+              )}
+            </p>
+          </div>
         </div>
-      </form>
+
+        <Button
+          type="button"
+          variant={expanded ? "ghost" : "outline"}
+          size="sm"
+          onClick={() => setExpanded((prev) => !prev)}
+        >
+          {expanded ? (
+            <>
+              <ChevronUp className="mr-1 size-4" />
+              收起
+            </>
+          ) : currentEmail ? (
+            "更换邮箱"
+          ) : (
+            "立即绑定"
+          )}
+        </Button>
+      </div>
+
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="pt-5">
+              <EmailBindingForm
+                currentEmail={currentEmail}
+                hasPassword={hasPassword}
+                onSuccess={() => setExpanded(false)}
+                onCancel={() => setExpanded(false)}
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 }

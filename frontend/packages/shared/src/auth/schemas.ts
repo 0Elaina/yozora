@@ -96,6 +96,16 @@ export const updateEmailWithPasswordFormSchema = z.object({
   code: emailCodeSchema,
 });
 
+export function createUpdateEmailFormSchema(requireCurrentPassword: boolean) {
+  return z.object({
+    currentPassword: requireCurrentPassword
+      ? passwordLoginSchema
+      : z.string().max(128, "当前密码长度不能超过 128 个字符"),
+    email: emailSchema,
+    code: emailCodeSchema,
+  });
+}
+
 export const setInitialPasswordFormSchema = z
   .object({
     newPassword: passwordNewSchema,
