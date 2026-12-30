@@ -45,7 +45,7 @@ spring:
             - id: yozora-user-email-code
               uri: lb://yozora-user
               predicates:
-                - Path=/api/v1/users/me/email/code
+                - Path=/api/v1/users/me/email/code,/api/v1/users/me/security/code
                 - Method=POST
               filters:
                 - name: RequestRateLimiter

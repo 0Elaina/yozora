@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Objects;
 
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
@@ -26,6 +25,7 @@ import com.nep.yozora.user.config.properties.OAuthProperties;
 import com.nep.yozora.user.mapper.UserAccountMapper;
 import com.nep.yozora.user.mapper.UserProfileMapper;
 import com.nep.yozora.user.model.ClientMetadata;
+import com.nep.yozora.user.model.dto.SecurityReauthRequest;
 import com.nep.yozora.user.model.entity.UserAccount;
 import com.nep.yozora.user.model.entity.UserProfile;
 import com.nep.yozora.user.model.vo.AuthTokenVO;
@@ -45,7 +45,7 @@ import com.nep.yozora.user.oauth.provider.OAuthProviderRegistry;
 import com.nep.yozora.user.oauth.service.OAuthService;
 import com.nep.yozora.user.oauth.support.OAuthPkceUtils;
 import com.nep.yozora.user.oauth.support.OAuthRedisStore;
-import com.nep.yozora.user.security.LoginGuardService;
+import com.nep.yozora.user.security.AccountReauthHelper;
 import com.nep.yozora.user.service.AuthSessionService;
 import com.nep.yozora.user.utils.EmailUtils;
 
@@ -68,8 +68,7 @@ public class OAuthServiceImpl implements OAuthService {
     private final UserAccountMapper userAccountMapper;
     private final UserProfileMapper userProfileMapper;
     private final AuthSessionService authSessionService;
-    private final LoginGuardService loginGuardService;
-    private final PasswordEncoder passwordEncoder;
+    private final AccountReauthHelper accountReauthHelper;
     private final TransactionTemplate transactionTemplate;
 
     @Override
@@ -103,25 +102,18 @@ public class OAuthServiceImpl implements OAuthService {
 
     @Override
     public OAuthAuthorizeVO createBindAuthorizeUrl(
-            Long userId, Long sessionId, OAuthProvider provider, String currentPassword) {
+            Long userId, Long sessionId, OAuthProvider provider, SecurityReauthRequest reauthRequest) {
         authSessionService.requireActiveAccessSession(sessionId, userId, AccountType.USER);
         UserAccount account = requireActiveUser(userId);
         if (findIdentityByUserAndProvider(userId, provider) != null) {
             throw new BusinessException(UserApiCode.OAUTH_PROVIDER_ALREADY_BOUND);
         }
 
-        // 有密码账号发起绑定前校验当前密码并接入账号维度失败锁定，避免短时活跃会话直接植入长期登录凭据
-        if (account.hasPassword()) {
-            loginGuardService.assertPasswordVerifyNotLocked(AccountType.USER, userId);
-            if (!StringUtils.hasText(currentPassword)
-                    || !passwordEncoder.matches(currentPassword, account.getPasswordHash())) {
-                loginGuardService.recordPasswordVerifyFailure(AccountType.USER, userId);
-                throw new BusinessException(UserApiCode.INVALID_CURRENT_PASSWORD);
-            }
-            loginGuardService.clearPasswordVerifyFailures(AccountType.USER, userId);
-        }
-
         OAuthProviderRegistry.ResolvedProvider resolved = providerRegistry.requireEnabled(provider);
+        String currentPassword = reauthRequest != null ? reauthRequest.currentPassword() : null;
+        String verificationCode = reauthRequest != null ? reauthRequest.verificationCode() : null;
+        accountReauthHelper.verifyCurrentIdentity(account, currentPassword, verificationCode);
+
         String state = OAuthPkceUtils.generateOpaqueToken();
         String codeVerifier = OAuthPkceUtils.generateOpaqueToken();
         String codeChallenge = OAuthPkceUtils.computeS256Challenge(codeVerifier);
@@ -270,11 +262,34 @@ public class OAuthServiceImpl implements OAuthService {
     }
 
     @Override
-    public void unbind(Long userId, Long sessionId, OAuthProvider provider) {
+    public void unbind(Long userId, Long sessionId, OAuthProvider provider, SecurityReauthRequest reauthRequest) {
         authSessionService.requireActiveAccessSession(sessionId, userId, AccountType.USER);
+        UserAccount account = requireActiveUser(userId);
+        String originalPasswordHash = account.getPasswordHash();
+        String originalEmail = account.getEmail();
+
+        List<UserOAuthIdentity> preIdentities = oauthIdentityMapper.selectList(
+                new LambdaQueryWrapper<UserOAuthIdentity>().eq(UserOAuthIdentity::getUserId, userId));
+        boolean bound = preIdentities.stream().anyMatch(item -> item.getProvider() == provider);
+        if (!bound) {
+            return;
+        }
+        if (!hasOtherLoginMethod(account, preIdentities)) {
+            throw new BusinessException(UserApiCode.OAUTH_UNBIND_LAST_LOGIN_METHOD);
+        }
+
+        String currentPassword = reauthRequest != null ? reauthRequest.currentPassword() : null;
+        String verificationCode = reauthRequest != null ? reauthRequest.verificationCode() : null;
+        accountReauthHelper.verifyCurrentIdentity(account, currentPassword, verificationCode);
+
         transactionTemplate.executeWithoutResult(status -> {
             UserAccount locked = assertActiveUser(userAccountMapper.selectByIdForUpdate(userId));
             authSessionService.requireActiveAccessSession(sessionId, userId, AccountType.USER);
+            if (!Objects.equals(originalPasswordHash, locked.getPasswordHash())
+                    || (!account.hasPassword() && !Objects.equals(originalEmail, locked.getEmail()))) {
+                throw new BusinessException(
+                        account.hasPassword() ? UserApiCode.INVALID_CURRENT_PASSWORD : UserApiCode.EMAIL_CODE_INVALID);
+            }
 
             List<UserOAuthIdentity> identities = oauthIdentityMapper.selectList(
                     new LambdaQueryWrapper<UserOAuthIdentity>().eq(UserOAuthIdentity::getUserId, userId));
@@ -285,17 +300,19 @@ public class OAuthServiceImpl implements OAuthService {
             if (target == null) {
                 return;
             }
-
-            boolean hasOtherLoginMethod = identities.size() > 1
-                    || locked.hasPassword()
-                    || StringUtils.hasText(locked.getEmail());
-            if (!hasOtherLoginMethod) {
+            if (!hasOtherLoginMethod(locked, identities)) {
                 throw new BusinessException(UserApiCode.OAUTH_UNBIND_LAST_LOGIN_METHOD);
             }
 
             oauthIdentityMapper.deleteById(target.getId());
             log.info("用户解绑第三方账号成功: userId={}, provider={}", userId, provider);
         });
+    }
+
+    private static boolean hasOtherLoginMethod(UserAccount account, List<UserOAuthIdentity> identities) {
+        return identities.size() > 1
+                || account.hasPassword()
+                || StringUtils.hasText(account.getEmail());
     }
 
     private OAuthLoginVO loginBoundUser(

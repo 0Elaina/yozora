@@ -135,9 +135,9 @@ public class EmailCodeServiceImpl implements EmailCodeService {
     }
 
     private Long resolveKeyOwnerId(EmailCodePurpose purpose, Long boundAccountId) {
-        if (purpose == EmailCodePurpose.BIND_EMAIL) {
+        if (!purpose.isPublicPurpose()) {
             if (boundAccountId == null) {
-                throw new IllegalArgumentException("换绑邮箱验证码必须绑定发起账号 ID");
+                throw new IllegalArgumentException("非公开邮箱验证码必须绑定发起账号 ID");
             }
             return boundAccountId;
         }

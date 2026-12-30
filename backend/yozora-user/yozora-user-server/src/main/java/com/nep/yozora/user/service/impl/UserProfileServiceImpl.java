@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Objects;
 
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -33,7 +32,7 @@ import com.nep.yozora.user.model.entity.UserAccount;
 import com.nep.yozora.user.model.entity.UserProfile;
 import com.nep.yozora.user.model.enums.EmailCodePurpose;
 import com.nep.yozora.user.model.vo.UserProfileVO;
-import com.nep.yozora.user.security.LoginGuardService;
+import com.nep.yozora.user.security.AccountReauthHelper;
 import com.nep.yozora.user.service.AuthSessionService;
 import com.nep.yozora.user.service.UserProfileService;
 import com.nep.yozora.user.utils.EmailUtils;
@@ -50,8 +49,7 @@ public class UserProfileServiceImpl implements UserProfileService {
     private final FileUrlResolver fileUrlResolver;
     private final EmailCodeService emailCodeService;
     private final AuthSessionService authSessionService;
-    private final LoginGuardService loginGuardService;
-    private final PasswordEncoder passwordEncoder;
+    private final AccountReauthHelper accountReauthHelper;
     private final TransactionTemplate transactionTemplate;
 
     /**
@@ -106,6 +104,16 @@ public class UserProfileServiceImpl implements UserProfileService {
     }
 
     @Override
+    public void sendSecurityVerificationCode(Long userId, Long sessionId) {
+        authSessionService.requireActiveAccessSession(sessionId, userId, AccountType.USER);
+        UserAccount account = requireActiveUserAccount(userId);
+        if (!StringUtils.hasText(account.getEmail())) {
+            throw new BusinessException(UserApiCode.EMAIL_CODE_INVALID, "当前账号未绑定邮箱，无法发送安全验证码");
+        }
+        emailCodeService.sendCode(account.getEmail(), EmailCodePurpose.VERIFY_IDENTITY, userId);
+    }
+
+    @Override
     public void sendBindEmailCode(Long userId, Long sessionId, SendBindEmailCodeRequest request) {
         authSessionService.requireActiveAccessSession(sessionId, userId, AccountType.USER);
         UserAccount account = requireActiveUserAccount(userId);
@@ -129,17 +137,8 @@ public class UserProfileServiceImpl implements UserProfileService {
         }
         assertEmailNotOccupiedByOther(userId, newEmail);
 
-        // 有密码账号换绑或首绑邮箱前须校验当前密码（接入账号维度失败计数防爆破），避免先核销验证码再因密码输错作废
-        if (account.hasPassword()) {
-            loginGuardService.assertPasswordVerifyNotLocked(AccountType.USER, userId);
-            if (!StringUtils.hasText(request.currentPassword())
-                    || !passwordEncoder.matches(request.currentPassword(), originalPasswordHash)) {
-                loginGuardService.recordPasswordVerifyFailure(AccountType.USER, userId);
-                throw new BusinessException(UserApiCode.INVALID_CURRENT_PASSWORD);
-            }
-            loginGuardService.clearPasswordVerifyFailures(AccountType.USER, userId);
-        }
-
+        // 先核验当前账号身份（有密码验当前密码，无密码验当前绑定邮箱 6 位安全验证码），再核销新邮箱验证码
+        accountReauthHelper.verifyCurrentIdentity(account, request.currentPassword(), request.verificationCode());
         emailCodeService.verifyAndConsume(newEmail, EmailCodePurpose.BIND_EMAIL, request.code(), userId);
 
         transactionTemplate.executeWithoutResult(status -> {

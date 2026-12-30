@@ -6,6 +6,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -57,9 +58,14 @@ public class OAuthController {
     public ApiResponse<OAuthAuthorizeVO> authorizeLogin(
             @PathVariable String provider,
             @Valid @RequestBody(required = false) OAuthAuthorizeRequest request,
+            HttpServletRequest httpRequest,
             HttpServletResponse response) {
         String redirect = request != null ? request.redirect() : null;
-        String browserNonce = OAuthPkceUtils.generateOpaqueToken();
+        // 复用浏览器有效期内已有防 CSRF 标识并续期，避免多标签页同时发起授权时后发请求覆盖前序 Cookie
+        String existingNonce = authCookieHelper.readOAuthNonce(httpRequest);
+        String browserNonce = StringUtils.hasText(existingNonce)
+                ? existingNonce
+                : OAuthPkceUtils.generateOpaqueToken();
         OAuthAuthorizeVO authorizeVO = oauthService.createLoginAuthorizeUrl(
                 OAuthProvider.fromPath(provider), redirect, browserNonce);
         authCookieHelper.writeOAuthNonce(
@@ -85,20 +91,18 @@ public class OAuthController {
             HttpServletRequest httpRequest,
             HttpServletResponse response) {
         String browserNonce = authCookieHelper.readOAuthNonce(httpRequest);
-        try {
-            OAuthLoginVO loginVO = oauthService.exchangeLoginTicket(
-                    request, browserNonce, AuthRequestUtils.extractClient(httpRequest));
-            if (request.refreshTokenMode() == RefreshTokenMode.COOKIE) {
-                authCookieHelper.writeRefreshToken(
-                        response,
-                        AccountType.USER,
-                        loginVO.refreshToken(),
-                        Duration.ofSeconds(loginVO.refreshExpiresIn()));
-                return ApiResponse.success(loginVO.hideRT());
-            }
-            return ApiResponse.success(loginVO);
-        } finally {
-            authCookieHelper.clearOAuthNonce(response);
+        OAuthLoginVO loginVO = oauthService.exchangeLoginTicket(
+                request, browserNonce, AuthRequestUtils.extractClient(httpRequest));
+        // 仅在凭据匹配且登录成功后清除防 CSRF Cookie，避免异常或失效回调误清其他标签页正在使用的凭据
+        authCookieHelper.clearOAuthNonce(response);
+        if (request.refreshTokenMode() == RefreshTokenMode.COOKIE) {
+            authCookieHelper.writeRefreshToken(
+                    response,
+                    AccountType.USER,
+                    loginVO.refreshToken(),
+                    Duration.ofSeconds(loginVO.refreshExpiresIn()));
+            return ApiResponse.success(loginVO.hideRT());
         }
+        return ApiResponse.success(loginVO);
     }
 }

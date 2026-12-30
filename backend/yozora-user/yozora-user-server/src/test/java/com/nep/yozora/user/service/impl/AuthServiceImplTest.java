@@ -58,6 +58,7 @@ import com.nep.yozora.user.model.entity.UserProfile;
 import com.nep.yozora.user.model.enums.EmailCodePurpose;
 import com.nep.yozora.user.model.enums.RefreshTokenMode;
 import com.nep.yozora.user.model.vo.AuthTokenVO;
+import com.nep.yozora.user.security.AccountReauthHelper;
 import com.nep.yozora.user.security.LoginGuardService;
 import com.nep.yozora.user.service.AuthSessionService;
 
@@ -92,11 +93,14 @@ class AuthServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        AccountReauthHelper accountReauthHelper =
+                new AccountReauthHelper(loginGuardService, passwordEncoder, emailCodeService);
         authService = new AuthServiceImpl(
                 userAccountMapper,
                 userProfileMapper,
                 passwordEncoder,
                 loginGuardService,
+                accountReauthHelper,
                 jwtTokenCodec,
                 authSessionService,
                 emailCodeService,
@@ -275,16 +279,20 @@ class AuthServiceImplTest {
     }
 
     @Test
-    void changePasswordRequiresActiveSessionAndSupportsInitialSetup() {
+    void changePasswordRequiresActiveSessionAndEmailVerificationForInitialSetup() {
         UserAccount passwordless = buildAccount(107L, AccountType.USER, AccountStatus.ACTIVE, null);
-        ChangePasswordRequest request = new ChangePasswordRequest(null, "FirstPass@123");
+        passwordless.setEmail("oauth@gmail.com");
+        ChangePasswordRequest request = new ChangePasswordRequest(null, "123456", "FirstPass@123");
         when(userAccountMapper.selectById(107L)).thenReturn(passwordless);
         when(passwordEncoder.encode("FirstPass@123")).thenReturn("encoded-first");
+        stubTransactionExecuteWithoutResult();
+        when(userAccountMapper.selectByIdForUpdate(107L)).thenReturn(passwordless);
         when(userAccountMapper.update(eq(null), any())).thenReturn(1);
 
         authService.changePassword(107L, 9001L, AccountType.USER, request);
 
-        verify(authSessionService).requireActiveAccessSession(9001L, 107L, AccountType.USER);
+        verify(authSessionService, times(2)).requireActiveAccessSession(9001L, 107L, AccountType.USER);
+        verify(emailCodeService).verifyAndConsume("oauth@gmail.com", EmailCodePurpose.VERIFY_IDENTITY, "123456", 107L);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<LambdaUpdateWrapper<UserAccount>> updateCaptor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
         verify(userAccountMapper).update(eq(null), updateCaptor.capture());
@@ -298,14 +306,14 @@ class AuthServiceImplTest {
         when(userAccountMapper.selectById(1L)).thenReturn(admin);
 
         assertThatThrownBy(() -> authService.changePassword(
-                1L, 8001L, AccountType.ADMIN, new ChangePasswordRequest("", "NewPass1!")))
+                1L, 8001L, AccountType.ADMIN, new ChangePasswordRequest("", null, "NewPass1!")))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.INVALID_CURRENT_PASSWORD);
 
         when(passwordEncoder.matches("SamePass1!", "old-hash")).thenReturn(true);
         assertThatThrownBy(() -> authService.changePassword(
-                1L, 8001L, AccountType.ADMIN, new ChangePasswordRequest("SamePass1!", "SamePass1!")))
+                1L, 8001L, AccountType.ADMIN, new ChangePasswordRequest("SamePass1!", null, "SamePass1!")))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.PASSWORD_UNCHANGED);

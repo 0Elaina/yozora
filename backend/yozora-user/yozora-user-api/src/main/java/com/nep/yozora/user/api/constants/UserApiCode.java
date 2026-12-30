@@ -82,7 +82,7 @@ public final class UserApiCode {
             HttpStatus.BAD_GATEWAY, "OAUTH_EXCHANGE_FAILED", "第三方授权服务调用失败，请稍后重试");
 
     public static final ApiCode OAUTH_EMAIL_REQUIRED = new ApiCode(
-            HttpStatus.BAD_REQUEST, "OAUTH_EMAIL_REQUIRED", "该第三方账号未提供已验证邮箱，请先在原平台验证邮箱后重试");
+            HttpStatus.BAD_REQUEST, "OAUTH_EMAIL_REQUIRED", "该第三方账号暂不支持直接注册登录，请使用站内邮箱注册或登录后在账号安全页手动绑定");
 
     public static final ApiCode OAUTH_ACCOUNT_ALREADY_BOUND = new ApiCode(
             HttpStatus.CONFLICT, "OAUTH_ACCOUNT_ALREADY_BOUND", "该第三方账号已被其他用户绑定");

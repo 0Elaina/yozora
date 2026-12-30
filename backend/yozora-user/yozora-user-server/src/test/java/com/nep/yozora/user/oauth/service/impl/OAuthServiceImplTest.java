@@ -36,11 +36,14 @@ import com.nep.yozora.user.api.constants.UserApiCode;
 import com.nep.yozora.user.api.model.enums.AccountStatus;
 import com.nep.yozora.user.api.model.enums.RoleCode;
 import com.nep.yozora.user.config.properties.OAuthProperties;
+import com.nep.yozora.user.mail.EmailCodeService;
 import com.nep.yozora.user.mapper.UserAccountMapper;
 import com.nep.yozora.user.mapper.UserProfileMapper;
 import com.nep.yozora.user.model.ClientMetadata;
+import com.nep.yozora.user.model.dto.SecurityReauthRequest;
 import com.nep.yozora.user.model.entity.UserAccount;
 import com.nep.yozora.user.model.entity.UserProfile;
+import com.nep.yozora.user.model.enums.EmailCodePurpose;
 import com.nep.yozora.user.model.enums.RefreshTokenMode;
 import com.nep.yozora.user.model.vo.AuthTokenVO;
 import com.nep.yozora.user.oauth.mapper.UserOAuthIdentityMapper;
@@ -57,6 +60,7 @@ import com.nep.yozora.user.oauth.model.vo.OAuthLoginVO;
 import com.nep.yozora.user.oauth.provider.OAuthProviderClient;
 import com.nep.yozora.user.oauth.provider.OAuthProviderRegistry;
 import com.nep.yozora.user.oauth.support.OAuthRedisStore;
+import com.nep.yozora.user.security.AccountReauthHelper;
 import com.nep.yozora.user.security.LoginGuardService;
 import com.nep.yozora.user.service.AuthSessionService;
 
@@ -81,6 +85,8 @@ class OAuthServiceImplTest {
     private LoginGuardService loginGuardService;
     @Mock
     private PasswordEncoder passwordEncoder;
+    @Mock
+    private EmailCodeService emailCodeService;
     @Mock
     private TransactionTemplate transactionTemplate;
 
@@ -107,6 +113,8 @@ class OAuthServiceImplTest {
                 null,
                 githubConfig,
                 new OAuthProperties.ProviderConfig(false, null, null, null));
+        AccountReauthHelper accountReauthHelper =
+                new AccountReauthHelper(loginGuardService, passwordEncoder, emailCodeService);
         oauthService = new OAuthServiceImpl(
                 properties,
                 providerRegistry,
@@ -115,8 +123,7 @@ class OAuthServiceImplTest {
                 userAccountMapper,
                 userProfileMapper,
                 authSessionService,
-                loginGuardService,
-                passwordEncoder,
+                accountReauthHelper,
                 transactionTemplate);
     }
 
@@ -248,32 +255,36 @@ class OAuthServiceImplTest {
     }
 
     @Test
-    void createBindAuthorizeUrlVerifiesCurrentPasswordOnlyForPasswordedAccounts() {
+    void createBindAuthorizeUrlVerifiesPasswordOrEmailCodeDependingOnAccountType() {
         UserAccount passworded = buildUser(10L, AccountStatus.ACTIVE, "u@example.com", "encoded-pw");
         when(userAccountMapper.selectById(10L)).thenReturn(passworded);
         when(oauthIdentityMapper.selectOne(any())).thenReturn(null);
+        when(providerRegistry.requireEnabled(OAuthProvider.GITHUB))
+                .thenReturn(new OAuthProviderRegistry.ResolvedProvider(providerClient, githubConfig));
         when(passwordEncoder.matches("wrong", "encoded-pw")).thenReturn(false);
 
-        assertThatThrownBy(() -> oauthService.createBindAuthorizeUrl(10L, 100L, OAuthProvider.GITHUB, "wrong"))
+        assertThatThrownBy(() -> oauthService.createBindAuthorizeUrl(
+                10L, 100L, OAuthProvider.GITHUB, new SecurityReauthRequest("wrong", null)))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.INVALID_CURRENT_PASSWORD);
         verify(loginGuardService).recordPasswordVerifyFailure(AccountType.USER, 10L);
 
         when(passwordEncoder.matches("correct", "encoded-pw")).thenReturn(true);
-        when(providerRegistry.requireEnabled(OAuthProvider.GITHUB))
-                .thenReturn(new OAuthProviderRegistry.ResolvedProvider(providerClient, githubConfig));
         when(providerClient.buildAuthorizeUrl(eq(githubConfig), anyString(), anyString()))
                 .thenReturn("https://github.com/login/oauth/authorize?state=ok");
 
-        assertThat(oauthService.createBindAuthorizeUrl(10L, 100L, OAuthProvider.GITHUB, "correct").authorizeUrl())
+        assertThat(oauthService.createBindAuthorizeUrl(
+                10L, 100L, OAuthProvider.GITHUB, new SecurityReauthRequest("correct", null)).authorizeUrl())
                 .startsWith("https://github.com/");
         verify(loginGuardService).clearPasswordVerifyFailures(AccountType.USER, 10L);
 
         UserAccount passwordless = buildUser(11L, AccountStatus.ACTIVE, "oauth@gmail.com", null);
         when(userAccountMapper.selectById(11L)).thenReturn(passwordless);
-        assertThat(oauthService.createBindAuthorizeUrl(11L, 101L, OAuthProvider.GITHUB, null).authorizeUrl())
+        assertThat(oauthService.createBindAuthorizeUrl(
+                11L, 101L, OAuthProvider.GITHUB, new SecurityReauthRequest(null, "123456")).authorizeUrl())
                 .startsWith("https://github.com/");
+        verify(emailCodeService).verifyAndConsume("oauth@gmail.com", EmailCodePurpose.VERIFY_IDENTITY, "123456", 11L);
         verify(loginGuardService, never()).assertPasswordVerifyNotLocked(AccountType.USER, 11L);
     }
 
@@ -306,22 +317,36 @@ class OAuthServiceImplTest {
     }
 
     @Test
-    void unbindBlocksRemovingLastLoginMethodWhenNoEmailAndNoPassword() {
+    void unbindBlocksRemovingLastLoginMethodAndVerifiesIdentityBeforeDelete() {
         UserAccount locked = buildUser(20L, AccountStatus.ACTIVE, null, null);
         UserOAuthIdentity onlyIdentity = new UserOAuthIdentity();
         onlyIdentity.setId(300L);
         onlyIdentity.setUserId(20L);
         onlyIdentity.setProvider(OAuthProvider.GITHUB);
 
-        stubTransactionExecuteWithoutResult();
-        when(userAccountMapper.selectByIdForUpdate(20L)).thenReturn(locked);
+        when(userAccountMapper.selectById(20L)).thenReturn(locked);
         when(oauthIdentityMapper.selectList(any())).thenReturn(List.of(onlyIdentity));
 
-        assertThatThrownBy(() -> oauthService.unbind(20L, 200L, OAuthProvider.GITHUB))
+        assertThatThrownBy(() -> oauthService.unbind(20L, 200L, OAuthProvider.GITHUB, null))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.OAUTH_UNBIND_LAST_LOGIN_METHOD);
         verify(oauthIdentityMapper, never()).deleteById(any(Long.class));
+
+        UserAccount passwordlessWithEmail = buildUser(21L, AccountStatus.ACTIVE, "oauth@gmail.com", null);
+        UserOAuthIdentity githubIdentity = new UserOAuthIdentity();
+        githubIdentity.setId(301L);
+        githubIdentity.setUserId(21L);
+        githubIdentity.setProvider(OAuthProvider.GITHUB);
+        when(userAccountMapper.selectById(21L)).thenReturn(passwordlessWithEmail);
+        when(oauthIdentityMapper.selectList(any())).thenReturn(List.of(githubIdentity));
+        stubTransactionExecuteWithoutResult();
+        when(userAccountMapper.selectByIdForUpdate(21L)).thenReturn(passwordlessWithEmail);
+
+        oauthService.unbind(21L, 201L, OAuthProvider.GITHUB, new SecurityReauthRequest(null, "654321"));
+
+        verify(emailCodeService).verifyAndConsume("oauth@gmail.com", EmailCodePurpose.VERIFY_IDENTITY, "654321", 21L);
+        verify(oauthIdentityMapper).deleteById(301L);
     }
 
     private void stubTransactionExecute() {
