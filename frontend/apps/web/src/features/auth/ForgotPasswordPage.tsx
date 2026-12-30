@@ -11,7 +11,7 @@ import { Button } from "@yozora/ui/components/button";
 import { Input } from "@yozora/ui/components/input";
 import { Label } from "@yozora/ui/components/label";
 import { PasswordInput } from "@yozora/ui/components/password-input";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, Loader2, Mail } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { AuthLayout } from "@/layouts/AuthLayout";
 import { webAuthApi } from "@/lib/client";
 import { EmailCodeField } from "./components/EmailCodeField";
+import { PasswordStrengthBar } from "./components/PasswordStrengthBar";
 
 export function ForgotPasswordPage() {
   const navigate = useNavigate();
@@ -70,7 +71,7 @@ export function ForgotPasswordPage() {
     if (!valid) return false;
     try {
       await sendCodeMutation.mutateAsync(form.getValues("email").trim());
-      toast.success("验证码已发送，请查收邮箱");
+      toast.success("若该邮箱已注册，验证码已发送，请查收");
       return true;
     } catch (error) {
       setFormError(getErrorMessage(error, "验证码发送失败"));
@@ -83,8 +84,10 @@ export function ForgotPasswordPage() {
     resetMutation.mutate(values);
   });
 
+  const newPasswordValue = form.watch("newPassword");
+
   return (
-    <AuthLayout title="重置密码" description="通过绑定邮箱验证码重置登录密码">
+    <AuthLayout title="重置密码" description="通过绑定邮箱验证码设置新登录密码">
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {formError && (
           <Alert variant="destructive">
@@ -95,14 +98,18 @@ export function ForgotPasswordPage() {
 
         <div className="space-y-1.5">
           <Label htmlFor="web-reset-email">绑定邮箱</Label>
-          <Input
-            id="web-reset-email"
-            type="email"
-            autoComplete="email"
-            placeholder="you@example.com"
-            aria-invalid={Boolean(form.formState.errors.email)}
-            {...form.register("email")}
-          />
+          <div className="relative flex items-center">
+            <Mail className="pointer-events-none absolute left-3 size-4 text-muted-foreground/80" />
+            <Input
+              id="web-reset-email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              aria-invalid={Boolean(form.formState.errors.email)}
+              className="h-10 pl-9"
+              {...form.register("email")}
+            />
+          </div>
           {form.formState.errors.email && (
             <p className="text-xs text-destructive">
               {form.formState.errors.email.message}
@@ -124,10 +131,12 @@ export function ForgotPasswordPage() {
           <PasswordInput
             id="web-reset-new-password"
             autoComplete="new-password"
-            placeholder="至少 8 位"
+            placeholder="至少 8 位英文、数字或符号"
             aria-invalid={Boolean(form.formState.errors.newPassword)}
+            className="h-10"
             {...form.register("newPassword")}
           />
+          <PasswordStrengthBar password={newPasswordValue} />
           {form.formState.errors.newPassword && (
             <p className="text-xs text-destructive">
               {form.formState.errors.newPassword.message}
@@ -141,6 +150,7 @@ export function ForgotPasswordPage() {
             id="web-reset-confirm"
             autoComplete="new-password"
             aria-invalid={Boolean(form.formState.errors.confirmPassword)}
+            className="h-10"
             {...form.register("confirmPassword")}
           />
           {form.formState.errors.confirmPassword && (

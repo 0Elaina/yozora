@@ -1,7 +1,8 @@
 import { Button } from "@yozora/ui/components/button";
 import { Input } from "@yozora/ui/components/input";
 import { Label } from "@yozora/ui/components/label";
-import { Loader2 } from "lucide-react";
+import { cn } from "@yozora/ui/lib/utils";
+import { KeyRound, Loader2 } from "lucide-react";
 import { type ComponentProps, useEffect, useState } from "react";
 
 const DEFAULT_COOLDOWN_SECONDS = 60;
@@ -16,7 +17,7 @@ export interface EmailCodeFieldProps {
   onSendCode: () => Promise<boolean>;
 }
 
-/** 复用型邮箱验证码输入与 60 秒发送倒计时控件 */
+/** 复用型邮箱验证码输入与内嵌 60 秒发送倒计时控件 */
 export function EmailCodeField({
   id,
   label = "邮箱验证码",
@@ -47,7 +48,8 @@ export function EmailCodeField({
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <div className="flex gap-2">
+      <div className="relative flex items-center">
+        <KeyRound className="pointer-events-none absolute left-3 size-4 text-muted-foreground/80" />
         <Input
           id={id}
           inputMode="numeric"
@@ -55,20 +57,26 @@ export function EmailCodeField({
           maxLength={6}
           placeholder="6 位数字验证码"
           aria-invalid={Boolean(error)}
-          className="font-mono tracking-widest"
           {...inputProps}
+          className={cn(
+            "h-10 pr-28 pl-9 font-mono tracking-[0.22em]",
+            inputProps.className,
+          )}
         />
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
+          size="sm"
           disabled={disabled || sending || countdown > 0}
           onClick={() => void handleSend()}
-          className="w-28 shrink-0"
+          className="absolute right-1.5 h-7 rounded-md px-2.5 text-xs font-medium text-primary hover:bg-primary/10 hover:text-primary"
         >
           {sending ? (
-            <Loader2 className="size-4 animate-spin" />
+            <Loader2 className="size-3.5 animate-spin" />
           ) : countdown > 0 ? (
-            `${countdown}s 后重发`
+            <span className="font-mono tabular-nums text-muted-foreground">
+              {countdown}s 后重发
+            </span>
           ) : (
             "获取验证码"
           )}
