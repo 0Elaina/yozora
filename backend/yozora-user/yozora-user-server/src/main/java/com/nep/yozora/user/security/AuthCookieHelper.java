@@ -20,6 +20,9 @@ import lombok.RequiredArgsConstructor;
 @Component
 @RequiredArgsConstructor
 public class AuthCookieHelper {
+    private static final String OAUTH_NONCE_COOKIE_NAME = "yozora_oauth_nonce";
+    private static final String OAUTH_NONCE_COOKIE_PATH = "/api/v1/auth/oauth";
+
     private final AuthProperties authProperties;
 
     /**
@@ -80,6 +83,53 @@ public class AuthCookieHelper {
         ResponseCookie cookie = buildRefreshCookie(accountType, "", Duration.ZERO);
         // 将清除指令写入响应头
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+    }
+
+    /**
+     * 读取公开 OAuth 登录发起浏览器绑定的短期一次性 Cookie 凭证
+     */
+    public String readOAuthNonce(HttpServletRequest request) {
+        Cookie cookie = WebUtils.getCookie(request, OAUTH_NONCE_COOKIE_NAME);
+        if (cookie == null || !StringUtils.hasText(cookie.getValue())) {
+            return null;
+        }
+        return cookie.getValue().strip();
+    }
+
+    /**
+     * 写入公开 OAuth 登录浏览器绑定 Cookie（防 Login CSRF）
+     */
+    public void writeOAuthNonce(HttpServletResponse response, String nonce, Duration maxAge) {
+        if (!StringUtils.hasText(nonce)) {
+            throw new IllegalArgumentException("OAuth 浏览器绑定凭证不能为空");
+        }
+        if (maxAge == null || !maxAge.isPositive()) {
+            throw new IllegalArgumentException("Cookie 有效期必须大于 0");
+        }
+        ResponseCookie cookie = buildOAuthNonceCookie(nonce.strip(), maxAge);
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+    }
+
+    /**
+     * 清除公开 OAuth 登录浏览器绑定 Cookie
+     */
+    public void clearOAuthNonce(HttpServletResponse response) {
+        ResponseCookie cookie = buildOAuthNonceCookie("", Duration.ZERO);
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+    }
+
+    private ResponseCookie buildOAuthNonceCookie(String value, Duration maxAge) {
+        AuthProperties.RefreshCookie cookieProps = authProperties.refreshCookie();
+        ResponseCookie.ResponseCookieBuilder builder = ResponseCookie.from(OAUTH_NONCE_COOKIE_NAME, value)
+                .httpOnly(true)
+                .secure(cookieProps.secure())
+                .path(OAUTH_NONCE_COOKIE_PATH)
+                .sameSite(cookieProps.sameSite())
+                .maxAge(maxAge);
+        if (StringUtils.hasText(cookieProps.domain())) {
+            builder.domain(cookieProps.domain().strip());
+        }
+        return builder.build();
     }
 
     /**

@@ -7,6 +7,7 @@ public record OAuthStatePayload(
         OAuthAction action,
         OAuthProvider provider,
         String codeVerifier,
+        String browserNonce,
         Long ownerUserId,
         Long sessionId,
         String redirectPath) {

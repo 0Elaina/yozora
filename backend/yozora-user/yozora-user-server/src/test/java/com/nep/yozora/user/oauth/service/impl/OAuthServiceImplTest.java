@@ -23,6 +23,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -56,6 +57,7 @@ import com.nep.yozora.user.oauth.model.vo.OAuthLoginVO;
 import com.nep.yozora.user.oauth.provider.OAuthProviderClient;
 import com.nep.yozora.user.oauth.provider.OAuthProviderRegistry;
 import com.nep.yozora.user.oauth.support.OAuthRedisStore;
+import com.nep.yozora.user.security.LoginGuardService;
 import com.nep.yozora.user.service.AuthSessionService;
 
 @ExtendWith(MockitoExtension.class)
@@ -75,6 +77,10 @@ class OAuthServiceImplTest {
     private UserProfileMapper userProfileMapper;
     @Mock
     private AuthSessionService authSessionService;
+    @Mock
+    private LoginGuardService loginGuardService;
+    @Mock
+    private PasswordEncoder passwordEncoder;
     @Mock
     private TransactionTemplate transactionTemplate;
 
@@ -109,13 +115,15 @@ class OAuthServiceImplTest {
                 userAccountMapper,
                 userProfileMapper,
                 authSessionService,
+                loginGuardService,
+                passwordEncoder,
                 transactionTemplate);
     }
 
     @Test
     void handleCallbackExchangesCodeAndRedirectsWithTicket() {
         OAuthStatePayload statePayload = new OAuthStatePayload(
-                OAuthAction.LOGIN, OAuthProvider.GITHUB, "verifier-1", null, null, "/me/profile");
+                OAuthAction.LOGIN, OAuthProvider.GITHUB, "verifier-1", "nonce-1", null, null, "/me/profile");
         when(redisStore.consumeState("state-1")).thenReturn(Optional.of(statePayload));
         when(providerRegistry.requireEnabled(OAuthProvider.GITHUB))
                 .thenReturn(new OAuthProviderRegistry.ResolvedProvider(providerClient, githubConfig));
@@ -127,7 +135,9 @@ class OAuthServiceImplTest {
         assertThat(redirect)
                 .startsWith("http://web.localhost:5173/auth/oauth/callback?ticket=")
                 .contains("&action=LOGIN");
-        verify(redisStore).saveTicket(anyString(), any(OAuthTicketPayload.class));
+        ArgumentCaptor<OAuthTicketPayload> ticketCaptor = ArgumentCaptor.forClass(OAuthTicketPayload.class);
+        verify(redisStore).saveTicket(anyString(), ticketCaptor.capture());
+        assertThat(ticketCaptor.getValue().browserNonce()).isEqualTo("nonce-1");
     }
 
     @Test
@@ -137,21 +147,46 @@ class OAuthServiceImplTest {
                 .isEqualTo("http://web.localhost:5173/auth/oauth/callback?error=OAUTH_STATE_INVALID");
 
         OAuthStatePayload statePayload = new OAuthStatePayload(
-                OAuthAction.BIND, OAuthProvider.GITHUB, "v", 10L, 20L, "/me/security");
+                OAuthAction.BIND, OAuthProvider.GITHUB, "v", null, 10L, 20L, "/me/security");
         when(redisStore.consumeState("st-deny")).thenReturn(Optional.of(statePayload));
         assertThat(oauthService.handleCallback(OAuthProvider.GITHUB, null, "st-deny", "access_denied"))
                 .isEqualTo("http://web.localhost:5173/auth/oauth/callback?error=OAUTH_ACCESS_DENIED&action=BIND");
     }
 
     @Test
+    void exchangeLoginTicketRejectsMissingOrMismatchedBrowserNonce() {
+        assertThatThrownBy(() -> oauthService.exchangeLoginTicket(
+                new OAuthExchangeRequest("tk-1", RefreshTokenMode.COOKIE),
+                null,
+                new ClientMetadata("127.0.0.1", "JUnit")))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(UserApiCode.OAUTH_TICKET_INVALID);
+
+        OAuthTicketPayload ticket = new OAuthTicketPayload(
+                OAuthAction.LOGIN, OAuthProvider.GITHUB, "99", "octo", "octo@example.com", "Octo",
+                "nonce-expected", null, null, "/");
+        when(redisStore.consumeTicket("tk-csrf")).thenReturn(Optional.of(ticket));
+
+        assertThatThrownBy(() -> oauthService.exchangeLoginTicket(
+                new OAuthExchangeRequest("tk-csrf", RefreshTokenMode.COOKIE),
+                "nonce-wrong",
+                new ClientMetadata("127.0.0.1", "JUnit")))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(UserApiCode.OAUTH_TICKET_INVALID);
+    }
+
+    @Test
     void exchangeLoginTicketRejectsMissingVerifiedEmailForNewUser() {
         OAuthTicketPayload ticket = new OAuthTicketPayload(
-                OAuthAction.LOGIN, OAuthProvider.GITHUB, "99", "nomail", null, "NoMail", null, null, "/");
+                OAuthAction.LOGIN, OAuthProvider.GITHUB, "99", "nomail", null, "NoMail", "nonce-1", null, null, "/");
         when(redisStore.consumeTicket("tk-1")).thenReturn(Optional.of(ticket));
         when(oauthIdentityMapper.selectOne(any())).thenReturn(null);
 
         assertThatThrownBy(() -> oauthService.exchangeLoginTicket(
                 new OAuthExchangeRequest("tk-1", RefreshTokenMode.COOKIE),
+                "nonce-1",
                 new ClientMetadata("127.0.0.1", "JUnit")))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
@@ -159,32 +194,32 @@ class OAuthServiceImplTest {
     }
 
     @Test
-    void exchangeLoginTicketAutoLinksExistingUserWithVerifiedEmail() {
+    void exchangeLoginTicketRejectsImplicitAutoLinkWhenEmailAlreadyRegistered() {
         OAuthTicketPayload ticket = new OAuthTicketPayload(
-                OAuthAction.LOGIN, OAuthProvider.GOOGLE, "sub-1", "alice@example.com", "alice@example.com", "Alice", null, null, "/animes");
-        UserAccount existing = buildUser(100L, AccountStatus.ACTIVE, "alice@example.com", "encoded");
-        AuthTokenVO tokenVO = AuthTokenVO.builder().accessToken("at").refreshToken("rt").build();
+                OAuthAction.LOGIN, OAuthProvider.GOOGLE, "sub-1", "alice@gmail.com", "alice@gmail.com", "Alice",
+                "nonce-link", null, null, "/animes");
+        UserAccount existing = buildUser(100L, AccountStatus.ACTIVE, "alice@gmail.com", "encoded");
 
         when(redisStore.consumeTicket("tk-link")).thenReturn(Optional.of(ticket));
         when(oauthIdentityMapper.selectOne(any())).thenReturn(null);
         when(userAccountMapper.selectOne(any())).thenReturn(existing);
-        stubTransactionExecute();
-        when(userAccountMapper.selectByIdForUpdate(100L)).thenReturn(existing);
-        when(authSessionService.create(eq(existing), any())).thenReturn(tokenVO);
 
-        OAuthLoginVO result = oauthService.exchangeLoginTicket(
+        assertThatThrownBy(() -> oauthService.exchangeLoginTicket(
                 new OAuthExchangeRequest("tk-link", RefreshTokenMode.COOKIE),
-                new ClientMetadata("127.0.0.1", "JUnit"));
-
-        assertThat(result.accessToken()).isEqualTo("at");
-        assertThat(result.redirectPath()).isEqualTo("/animes");
-        verify(oauthIdentityMapper).insert(any(UserOAuthIdentity.class));
+                "nonce-link",
+                new ClientMetadata("127.0.0.1", "JUnit")))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(UserApiCode.EMAIL_ALREADY_EXISTS);
+        verify(oauthIdentityMapper, never()).insert(any(UserOAuthIdentity.class));
+        verify(authSessionService, never()).create(any(), any());
     }
 
     @Test
     void exchangeLoginTicketRegistersNewPasswordlessAccountWhenEmailNotFound() {
         OAuthTicketPayload ticket = new OAuthTicketPayload(
-                OAuthAction.LOGIN, OAuthProvider.GITHUB, "777", "miku", "miku@example.com", "Miku", null, null, "/");
+                OAuthAction.LOGIN, OAuthProvider.GITHUB, "777", "miku", "miku@example.com", "Miku",
+                "nonce-new", null, null, "/");
         AuthTokenVO tokenVO = AuthTokenVO.builder().accessToken("at-new").refreshToken("rt-new").build();
 
         when(redisStore.consumeTicket("tk-new")).thenReturn(Optional.of(ticket));
@@ -200,6 +235,7 @@ class OAuthServiceImplTest {
 
         OAuthLoginVO result = oauthService.exchangeLoginTicket(
                 new OAuthExchangeRequest("tk-new", RefreshTokenMode.COOKIE),
+                "nonce-new",
                 new ClientMetadata("127.0.0.1", "JUnit"));
 
         assertThat(result.accessToken()).isEqualTo("at-new");
@@ -212,12 +248,43 @@ class OAuthServiceImplTest {
     }
 
     @Test
+    void createBindAuthorizeUrlVerifiesCurrentPasswordOnlyForPasswordedAccounts() {
+        UserAccount passworded = buildUser(10L, AccountStatus.ACTIVE, "u@example.com", "encoded-pw");
+        when(userAccountMapper.selectById(10L)).thenReturn(passworded);
+        when(oauthIdentityMapper.selectOne(any())).thenReturn(null);
+        when(passwordEncoder.matches("wrong", "encoded-pw")).thenReturn(false);
+
+        assertThatThrownBy(() -> oauthService.createBindAuthorizeUrl(10L, 100L, OAuthProvider.GITHUB, "wrong"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getApiCode())
+                .isEqualTo(UserApiCode.INVALID_CURRENT_PASSWORD);
+        verify(loginGuardService).recordPasswordVerifyFailure(AccountType.USER, 10L);
+
+        when(passwordEncoder.matches("correct", "encoded-pw")).thenReturn(true);
+        when(providerRegistry.requireEnabled(OAuthProvider.GITHUB))
+                .thenReturn(new OAuthProviderRegistry.ResolvedProvider(providerClient, githubConfig));
+        when(providerClient.buildAuthorizeUrl(eq(githubConfig), anyString(), anyString()))
+                .thenReturn("https://github.com/login/oauth/authorize?state=ok");
+
+        assertThat(oauthService.createBindAuthorizeUrl(10L, 100L, OAuthProvider.GITHUB, "correct").authorizeUrl())
+                .startsWith("https://github.com/");
+        verify(loginGuardService).clearPasswordVerifyFailures(AccountType.USER, 10L);
+
+        UserAccount passwordless = buildUser(11L, AccountStatus.ACTIVE, "oauth@gmail.com", null);
+        when(userAccountMapper.selectById(11L)).thenReturn(passwordless);
+        assertThat(oauthService.createBindAuthorizeUrl(11L, 101L, OAuthProvider.GITHUB, null).authorizeUrl())
+                .startsWith("https://github.com/");
+        verify(loginGuardService, never()).assertPasswordVerifyNotLocked(AccountType.USER, 11L);
+    }
+
+    @Test
     void completeBindTicketRequiresMatchingOwnerAndSession() {
         UserAccount active = buildUser(10L, AccountStatus.ACTIVE, "u@example.com", "pw");
         when(userAccountMapper.selectById(10L)).thenReturn(active);
 
         OAuthTicketPayload foreignTicket = new OAuthTicketPayload(
-                OAuthAction.BIND, OAuthProvider.GITHUB, "55", "dev", "dev@example.com", "Dev", 99L, 888L, "/me/security");
+                OAuthAction.BIND, OAuthProvider.GITHUB, "55", "dev", "dev@example.com", "Dev",
+                null, 99L, 888L, "/me/security");
         when(redisStore.consumeTicket("tk-other")).thenReturn(Optional.of(foreignTicket));
 
         assertThatThrownBy(() -> oauthService.completeBindTicket(10L, 100L, new OAuthCompleteBindRequest("tk-other")))
@@ -226,7 +293,8 @@ class OAuthServiceImplTest {
                 .isEqualTo(UserApiCode.OAUTH_TICKET_INVALID);
 
         OAuthTicketPayload ownTicket = new OAuthTicketPayload(
-                OAuthAction.BIND, OAuthProvider.GITHUB, "55", "dev", "dev@example.com", "Dev", 10L, 100L, "/me/security");
+                OAuthAction.BIND, OAuthProvider.GITHUB, "55", "dev", "dev@example.com", "Dev",
+                null, 10L, 100L, "/me/security");
         when(redisStore.consumeTicket("tk-own")).thenReturn(Optional.of(ownTicket));
         when(oauthIdentityMapper.selectOne(any())).thenReturn(null);
         stubTransactionExecute();

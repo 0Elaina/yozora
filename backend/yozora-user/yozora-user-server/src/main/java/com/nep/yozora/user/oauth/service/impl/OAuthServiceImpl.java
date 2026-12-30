@@ -1,10 +1,13 @@
 package com.nep.yozora.user.oauth.service.impl;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
 
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
@@ -42,6 +45,7 @@ import com.nep.yozora.user.oauth.provider.OAuthProviderRegistry;
 import com.nep.yozora.user.oauth.service.OAuthService;
 import com.nep.yozora.user.oauth.support.OAuthPkceUtils;
 import com.nep.yozora.user.oauth.support.OAuthRedisStore;
+import com.nep.yozora.user.security.LoginGuardService;
 import com.nep.yozora.user.service.AuthSessionService;
 import com.nep.yozora.user.utils.EmailUtils;
 
@@ -54,6 +58,8 @@ import lombok.extern.slf4j.Slf4j;
 public class OAuthServiceImpl implements OAuthService {
     private static final int MAX_USERNAME_GENERATE_RETRIES = 3;
     private static final int NICKNAME_MAX_LENGTH = 48;
+    private static final String EMAIL_ALREADY_REGISTERED_MESSAGE =
+            "该邮箱已注册账号，请使用邮箱登录后前往账号安全绑定第三方账号";
 
     private final OAuthProperties oauthProperties;
     private final OAuthProviderRegistry providerRegistry;
@@ -62,6 +68,8 @@ public class OAuthServiceImpl implements OAuthService {
     private final UserAccountMapper userAccountMapper;
     private final UserProfileMapper userProfileMapper;
     private final AuthSessionService authSessionService;
+    private final LoginGuardService loginGuardService;
+    private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate transactionTemplate;
 
     @Override
@@ -70,7 +78,11 @@ public class OAuthServiceImpl implements OAuthService {
     }
 
     @Override
-    public OAuthAuthorizeVO createLoginAuthorizeUrl(OAuthProvider provider, String redirectPath) {
+    public OAuthAuthorizeVO createLoginAuthorizeUrl(
+            OAuthProvider provider, String redirectPath, String browserNonce) {
+        if (!StringUtils.hasText(browserNonce)) {
+            throw new IllegalArgumentException("OAuth 浏览器绑定凭证不能为空");
+        }
         OAuthProviderRegistry.ResolvedProvider resolved = providerRegistry.requireEnabled(provider);
         String state = OAuthPkceUtils.generateOpaqueToken();
         String codeVerifier = OAuthPkceUtils.generateOpaqueToken();
@@ -80,6 +92,7 @@ public class OAuthServiceImpl implements OAuthService {
                 OAuthAction.LOGIN,
                 provider,
                 codeVerifier,
+                browserNonce.strip(),
                 null,
                 null,
                 OAuthPkceUtils.sanitizeRedirectPath(redirectPath)));
@@ -89,11 +102,23 @@ public class OAuthServiceImpl implements OAuthService {
     }
 
     @Override
-    public OAuthAuthorizeVO createBindAuthorizeUrl(Long userId, Long sessionId, OAuthProvider provider) {
+    public OAuthAuthorizeVO createBindAuthorizeUrl(
+            Long userId, Long sessionId, OAuthProvider provider, String currentPassword) {
         authSessionService.requireActiveAccessSession(sessionId, userId, AccountType.USER);
-        requireActiveUser(userId);
+        UserAccount account = requireActiveUser(userId);
         if (findIdentityByUserAndProvider(userId, provider) != null) {
             throw new BusinessException(UserApiCode.OAUTH_PROVIDER_ALREADY_BOUND);
+        }
+
+        // 有密码账号发起绑定前校验当前密码并接入账号维度失败锁定，避免短时活跃会话直接植入长期登录凭据
+        if (account.hasPassword()) {
+            loginGuardService.assertPasswordVerifyNotLocked(AccountType.USER, userId);
+            if (!StringUtils.hasText(currentPassword)
+                    || !passwordEncoder.matches(currentPassword, account.getPasswordHash())) {
+                loginGuardService.recordPasswordVerifyFailure(AccountType.USER, userId);
+                throw new BusinessException(UserApiCode.INVALID_CURRENT_PASSWORD);
+            }
+            loginGuardService.clearPasswordVerifyFailures(AccountType.USER, userId);
         }
 
         OAuthProviderRegistry.ResolvedProvider resolved = providerRegistry.requireEnabled(provider);
@@ -105,6 +130,7 @@ public class OAuthServiceImpl implements OAuthService {
                 OAuthAction.BIND,
                 provider,
                 codeVerifier,
+                null,
                 userId,
                 sessionId,
                 "/me/security"));
@@ -146,6 +172,7 @@ public class OAuthServiceImpl implements OAuthService {
                 profile.providerUsername(),
                 profile.verifiedEmail(),
                 profile.nickname(),
+                statePayload.browserNonce(),
                 statePayload.ownerUserId(),
                 statePayload.sessionId(),
                 statePayload.redirectPath()));
@@ -158,9 +185,15 @@ public class OAuthServiceImpl implements OAuthService {
     }
 
     @Override
-    public OAuthLoginVO exchangeLoginTicket(OAuthExchangeRequest request, ClientMetadata client) {
+    public OAuthLoginVO exchangeLoginTicket(
+            OAuthExchangeRequest request, String browserNonce, ClientMetadata client) {
+        if (!StringUtils.hasText(browserNonce)) {
+            throw new BusinessException(UserApiCode.OAUTH_TICKET_INVALID);
+        }
+
         OAuthTicketPayload ticket = redisStore.consumeTicket(request.ticket())
-                .filter(payload -> payload.action() == OAuthAction.LOGIN)
+                .filter(payload -> payload.action() == OAuthAction.LOGIN
+                        && constantTimeEquals(payload.browserNonce(), browserNonce.strip()))
                 .orElseThrow(() -> new BusinessException(UserApiCode.OAUTH_TICKET_INVALID));
 
         String redirectPath = OAuthPkceUtils.sanitizeRedirectPath(ticket.redirectPath());
@@ -171,15 +204,14 @@ public class OAuthServiceImpl implements OAuthService {
             return loginBoundUser(bound, ticket, client, redirectPath);
         }
 
-        // 情况 2：首次登录/自动关联，必须具备第三方已验证邮箱
+        // 情况 2：未绑定第三方身份，必须具备可信已验证邮箱；若邮箱已存在则拒绝隐式自动关联，引导登录后手动绑定
         if (!StringUtils.hasText(ticket.verifiedEmail())) {
             throw new BusinessException(UserApiCode.OAUTH_EMAIL_REQUIRED);
         }
         String verifiedEmail = EmailUtils.normalize(ticket.verifiedEmail());
 
-        UserAccount existing = findUserByEmail(verifiedEmail);
-        if (existing != null) {
-            return linkExistingUserAndLogin(existing, ticket, verifiedEmail, client, redirectPath);
+        if (findUserByEmail(verifiedEmail) != null) {
+            throw new BusinessException(UserApiCode.EMAIL_ALREADY_EXISTS, EMAIL_ALREADY_REGISTERED_MESSAGE);
         }
 
         return registerOAuthUserAndLogin(ticket, verifiedEmail, client, redirectPath);
@@ -294,46 +326,6 @@ public class OAuthServiceImpl implements OAuthService {
         return OAuthLoginVO.of(tokenVO, redirectPath);
     }
 
-    private OAuthLoginVO linkExistingUserAndLogin(
-            UserAccount existing,
-            OAuthTicketPayload ticket,
-            String verifiedEmail,
-            ClientMetadata client,
-            String redirectPath) {
-        assertActiveUser(existing);
-        if (findIdentityByUserAndProvider(existing.getId(), ticket.provider()) != null) {
-            throw new BusinessException(UserApiCode.OAUTH_PROVIDER_ALREADY_BOUND);
-        }
-
-        try {
-            AuthTokenVO tokenVO = transactionTemplate.execute(status -> {
-                UserAccount locked = assertActiveUser(userAccountMapper.selectByIdForUpdate(existing.getId()));
-                if (!verifiedEmail.equals(locked.getEmail())) {
-                    throw new BusinessException(UserApiCode.OAUTH_TICKET_INVALID);
-                }
-                oauthIdentityMapper.insert(buildIdentityEntity(existing.getId(), ticket));
-                OffsetDateTime now = TimeUtils.utcNow();
-                userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
-                        .eq(UserAccount::getId, existing.getId())
-                        .set(UserAccount::getLastLoginAt, now)
-                        .set(UserAccount::getUpdatedAt, now));
-                return authSessionService.create(existing, client);
-            });
-            log.info("OAuth 登录按已验证邮箱自动关联账号: userId={}, provider={}, email={}",
-                    existing.getId(), ticket.provider(), EmailUtils.mask(verifiedEmail));
-            return OAuthLoginVO.of(tokenVO, redirectPath);
-        } catch (DuplicateKeyException ex) {
-            UserOAuthIdentity concurrent = findIdentityByProviderUid(ticket.provider(), ticket.providerUserId());
-            if (concurrent != null && existing.getId().equals(concurrent.getUserId())) {
-                return loginBoundUser(concurrent, ticket, client, redirectPath);
-            }
-            if (concurrent != null) {
-                throw new BusinessException(UserApiCode.OAUTH_ACCOUNT_ALREADY_BOUND);
-            }
-            throw new BusinessException(UserApiCode.OAUTH_PROVIDER_ALREADY_BOUND);
-        }
-    }
-
     private OAuthLoginVO registerOAuthUserAndLogin(
             OAuthTicketPayload ticket, String verifiedEmail, ClientMetadata client, String redirectPath) {
         String nickname = resolveNickname(ticket.nickname(), verifiedEmail);
@@ -369,13 +361,21 @@ public class OAuthServiceImpl implements OAuthService {
                 if (concurrentBound != null) {
                     return loginBoundUser(concurrentBound, ticket, client, redirectPath);
                 }
-                UserAccount concurrentEmailUser = findUserByEmail(verifiedEmail);
-                if (concurrentEmailUser != null) {
-                    return linkExistingUserAndLogin(concurrentEmailUser, ticket, verifiedEmail, client, redirectPath);
+                if (findUserByEmail(verifiedEmail) != null) {
+                    throw new BusinessException(UserApiCode.EMAIL_ALREADY_EXISTS, EMAIL_ALREADY_REGISTERED_MESSAGE);
                 }
             }
         }
         throw new BusinessException(UserApiCode.USERNAME_ALREADY_EXISTS);
+    }
+
+    private static boolean constantTimeEquals(String expected, String actual) {
+        if (!StringUtils.hasText(expected) || !StringUtils.hasText(actual)) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8),
+                actual.getBytes(StandardCharsets.UTF_8));
     }
 
     private UserOAuthIdentity buildIdentityEntity(Long userId, OAuthTicketPayload ticket) {

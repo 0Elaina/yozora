@@ -22,7 +22,7 @@ import com.nep.yozora.user.utils.EmailUtils;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Google OAuth 2.0 / OIDC 客户端实现（仅采信 email_verified=true 的邮箱）
+ * Google OAuth 2.0 / OIDC 客户端实现（仅采信 Gmail/Googlemail 或带 Workspace hd 声明的已验证邮箱）
  */
 @Slf4j
 @Component
@@ -66,9 +66,7 @@ public class GoogleOAuthClient implements OAuthProviderClient {
             throw new BusinessException(UserApiCode.OAUTH_EXCHANGE_FAILED);
         }
 
-        String verifiedEmail = Boolean.TRUE.equals(userInfo.emailVerified()) && StringUtils.hasText(userInfo.email())
-                ? EmailUtils.normalize(userInfo.email())
-                : null;
+        String verifiedEmail = resolveTrustedEmail(userInfo.email(), userInfo.emailVerified(), userInfo.hd());
         String displayName = StringUtils.hasText(userInfo.name()) ? userInfo.name().strip() : null;
         String username = verifiedEmail != null ? verifiedEmail : displayName;
         String nickname = displayName != null ? displayName : EmailUtils.deriveNicknameFromEmail(verifiedEmail);
@@ -79,6 +77,20 @@ public class GoogleOAuthClient implements OAuthProviderClient {
                 username,
                 verifiedEmail,
                 nickname);
+    }
+
+    /**
+     * 仅采信 Google 能保证当前归属的邮箱：email_verified=true 且属于 Gmail/Googlemail 或携带 Workspace hd 声明
+     */
+    static String resolveTrustedEmail(String email, Boolean emailVerified, String hostedDomain) {
+        if (!Boolean.TRUE.equals(emailVerified) || !StringUtils.hasText(email)) {
+            return null;
+        }
+        String normalized = EmailUtils.normalize(email);
+        boolean isGoogleHosted = normalized.endsWith("@gmail.com")
+                || normalized.endsWith("@googlemail.com")
+                || StringUtils.hasText(hostedDomain);
+        return isGoogleHosted ? normalized : null;
     }
 
     private String exchangeAccessToken(OAuthProperties.ProviderConfig config, String code, String codeVerifier) {
@@ -133,6 +145,7 @@ public class GoogleOAuthClient implements OAuthProviderClient {
             String sub,
             String email,
             @JsonProperty("email_verified") Boolean emailVerified,
+            String hd,
             String name) {
     }
 }

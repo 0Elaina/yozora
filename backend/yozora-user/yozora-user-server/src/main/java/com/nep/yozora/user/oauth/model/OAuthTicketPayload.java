@@ -10,6 +10,7 @@ public record OAuthTicketPayload(
         String providerUsername,
         String verifiedEmail,
         String nickname,
+        String browserNonce,
         Long ownerUserId,
         Long sessionId,
         String redirectPath) {

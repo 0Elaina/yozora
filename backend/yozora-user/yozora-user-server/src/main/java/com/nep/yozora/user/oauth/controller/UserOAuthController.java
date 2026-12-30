@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.nep.yozora.common.core.context.AuthContext;
 import com.nep.yozora.common.core.response.ApiResponse;
 import com.nep.yozora.user.oauth.model.OAuthProvider;
+import com.nep.yozora.user.oauth.model.dto.OAuthBindAuthorizeRequest;
 import com.nep.yozora.user.oauth.model.dto.OAuthCompleteBindRequest;
 import com.nep.yozora.user.oauth.model.vo.OAuthAuthorizeVO;
 import com.nep.yozora.user.oauth.model.vo.OAuthIdentityVO;
@@ -43,11 +44,15 @@ public class UserOAuthController {
     @Operation(summary = "发起绑定第三方账号授权")
     @PostMapping("/{provider}/authorize")
     public ApiResponse<OAuthAuthorizeVO> authorizeBind(
-            @PathVariable String provider, HttpServletRequest httpRequest) {
+            @PathVariable String provider,
+            @Valid @RequestBody(required = false) OAuthBindAuthorizeRequest request,
+            HttpServletRequest httpRequest) {
+        String currentPassword = request != null ? request.currentPassword() : null;
         return ApiResponse.success(oauthService.createBindAuthorizeUrl(
                 AuthContext.requireUser().accountId(),
                 AuthRequestUtils.parseCurrentSessionId(httpRequest),
-                OAuthProvider.fromPath(provider)));
+                OAuthProvider.fromPath(provider),
+                currentPassword));
     }
 
     @Operation(summary = "使用一次性票据完成第三方账号绑定")

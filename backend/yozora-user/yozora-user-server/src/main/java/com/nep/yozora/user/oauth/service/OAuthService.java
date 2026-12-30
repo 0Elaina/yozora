@@ -21,14 +21,15 @@ public interface OAuthService {
     List<OAuthProvider> listEnabledProviders();
 
     /**
-     * 发起公开 OAuth 登录授权并返回第三方跳转 URL
+     * 发起公开 OAuth 登录授权并绑定浏览器一次性防 CSRF 凭证，返回第三方跳转 URL
      */
-    OAuthAuthorizeVO createLoginAuthorizeUrl(OAuthProvider provider, String redirectPath);
+    OAuthAuthorizeVO createLoginAuthorizeUrl(OAuthProvider provider, String redirectPath, String browserNonce);
 
     /**
-     * 已登录普通用户发起 OAuth 绑定授权并返回第三方跳转 URL
+     * 已登录普通用户发起 OAuth 绑定授权（已有密码账号校验当前密码），返回第三方跳转 URL
      */
-    OAuthAuthorizeVO createBindAuthorizeUrl(Long userId, Long sessionId, OAuthProvider provider);
+    OAuthAuthorizeVO createBindAuthorizeUrl(
+            Long userId, Long sessionId, OAuthProvider provider, String currentPassword);
 
     /**
      * 处理第三方 OAuth 回调：校验 state、换取第三方身份、写入一次性票据并返回前端回调跳址
@@ -36,9 +37,9 @@ public interface OAuthService {
     String handleCallback(OAuthProvider provider, String code, String state, String providerError);
 
     /**
-     * 使用一次性票据完成 OAuth 登录、邮箱自动关联或首次注册，并签发站内令牌
+     * 使用一次性票据与浏览器防 CSRF 凭证完成 OAuth 登录或首次注册，并签发站内令牌
      */
-    OAuthLoginVO exchangeLoginTicket(OAuthExchangeRequest request, ClientMetadata client);
+    OAuthLoginVO exchangeLoginTicket(OAuthExchangeRequest request, String browserNonce, ClientMetadata client);
 
     /**
      * 查询指定普通用户已绑定的第三方账号列表

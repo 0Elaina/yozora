@@ -26,6 +26,22 @@ class OAuthProviderClientTest {
     }
 
     @Test
+    void googleEmailSelectionOnlyTrustsGmailGooglemailOrWorkspaceHostedDomain() {
+        assertThat(GoogleOAuthClient.resolveTrustedEmail("Alice@Gmail.com", true, null))
+                .isEqualTo("alice@gmail.com");
+        assertThat(GoogleOAuthClient.resolveTrustedEmail("bob@googlemail.com", true, null))
+                .isEqualTo("bob@googlemail.com");
+        assertThat(GoogleOAuthClient.resolveTrustedEmail("ops@yozora.dev", true, "yozora.dev"))
+                .isEqualTo("ops@yozora.dev");
+        assertThat(GoogleOAuthClient.resolveTrustedEmail("external@qq.com", true, null))
+                .isNull();
+        assertThat(GoogleOAuthClient.resolveTrustedEmail("external@qq.com", true, "   "))
+                .isNull();
+        assertThat(GoogleOAuthClient.resolveTrustedEmail("alice@gmail.com", false, null))
+                .isNull();
+    }
+
+    @Test
     void pkceAndAuthorizeUrlsContainExpectedParameters() {
         String verifier = OAuthPkceUtils.generateOpaqueToken();
         String challenge = OAuthPkceUtils.computeS256Challenge(verifier);
