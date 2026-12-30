@@ -1,4 +1,10 @@
-import type { ChangePasswordParams } from "../auth/api";
+import type {
+  ChangePasswordParams,
+  OAuthAuthorizePayload,
+  OAuthIdentity,
+  OAuthProvider,
+} from "../auth/api";
+import { toOAuthProviderSlug } from "../auth/api";
 import type { HttpClient } from "../core/http";
 import type { PageParams, PageResult } from "../core/protocol";
 
@@ -74,6 +80,7 @@ export interface AdminUserDetail extends AdminUserListItem {
   bio: string | null;
   gender: UserGender;
   birthday: string | null;
+  oauthIdentities: OAuthIdentity[];
 }
 
 export interface AdminUserPageQuery extends PageParams {
@@ -128,6 +135,25 @@ export function createWebUserApi(client: HttpClient) {
     },
     updateEmail(params: UpdateEmailParams): Promise<void> {
       return client.put<void>("/users/me/email", params);
+    },
+    listOAuthIdentities(): Promise<OAuthIdentity[]> {
+      return client.get<OAuthIdentity[]>("/users/me/oauth");
+    },
+    authorizeBindOAuth(
+      provider: OAuthProvider,
+    ): Promise<OAuthAuthorizePayload> {
+      return client.post<OAuthAuthorizePayload>(
+        `/users/me/oauth/${toOAuthProviderSlug(provider)}/authorize`,
+        {},
+      );
+    },
+    completeBindOAuth(ticket: string): Promise<OAuthIdentity> {
+      return client.post<OAuthIdentity>("/users/me/oauth/complete", { ticket });
+    },
+    unbindOAuth(provider: OAuthProvider): Promise<void> {
+      return client.delete<void>(
+        `/users/me/oauth/${toOAuthProviderSlug(provider)}`,
+      );
     },
     listSessions(): Promise<AuthSession[]> {
       return client.get<AuthSession[]>("/auth/sessions");
