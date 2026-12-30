@@ -68,12 +68,21 @@ public class EmailCodeServiceImpl implements EmailCodeService {
     private final EmailMailSender emailMailSender;
 
     @Override
+    public void enforceCooldown(String rawEmail, EmailCodePurpose purpose) {
+        String email = EmailUtils.normalize(rawEmail);
+        String cooldownKey = UserRedisConstants.emailCodeCooldownKey(purpose, email);
+        if (!redisHelper.setIfAbsent(cooldownKey, "1", authProperties.emailCode().cooldown())) {
+            throw new BusinessException(UserApiCode.EMAIL_CODE_TOO_FREQUENT);
+        }
+    }
+
+    @Override
     public void sendCode(String rawEmail, EmailCodePurpose purpose, Long boundAccountId) {
         String email = EmailUtils.normalize(rawEmail);
         Long keyOwnerId = resolveKeyOwnerId(purpose, boundAccountId);
         AuthProperties.EmailCode props = authProperties.emailCode();
 
-        String cooldownKey = UserRedisConstants.emailCodeCooldownKey(purpose, email, keyOwnerId);
+        String cooldownKey = UserRedisConstants.emailCodeCooldownKey(purpose, email);
         if (!redisHelper.setIfAbsent(cooldownKey, "1", props.cooldown())) {
             throw new BusinessException(UserApiCode.EMAIL_CODE_TOO_FREQUENT);
         }

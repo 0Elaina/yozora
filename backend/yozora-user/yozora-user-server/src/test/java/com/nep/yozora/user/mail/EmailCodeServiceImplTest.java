@@ -117,8 +117,8 @@ class EmailCodeServiceImplTest {
     }
 
     @Test
-    void sendBindEmailCodeScopesRedisKeysByOwnerUserId() {
-        when(redisHelper.setIfAbsent(eq("yozora:user:email-code-cooldown:bind_email:88:new@example.com"), eq("1"), eq(Duration.ofSeconds(60))))
+    void sendBindEmailCodeScopesCodeKeyByOwnerUserIdAndSharesCooldownByEmail() {
+        when(redisHelper.setIfAbsent(eq("yozora:user:email-code-cooldown:bind_email:new@example.com"), eq("1"), eq(Duration.ofSeconds(60))))
                 .thenReturn(true);
         when(redisHelper.increment(anyString(), eq(1L), any(Duration.class))).thenReturn(1L);
         when(redisHelper.template()).thenReturn(stringRedisTemplate);

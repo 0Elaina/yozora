@@ -33,6 +33,7 @@ import com.nep.yozora.user.model.entity.UserAccount;
 import com.nep.yozora.user.model.entity.UserProfile;
 import com.nep.yozora.user.model.enums.EmailCodePurpose;
 import com.nep.yozora.user.model.vo.UserProfileVO;
+import com.nep.yozora.user.security.LoginGuardService;
 import com.nep.yozora.user.service.AuthSessionService;
 import com.nep.yozora.user.service.UserProfileService;
 import com.nep.yozora.user.utils.EmailUtils;
@@ -49,6 +50,7 @@ public class UserProfileServiceImpl implements UserProfileService {
     private final FileUrlResolver fileUrlResolver;
     private final EmailCodeService emailCodeService;
     private final AuthSessionService authSessionService;
+    private final LoginGuardService loginGuardService;
     private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate transactionTemplate;
 
@@ -127,12 +129,15 @@ public class UserProfileServiceImpl implements UserProfileService {
         }
         assertEmailNotOccupiedByOther(userId, newEmail);
 
-        // 有密码账号换绑或首绑邮箱前须校验当前密码，避免先核销验证码再因密码输错作废
+        // 有密码账号换绑或首绑邮箱前须校验当前密码（接入账号维度失败计数防爆破），避免先核销验证码再因密码输错作废
         if (account.hasPassword()) {
+            loginGuardService.assertPasswordVerifyNotLocked(AccountType.USER, userId);
             if (!StringUtils.hasText(request.currentPassword())
                     || !passwordEncoder.matches(request.currentPassword(), originalPasswordHash)) {
+                loginGuardService.recordPasswordVerifyFailure(AccountType.USER, userId);
                 throw new BusinessException(UserApiCode.INVALID_CURRENT_PASSWORD);
             }
+            loginGuardService.clearPasswordVerifyFailures(AccountType.USER, userId);
         }
 
         emailCodeService.verifyAndConsume(newEmail, EmailCodePurpose.BIND_EMAIL, request.code(), userId);

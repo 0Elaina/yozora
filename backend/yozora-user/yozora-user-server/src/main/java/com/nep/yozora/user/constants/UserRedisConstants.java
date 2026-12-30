@@ -40,6 +40,9 @@ public final class UserRedisConstants {
     /** 邮箱验证码每日上限计数场景 */
     public static final String SCENE_EMAIL_CODE_DAILY = "email-code-daily";
 
+    /** 敏感操作当前密码校验失败计数场景 */
+    public static final String SCENE_PASSWORD_VERIFY_FAIL = "password-verify-fail";
+
     private static final DateTimeFormatter BASIC_UTC_DATE = DateTimeFormatter.BASIC_ISO_DATE;
 
     /**
@@ -107,17 +110,29 @@ public final class UserRedisConstants {
     }
 
     /**
-     * 构造邮箱验证码发送冷却键（按用途、可选归属账号与规范化邮箱隔离）
+     * 构造敏感操作当前密码校验失败计数键（按账号类型与账号 ID 隔离）
      */
-    public static String emailCodeCooldownKey(EmailCodePurpose purpose, String normalizedEmail, Long ownerUserId) {
+    public static String passwordVerifyFailKey(AccountType accountType, Long accountId) {
+        Objects.requireNonNull(accountType, "账号类型不能为空");
+        Objects.requireNonNull(accountId, "账号 ID 不能为空");
+        return RedisKeyUtils.of(
+                DOMAIN,
+                SCENE_PASSWORD_VERIFY_FAIL,
+                accountType.name().toLowerCase(Locale.ROOT),
+                String.valueOf(accountId));
+    }
+
+    /**
+     * 构造邮箱验证码发送冷却键（按用途与目标邮箱共享，防止多账号重复骚扰同一收件箱）
+     */
+    public static String emailCodeCooldownKey(EmailCodePurpose purpose, String normalizedEmail) {
         Objects.requireNonNull(purpose, "验证码用途不能为空");
         requireEmail(normalizedEmail);
-        String purposePart = purpose.name().toLowerCase(Locale.ROOT);
-        if (ownerUserId != null) {
-            return RedisKeyUtils.of(
-                    DOMAIN, SCENE_EMAIL_CODE_COOLDOWN, purposePart, String.valueOf(ownerUserId), normalizedEmail);
-        }
-        return RedisKeyUtils.of(DOMAIN, SCENE_EMAIL_CODE_COOLDOWN, purposePart, normalizedEmail);
+        return RedisKeyUtils.of(
+                DOMAIN,
+                SCENE_EMAIL_CODE_COOLDOWN,
+                purpose.name().toLowerCase(Locale.ROOT),
+                normalizedEmail);
     }
 
     /**

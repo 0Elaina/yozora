@@ -44,6 +44,7 @@ import com.nep.yozora.user.model.dto.UpdateAvatarRequest;
 import com.nep.yozora.user.model.dto.UpdateEmailRequest;
 import com.nep.yozora.user.model.entity.UserAccount;
 import com.nep.yozora.user.model.enums.EmailCodePurpose;
+import com.nep.yozora.user.security.LoginGuardService;
 import com.nep.yozora.user.service.AuthSessionService;
 
 @ExtendWith(MockitoExtension.class)
@@ -63,6 +64,8 @@ class UserProfileServiceImplTest {
     private EmailCodeService emailCodeService;
     @Mock
     private AuthSessionService authSessionService;
+    @Mock
+    private LoginGuardService loginGuardService;
     @Mock
     private PasswordEncoder passwordEncoder;
     @Mock
@@ -85,6 +88,7 @@ class UserProfileServiceImplTest {
                 fileUrlResolver,
                 emailCodeService,
                 authSessionService,
+                loginGuardService,
                 passwordEncoder,
                 transactionTemplate);
     }
@@ -173,11 +177,12 @@ class UserProfileServiceImplTest {
         when(userAccountMapper.selectById(10L)).thenReturn(active);
         when(userAccountMapper.selectCount(any())).thenReturn(0L);
 
-        // 缺少或错误当前密码时在核销验证码前直接拦截
+        // 缺少或错误当前密码时在核销验证码前直接拦截并记录失败次数
         assertThatThrownBy(() -> service.updateEmail(10L, 100L, new UpdateEmailRequest("new@example.com", "123456", "")))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.INVALID_CURRENT_PASSWORD);
+        verify(loginGuardService).recordPasswordVerifyFailure(AccountType.USER, 10L);
         verify(emailCodeService, never()).verifyAndConsume(any(), any(), any(), any());
 
         when(passwordEncoder.matches("Secret@123", "encoded-pw")).thenReturn(true);
@@ -187,6 +192,7 @@ class UserProfileServiceImplTest {
 
         service.updateEmail(10L, 100L, new UpdateEmailRequest("New@Example.com", "123456", "Secret@123"));
 
+        verify(loginGuardService).clearPasswordVerifyFailures(AccountType.USER, 10L);
         verify(authSessionService, times(3)).requireActiveAccessSession(100L, 10L, AccountType.USER);
         verify(emailCodeService).verifyAndConsume("new@example.com", EmailCodePurpose.BIND_EMAIL, "123456", 10L);
         verify(userAccountMapper).update(eq(null), any());

@@ -120,12 +120,14 @@ class AuthServiceImplTest {
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.EMAIL_ALREADY_EXISTS);
 
-        // 登录与重置密码对未注册或封禁邮箱静默受理，不泄露状态也不发信
+        // 登录与重置密码对未注册或封禁邮箱静默受理并施加统一冷却，不泄露状态也不发信
         when(userAccountMapper.selectOne(any())).thenReturn(null);
         authService.sendPublicEmailCode(new SendEmailCodeRequest("missing@example.com", EmailCodePurpose.LOGIN));
         UserAccount banned = buildAccount(11L, AccountType.USER, AccountStatus.BANNED, "encoded");
         when(userAccountMapper.selectOne(any())).thenReturn(banned);
         authService.sendPublicEmailCode(new SendEmailCodeRequest("banned@example.com", EmailCodePurpose.RESET_PASSWORD));
+        verify(emailCodeService).enforceCooldown("missing@example.com", EmailCodePurpose.LOGIN);
+        verify(emailCodeService).enforceCooldown("banned@example.com", EmailCodePurpose.RESET_PASSWORD);
         verify(emailCodeService, never()).sendCode(any(), any(), any());
 
         // 正常用户签发登录验证码时绑定账号 ID

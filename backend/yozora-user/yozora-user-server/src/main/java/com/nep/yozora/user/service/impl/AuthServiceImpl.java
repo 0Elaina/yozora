@@ -80,8 +80,9 @@ public class AuthServiceImpl implements AuthService {
             return;
         }
 
-        // 登录与重置密码场景不向未验证邮箱所有权的调用方披露注册或封禁状态
+        // 登录与重置密码场景不向未验证邮箱所有权的调用方披露注册或封禁状态，同时统一施加 60 秒冷却
         if (existing == null || existing.getStatus() != AccountStatus.ACTIVE) {
+            emailCodeService.enforceCooldown(email, purpose);
             log.info("跳过公开验证码发送（邮箱未注册或账号不可用）: recipient={}, purpose={}",
                     EmailUtils.mask(email), purpose);
             return;
@@ -269,17 +270,21 @@ public class AuthServiceImpl implements AuthService {
         String encodedNewPassword = passwordEncoder.encode(request.newPassword());
         LambdaUpdateWrapper<UserAccount> updateWrapper = new LambdaUpdateWrapper<UserAccount>()
                 .eq(UserAccount::getId, account.getId())
+                .eq(UserAccount::getStatus, AccountStatus.ACTIVE)
                 .set(UserAccount::getPasswordHash, encodedNewPassword)
                 .set(UserAccount::getUpdatedAt, now);
 
         if (account.hasPassword()) {
+            loginGuardService.assertPasswordVerifyNotLocked(expectedType, account.getId());
             if (!StringUtils.hasText(request.currentPassword())
                     || !passwordEncoder.matches(request.currentPassword(), account.getPasswordHash())) {
+                loginGuardService.recordPasswordVerifyFailure(expectedType, account.getId());
                 throw new BusinessException(UserApiCode.INVALID_CURRENT_PASSWORD);
             }
             if (request.newPassword().equals(request.currentPassword())) {
                 throw new BusinessException(UserApiCode.PASSWORD_UNCHANGED);
             }
+            loginGuardService.clearPasswordVerifyFailures(expectedType, account.getId());
             updateWrapper.eq(UserAccount::getPasswordHash, account.getPasswordHash());
         } else {
             updateWrapper.isNull(UserAccount::getPasswordHash);

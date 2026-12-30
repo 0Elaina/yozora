@@ -8,6 +8,14 @@ import com.nep.yozora.user.model.enums.EmailCodePurpose;
 public interface EmailCodeService {
 
     /**
+     * 仅对指定邮箱与用途施加发送冷却占位（用于公开防枚举静默分支保持一致的 60 秒冷却响应）
+     *
+     * @param rawEmail 目标邮箱
+     * @param purpose  业务用途
+     */
+    void enforceCooldown(String rawEmail, EmailCodePurpose purpose);
+
+    /**
      * 向指定邮箱发送一次性 6 位验证码（含冷却、每日上限与发送失败回滚）
      *
      * @param rawEmail       目标邮箱
