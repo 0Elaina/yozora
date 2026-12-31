@@ -266,4 +266,223 @@ describe("multipart video upload", () => {
     expect(presignedNumbers).toEqual([3]);
     expect(result.id).toBe("file-resumed");
   });
+
+  it("合片丢响应后凭保存的分片清单直接重试幂等 complete，且 listParts 返回 FILE_INVALID_STATUS 不重建会话", async () => {
+    const file = new File([new Uint8Array(20)], "ep03.mkv", { type: "" });
+    const calledUrls: string[] = [];
+
+    const http = createHttpClient({
+      getSessionSnapshot: () => ({
+        accessToken: "admin-token",
+        accountId: "1",
+        epoch: 1,
+      }),
+      refreshSession: vi.fn(async () => null),
+      onAuthInvalidated: vi.fn(),
+      adapter: async (config) => {
+        calledUrls.push(config.url ?? "");
+        if (config.url === "/admin/files/multipart/sess-merge/complete") {
+          return {
+            status: 200,
+            statusText: "OK",
+            headers: {},
+            config,
+            data: {
+              code: API_CODES.SUCCESS,
+              message: "响应成功",
+              data: {
+                id: "file-merged",
+                category: "VIDEO",
+                visibility: "PRIVATE",
+                objectKey: "videos/2026/12/v.mkv",
+                url: null,
+                originalName: "ep03.mkv",
+                contentType: "video/x-matroska",
+                fileSize: 20,
+                status: "AVAILABLE",
+                uploaderId: "1",
+                uploaderType: "ADMIN",
+                boundAt: null,
+                createdAt: "2026-12-31T00:00:00Z",
+              },
+            },
+          } satisfies AxiosResponse;
+        }
+        return {
+          status: 409,
+          statusText: "Conflict",
+          headers: {},
+          config,
+          data: {
+            code: API_CODES.FILE_INVALID_STATUS,
+            message: "分片对象已合并待确认，请直接重试合片确认",
+          },
+        } satisfies AxiosResponse;
+      },
+    });
+
+    const api = createAdminMultipartUploadApi(http);
+    const merged = await api.uploadMultipartFile(file, {
+      resumeSessionId: "sess-merge",
+      resumeCompletedParts: [
+        { partNumber: 1, etag: "e1" },
+        { partNumber: 2, etag: "e2" },
+      ],
+    });
+    expect(merged.id).toBe("file-merged");
+    expect(calledUrls).toEqual(["/admin/files/multipart/sess-merge/complete"]);
+
+    calledUrls.length = 0;
+    await expect(
+      api.uploadMultipartFile(file, { resumeSessionId: "sess-invalid" }),
+    ).rejects.toMatchObject({ code: API_CODES.FILE_INVALID_STATUS });
+    expect(calledUrls).toEqual(["/admin/files/multipart/sess-invalid/parts"]);
+  });
+
+  it("单片终态失败时立即中止同批在途 worker 并等待全部退出后再拒绝，不继续派发后续分片", async () => {
+    const file = new File([new Uint8Array(40)], "ep04.mp4", {
+      type: "video/mp4",
+    });
+    const dispatchedParts: number[] = [];
+    let siblingSettled = false;
+
+    const http = createHttpClient({
+      getSessionSnapshot: () => ({
+        accessToken: "admin-token",
+        accountId: "1",
+        epoch: 1,
+      }),
+      refreshSession: vi.fn(async () => null),
+      onAuthInvalidated: vi.fn(),
+      adapter: async (config) => {
+        if (config.url === "/admin/files/multipart/init") {
+          return {
+            status: 200,
+            statusText: "OK",
+            headers: {},
+            config,
+            data: {
+              code: API_CODES.SUCCESS,
+              message: "响应成功",
+              data: {
+                sessionId: "sess-abort",
+                partSize: 10,
+                totalParts: 4,
+                expiresAt: "2099-01-01T00:00:00Z",
+              },
+            },
+          } satisfies AxiosResponse;
+        }
+        return {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          config,
+          data: {
+            code: API_CODES.SUCCESS,
+            message: "响应成功",
+            data: [1, 2, 3, 4].map((partNumber) => ({
+              partNumber,
+              uploadUrl: `http://localhost:9000/yozora-private/v.mp4?partNumber=${partNumber}`,
+              method: "PUT",
+              expiresAt: "2099-01-01T00:00:00Z",
+            })),
+          },
+        } satisfies AxiosResponse;
+      },
+    });
+
+    const api = createAdminMultipartUploadApi(http, {
+      putAdapter: (config) =>
+        new Promise((resolve, reject) => {
+          const partNumber = Number(
+            new URL(config.url ?? "").searchParams.get("partNumber"),
+          );
+          dispatchedParts.push(partNumber);
+          if (partNumber === 1) {
+            reject(new Error("fatal part 1 failure"));
+            return;
+          }
+          const abortSignal = config.signal as AbortSignal | undefined;
+          const finishAbort = () => {
+            siblingSettled = true;
+            reject(new Error("aborted"));
+          };
+          if (abortSignal?.aborted) {
+            finishAbort();
+            return;
+          }
+          abortSignal?.addEventListener("abort", finishAbort, { once: true });
+          setTimeout(() => {
+            resolve({
+              status: 200,
+              statusText: "OK",
+              headers: { ETag: `"e-${partNumber}"` },
+              config,
+              data: "",
+            } satisfies AxiosResponse);
+          }, 50);
+        }),
+    });
+
+    await expect(
+      api.uploadMultipartFile(file, {
+        concurrency: 2,
+        maxPartRetries: 0,
+      }),
+    ).rejects.toMatchObject({ code: "STORAGE_UPLOAD_FAILED" });
+
+    expect(siblingSettled).toBe(true);
+    expect(dispatchedParts).toEqual([1, 2]);
+  });
+
+  it("init 返回前被取消时不回调 onSessionReady 并归一化为 UPLOAD_CANCELLED", async () => {
+    const file = new File([new Uint8Array(10)], "ep05.mp4", {
+      type: "video/mp4",
+    });
+    const controller = new AbortController();
+    const onSessionReady = vi.fn();
+
+    const http = createHttpClient({
+      getSessionSnapshot: () => ({
+        accessToken: "admin-token",
+        accountId: "1",
+        epoch: 1,
+      }),
+      refreshSession: vi.fn(async () => null),
+      onAuthInvalidated: vi.fn(),
+      adapter: async (config) => {
+        if (config.url === "/admin/files/multipart/init") {
+          controller.abort();
+          return {
+            status: 200,
+            statusText: "OK",
+            headers: {},
+            config,
+            data: {
+              code: API_CODES.SUCCESS,
+              message: "响应成功",
+              data: {
+                sessionId: "sess-orphan",
+                partSize: 10,
+                totalParts: 1,
+                expiresAt: "2099-01-01T00:00:00Z",
+              },
+            },
+          } satisfies AxiosResponse;
+        }
+        throw new Error(`Unexpected URL: ${config.url}`);
+      },
+    });
+
+    const api = createAdminMultipartUploadApi(http);
+    await expect(
+      api.uploadMultipartFile(file, {
+        signal: controller.signal,
+        onSessionReady,
+      }),
+    ).rejects.toMatchObject({ code: "UPLOAD_CANCELLED" });
+
+    expect(onSessionReady).not.toHaveBeenCalled();
+  });
 });
