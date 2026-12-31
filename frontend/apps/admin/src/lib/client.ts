@@ -6,6 +6,8 @@ import {
   createAdminAuthApi,
   createAdminCategoryApi,
   createAdminEpisodeApi,
+  createAdminEpisodeVideoApi,
+  createAdminMultipartUploadApi,
   createAdminTagApi,
   createAdminUserApi,
   createAuthStore,
@@ -96,6 +98,8 @@ export const adminCategoryApi = createAdminCategoryApi(adminHttp);
 export const adminTagApi = createAdminTagApi(adminHttp);
 export const adminAnimeApi = createAdminAnimeApi(adminHttp);
 export const adminEpisodeApi = createAdminEpisodeApi(adminHttp);
+export const adminEpisodeVideoApi = createAdminEpisodeVideoApi(adminHttp);
+export const adminMultipartApi = createAdminMultipartUploadApi(adminHttp);
 export const publicCategoryApi = createWebCategoryApi(adminHttp);
 export const publicTagApi = createWebTagApi(adminHttp);
 
