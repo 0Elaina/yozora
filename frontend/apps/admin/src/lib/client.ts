@@ -3,6 +3,7 @@ import {
   type ApiError,
   type AuthState,
   createAdminAnimeApi,
+  createAdminAnimeSyncApi,
   createAdminAuthApi,
   createAdminCategoryApi,
   createAdminEpisodeApi,
@@ -97,6 +98,7 @@ export const adminUserApi = createAdminUserApi(adminHttp);
 export const adminCategoryApi = createAdminCategoryApi(adminHttp);
 export const adminTagApi = createAdminTagApi(adminHttp);
 export const adminAnimeApi = createAdminAnimeApi(adminHttp);
+export const adminAnimeSyncApi = createAdminAnimeSyncApi(adminHttp);
 export const adminEpisodeApi = createAdminEpisodeApi(adminHttp);
 export const adminEpisodeVideoApi = createAdminEpisodeVideoApi(adminHttp);
 export const adminMultipartApi = createAdminMultipartUploadApi(adminHttp);

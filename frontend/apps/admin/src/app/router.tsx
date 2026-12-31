@@ -1,4 +1,6 @@
 import { createBrowserRouter } from "react-router";
+import { AnimeExternalSyncPage } from "@/features/anime-sync/AnimeExternalSyncPage";
+import { AnimeSyncPage } from "@/features/anime-sync/AnimeSyncPage";
 import { AnimeEditPage } from "@/features/animes/AnimeEditPage";
 import { AnimesPage } from "@/features/animes/AnimesPage";
 import { AnimeWorkspaceLayout } from "@/features/animes/AnimeWorkspaceLayout";
@@ -20,6 +22,7 @@ import { AdminGuestOnlyRoute, RequireAdminAuth } from "./guards";
 const IMPLEMENTED_PATHS = new Set([
   "/",
   "/animes",
+  "/anime-sync",
   "/users",
   "/categories",
   "/tags",
@@ -53,11 +56,13 @@ export const adminRouter = createBrowserRouter([
             children: [
               { index: true, element: <AnimeEditPage /> },
               { path: "episodes", element: <AnimeEpisodesPage /> },
+              { path: "sync", element: <AnimeExternalSyncPage /> },
             ],
           },
           { path: "/categories", element: <CategoriesPage /> },
           { path: "/tags", element: <TagsPage /> },
           { path: "/videos", element: <VideosPage /> },
+          { path: "/anime-sync", element: <AnimeSyncPage /> },
           { path: "/users", element: <UsersPage /> },
           ...modulePlaceholderRoutes,
           { path: "*", element: <AdminNotFoundPage /> },

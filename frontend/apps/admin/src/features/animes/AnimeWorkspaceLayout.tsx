@@ -21,7 +21,9 @@ import {
   ArrowUpFromLine,
   FileText,
   ListVideo,
+  RefreshCw,
 } from "lucide-react";
+import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useBlocker, useParams } from "react-router";
 import { toast } from "sonner";
@@ -41,6 +43,7 @@ export interface AnimeWorkspaceContext {
 const WORKSPACE_TABS = [
   { to: "", label: "基础资料", icon: FileText, end: true },
   { to: "episodes", label: "分集管理", icon: ListVideo, end: false },
+  { to: "sync", label: "外源同步", icon: RefreshCw, end: false },
 ] as const;
 
 /** 番剧详情工作区壳层：统一拉取最新详情、展示共享页头与子模块 Tab 导航 */
@@ -231,15 +234,26 @@ export function AnimeWorkspaceLayout() {
             end={end}
             className={({ isActive }) =>
               cn(
-                "-mb-px inline-flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors",
+                "relative -mb-px inline-flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-medium transition-colors",
                 isActive
-                  ? "border-primary text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground",
+                  ? "text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
               )
             }
           >
-            <Icon className="size-4" />
-            {label}
+            {({ isActive }) => (
+              <>
+                <Icon className={cn("size-4", isActive && "text-primary")} />
+                <span>{label}</span>
+                {isActive && (
+                  <motion.span
+                    layoutId="anime-workspace-tab-indicator"
+                    transition={{ type: "spring", stiffness: 460, damping: 36 }}
+                    className="absolute right-0 bottom-0 left-0 h-0.5 rounded-full bg-primary"
+                  />
+                )}
+              </>
+            )}
           </NavLink>
         ))}
       </nav>

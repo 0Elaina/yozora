@@ -15,6 +15,7 @@ import com.nep.yozora.anime.catalog.model.entity.Anime;
 import com.nep.yozora.anime.sync.mapper.AnimeExternalMappingMapper;
 import com.nep.yozora.anime.sync.mapper.EpisodeExternalMappingMapper;
 import com.nep.yozora.anime.sync.model.dto.SaveExternalMappingRequest;
+import com.nep.yozora.anime.sync.model.dto.UpdateExternalAutoSyncRequest;
 import com.nep.yozora.anime.sync.model.entity.AnimeExternalMapping;
 import com.nep.yozora.anime.sync.model.entity.EpisodeExternalMapping;
 import com.nep.yozora.anime.sync.model.enums.ExternalSource;
@@ -113,6 +114,31 @@ public class AnimeExternalMappingServiceImpl implements AnimeExternalMappingServ
         } catch (DuplicateKeyException ex) {
             throw new BusinessException(AnimeApiCode.EXTERNAL_ANIME_ALREADY_IMPORTED);
         }
+    }
+
+    @Override
+    public AnimeExternalMappingVO updateAutoSync(Long animeId, UpdateExternalAutoSyncRequest request) {
+        ExternalSource source = request.resolvedSource();
+        AnimeSourceProvider provider = providerRegistry.getRequired(source);
+        String externalId = provider.normalizeExternalId(request.externalId());
+        boolean autoSyncEnabled = Boolean.TRUE.equals(request.autoSyncEnabled());
+
+        AnimeExternalMapping updated = transactionTemplate.execute(status -> {
+            lockActiveAnime(animeId);
+            int rows = animeExternalMappingMapper.update(null, new LambdaUpdateWrapper<AnimeExternalMapping>()
+                    .eq(AnimeExternalMapping::getAnimeId, animeId)
+                    .eq(AnimeExternalMapping::getSource, source)
+                    .eq(AnimeExternalMapping::getExternalId, externalId)
+                    .set(AnimeExternalMapping::getAutoSyncEnabled, autoSyncEnabled)
+                    .set(AnimeExternalMapping::getUpdatedAt, TimeUtils.utcNow()));
+            if (rows == 0) {
+                throw new BusinessException(AnimeApiCode.EXTERNAL_MAPPING_NOT_FOUND, "外源映射已变更或已解绑，请刷新后重试");
+            }
+            return animeExternalMappingMapper.selectOne(new LambdaQueryWrapper<AnimeExternalMapping>()
+                    .eq(AnimeExternalMapping::getAnimeId, animeId)
+                    .eq(AnimeExternalMapping::getSource, source));
+        });
+        return AnimeExternalMappingVO.of(updated);
     }
 
     @Override
