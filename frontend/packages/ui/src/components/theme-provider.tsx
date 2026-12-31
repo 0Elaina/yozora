@@ -6,7 +6,6 @@ import {
   useEffect,
   useState,
 } from "react";
-import { Toaster, type ToasterProps } from "sonner";
 import { Button } from "./button";
 import {
   DropdownMenu,
@@ -156,8 +155,4 @@ export function ThemeToggle({ className }: { className?: string }) {
   );
 }
 
-/** 跟随当前主题的 Sonner Toast 容器 */
-export function AppToaster(props: ToasterProps) {
-  const { resolvedTheme } = useTheme();
-  return <Toaster richColors theme={resolvedTheme} {...props} />;
-}
+export { AppToaster } from "./toaster";

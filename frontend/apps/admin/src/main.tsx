@@ -24,7 +24,7 @@ createRoot(rootElement).render(
       <TooltipProvider>
         <QueryClientProvider client={adminQueryClient}>
           <RouterProvider router={adminRouter} />
-          <AppToaster position="top-right" />
+          <AppToaster />
         </QueryClientProvider>
       </TooltipProvider>
     </ThemeProvider>
