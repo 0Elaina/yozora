@@ -1,4 +1,10 @@
-import type { ChangePasswordParams } from "../auth/api";
+import type {
+  ChangePasswordParams,
+  OAuthAuthorizePayload,
+  OAuthIdentity,
+  OAuthProvider,
+} from "../auth/api";
+import { toOAuthProviderSlug } from "../auth/api";
 import type { HttpClient } from "../core/http";
 import type { PageParams, PageResult } from "../core/protocol";
 
@@ -44,10 +50,14 @@ export interface UpdateUserProfileParams {
   birthday: string | null;
 }
 
-export interface UpdateEmailParams {
+export interface SecurityReauthParams {
+  currentPassword?: string;
+  verificationCode?: string;
+}
+
+export interface UpdateEmailParams extends SecurityReauthParams {
   email: string;
   code: string;
-  currentPassword?: string;
 }
 
 export interface AuthSession {
@@ -74,6 +84,7 @@ export interface AdminUserDetail extends AdminUserListItem {
   bio: string | null;
   gender: UserGender;
   birthday: string | null;
+  oauthIdentities: OAuthIdentity[];
 }
 
 export interface AdminUserPageQuery extends PageParams {
@@ -123,11 +134,38 @@ export function createWebUserApi(client: HttpClient) {
     changePassword(params: ChangePasswordParams): Promise<void> {
       return client.put<void>("/users/me/password", params);
     },
+    sendSecurityVerificationCode(): Promise<void> {
+      return client.post<void>("/users/me/security/code", {});
+    },
     sendBindEmailCode(email: string): Promise<void> {
       return client.post<void>("/users/me/email/code", { email });
     },
     updateEmail(params: UpdateEmailParams): Promise<void> {
       return client.put<void>("/users/me/email", params);
+    },
+    listOAuthIdentities(): Promise<OAuthIdentity[]> {
+      return client.get<OAuthIdentity[]>("/users/me/oauth");
+    },
+    authorizeBindOAuth(
+      provider: OAuthProvider,
+      reauth?: SecurityReauthParams,
+    ): Promise<OAuthAuthorizePayload> {
+      return client.post<OAuthAuthorizePayload>(
+        `/users/me/oauth/${toOAuthProviderSlug(provider)}/authorize`,
+        reauth ?? {},
+      );
+    },
+    completeBindOAuth(ticket: string): Promise<OAuthIdentity> {
+      return client.post<OAuthIdentity>("/users/me/oauth/complete", { ticket });
+    },
+    unbindOAuth(
+      provider: OAuthProvider,
+      reauth?: SecurityReauthParams,
+    ): Promise<void> {
+      return client.post<void>(
+        `/users/me/oauth/${toOAuthProviderSlug(provider)}/unbind`,
+        reauth ?? {},
+      );
     },
     listSessions(): Promise<AuthSession[]> {
       return client.get<AuthSession[]>("/auth/sessions");

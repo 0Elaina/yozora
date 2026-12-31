@@ -2,11 +2,13 @@ package com.nep.yozora.user.model.vo;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import com.nep.yozora.user.api.model.enums.AccountStatus;
 import com.nep.yozora.user.api.model.enums.Gender;
 import com.nep.yozora.user.model.entity.UserAccount;
 import com.nep.yozora.user.model.entity.UserProfile;
+import com.nep.yozora.user.oauth.model.vo.OAuthIdentityVO;
 
 import lombok.Builder;
 
@@ -25,9 +27,14 @@ public record UserDetailVO(
         Gender gender,
         LocalDate birthday,
         OffsetDateTime lastLoginAt,
-        OffsetDateTime createdAt) {
+        OffsetDateTime createdAt,
+        List<OAuthIdentityVO> oauthIdentities) {
 
-    public static UserDetailVO of(UserAccount account, UserProfile profile, String avatarUrl) {
+    public static UserDetailVO of(
+            UserAccount account,
+            UserProfile profile,
+            String avatarUrl,
+            List<OAuthIdentityVO> oauthIdentities) {
         return builder()
                 .id(String.valueOf(account.getId()))
                 .username(account.getUsername())
@@ -40,6 +47,7 @@ public record UserDetailVO(
                 .birthday(profile.getBirthday())
                 .lastLoginAt(account.getLastLoginAt())
                 .createdAt(account.getCreatedAt())
+                .oauthIdentities(oauthIdentities != null ? oauthIdentities : List.of())
                 .build();
     }
 }

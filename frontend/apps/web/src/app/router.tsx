@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate } from "react-router";
 import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
 import { LoginPage } from "@/features/auth/LoginPage";
+import { OAuthCallbackPage } from "@/features/auth/OAuthCallbackPage";
 import { RegisterPage } from "@/features/auth/RegisterPage";
 import {
   WebHomePlaceholder,
@@ -14,6 +15,10 @@ import { MainLayout } from "@/layouts/MainLayout";
 import { GuestOnlyRoute, RequireUserAuth } from "./guards";
 
 export const webRouter = createBrowserRouter([
+  {
+    path: "/auth/oauth/callback",
+    element: <OAuthCallbackPage />,
+  },
   {
     element: <GuestOnlyRoute />,
     children: [

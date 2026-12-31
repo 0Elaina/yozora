@@ -197,6 +197,64 @@ COMMENT ON COLUMN auth_sessions.updated_at IS '更新时间 (UTC)';
 
 ---
 
+## user_oauth_identities 表
+
+存储 C 端普通用户绑定的第三方 OAuth 2.0 身份关联（不存储外部 `access_token` / `refresh_token`）。
+
+**字段**
+
+| 字段名 | 类型 | 约束 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `id` | `BIGINT` | `PK` | 主键 ID（应用层雪花算法生成） |
+| `user_id` | `BIGINT` | `NOT NULL` | 关联普通用户 ID（逻辑关联 `user_accounts.id`） |
+| `provider` | `VARCHAR(32)` | `NOT NULL` | 第三方平台编码：`GITHUB` / `GOOGLE` |
+| `provider_user_id` | `VARCHAR(128)` | `NOT NULL` | 第三方平台唯一用户标识（GitHub 数字 `id` 字符串 / Google OIDC `sub`） |
+| `provider_username` | `VARCHAR(128)` | — | 第三方平台展示账号名（可空） |
+| `provider_email` | `VARCHAR(255)` | — | 绑定或登录时的已验证邮箱快照（可空） |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 创建时间（UTC） |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL, DEFAULT CURRENT_TIMESTAMP` | 更新时间（UTC） |
+
+**索引**
+
+| 索引名 | 类型 | 字段 | 理由 |
+| :--- | :--- | :--- | :--- |
+| `uk_user_oauth_provider_uid` | 唯一约束 | `(provider, provider_user_id)` | OAuth 回调换票登录精准定位绑定用户 + 保证同一第三方账号仅可绑定一个站内账号 |
+| `uk_user_oauth_user_provider` | 唯一约束 | `(user_id, provider)` | 查询单用户绑定列表/校验平台重复绑定 + 保证同一用户同平台最多绑定一个账号 |
+
+**关系**
+
+| 关系 | 目标服务/表 | 逻辑关联字段 | 说明 |
+| :--- | :--- | :--- | :--- |
+| N:1（无外键） | `user_accounts` | `user_oauth_identities.user_id = user_accounts.id` | 仅面向 C 端普通用户，一账号可绑定多个不同第三方平台 |
+
+**建表 SQL**
+
+```sql
+CREATE TABLE user_oauth_identities (
+    id BIGINT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    provider VARCHAR(32) NOT NULL,
+    provider_user_id VARCHAR(128) NOT NULL,
+    provider_username VARCHAR(128),
+    provider_email VARCHAR(255),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_user_oauth_provider_uid UNIQUE (provider, provider_user_id),
+    CONSTRAINT uk_user_oauth_user_provider UNIQUE (user_id, provider)
+);
+COMMENT ON TABLE user_oauth_identities IS '用户第三方 OAuth 账号绑定表';
+COMMENT ON COLUMN user_oauth_identities.id IS '主键 ID (雪花算法)';
+COMMENT ON COLUMN user_oauth_identities.user_id IS '关联普通用户 ID';
+COMMENT ON COLUMN user_oauth_identities.provider IS '第三方平台编码';
+COMMENT ON COLUMN user_oauth_identities.provider_user_id IS '第三方平台唯一用户标识';
+COMMENT ON COLUMN user_oauth_identities.provider_username IS '第三方平台展示账号名';
+COMMENT ON COLUMN user_oauth_identities.provider_email IS '绑定或登录时的已验证邮箱快照';
+COMMENT ON COLUMN user_oauth_identities.created_at IS '创建时间 (UTC)';
+COMMENT ON COLUMN user_oauth_identities.updated_at IS '更新时间 (UTC)';
+```
+
+---
+
 ## outbox_events 表
 
 通用事务发件箱事件表（由 `yozora-common-outbox` 统一读写与中继），保证 `yozora-user` 在替换或移除用户头像时与通知 `yozora-file` 清理旧头像的原子一致性。

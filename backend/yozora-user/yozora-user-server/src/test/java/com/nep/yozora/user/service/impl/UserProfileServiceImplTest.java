@@ -44,6 +44,7 @@ import com.nep.yozora.user.model.dto.UpdateAvatarRequest;
 import com.nep.yozora.user.model.dto.UpdateEmailRequest;
 import com.nep.yozora.user.model.entity.UserAccount;
 import com.nep.yozora.user.model.enums.EmailCodePurpose;
+import com.nep.yozora.user.security.AccountReauthHelper;
 import com.nep.yozora.user.security.LoginGuardService;
 import com.nep.yozora.user.service.AuthSessionService;
 
@@ -80,6 +81,8 @@ class UserProfileServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        AccountReauthHelper accountReauthHelper =
+                new AccountReauthHelper(loginGuardService, passwordEncoder, emailCodeService);
         service = new UserProfileServiceImpl(
                 userAccountMapper,
                 userProfileMapper,
@@ -88,8 +91,7 @@ class UserProfileServiceImplTest {
                 fileUrlResolver,
                 emailCodeService,
                 authSessionService,
-                loginGuardService,
-                passwordEncoder,
+                accountReauthHelper,
                 transactionTemplate);
     }
 
@@ -178,7 +180,8 @@ class UserProfileServiceImplTest {
         when(userAccountMapper.selectCount(any())).thenReturn(0L);
 
         // 缺少或错误当前密码时在核销验证码前直接拦截并记录失败次数
-        assertThatThrownBy(() -> service.updateEmail(10L, 100L, new UpdateEmailRequest("new@example.com", "123456", "")))
+        assertThatThrownBy(() -> service.updateEmail(
+                10L, 100L, new UpdateEmailRequest("new@example.com", "123456", "", null)))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.INVALID_CURRENT_PASSWORD);
@@ -190,7 +193,7 @@ class UserProfileServiceImplTest {
         when(userAccountMapper.update(eq(null), any())).thenReturn(1);
         stubExecuteWithoutResult();
 
-        service.updateEmail(10L, 100L, new UpdateEmailRequest("New@Example.com", "123456", "Secret@123"));
+        service.updateEmail(10L, 100L, new UpdateEmailRequest("New@Example.com", "123456", "Secret@123", null));
 
         verify(loginGuardService).clearPasswordVerifyFailures(AccountType.USER, 10L);
         verify(authSessionService, times(3)).requireActiveAccessSession(100L, 10L, AccountType.USER);
@@ -199,9 +202,9 @@ class UserProfileServiceImplTest {
     }
 
     @Test
-    void updateEmailAllowsPasswordlessAccountWithoutCurrentPassword() {
+    void updateEmailRequiresCurrentEmailVerificationForPasswordlessAccount() {
         UserAccount passwordless = buildUser(11L, AccountStatus.ACTIVE, null, null);
-        passwordless.setEmail(null);
+        passwordless.setEmail("old@gmail.com");
         passwordless.setPasswordHash(null);
         when(userAccountMapper.selectById(11L)).thenReturn(passwordless);
         when(userAccountMapper.selectCount(any())).thenReturn(0L);
@@ -209,10 +212,22 @@ class UserProfileServiceImplTest {
         when(userAccountMapper.update(eq(null), any())).thenReturn(1);
         stubExecuteWithoutResult();
 
-        service.updateEmail(11L, 101L, new UpdateEmailRequest("oauth@example.com", "654321", null));
+        service.sendSecurityVerificationCode(11L, 101L);
+        verify(emailCodeService).sendCode("old@gmail.com", EmailCodePurpose.VERIFY_IDENTITY, 11L);
+
+        service.updateEmail(11L, 101L, new UpdateEmailRequest("new@example.com", "654321", null, "111222"));
 
         verify(passwordEncoder, never()).matches(any(), any());
-        verify(emailCodeService).verifyAndConsume("oauth@example.com", EmailCodePurpose.BIND_EMAIL, "654321", 11L);
+        verify(emailCodeService).verifyAndConsumePair(
+                "old@gmail.com",
+                EmailCodePurpose.VERIFY_IDENTITY,
+                "111222",
+                "当前邮箱安全验证码错误或已过期",
+                "new@example.com",
+                EmailCodePurpose.BIND_EMAIL,
+                "654321",
+                "新邮箱验证码错误或已过期",
+                11L);
         verify(userAccountMapper).update(eq(null), any());
     }
 

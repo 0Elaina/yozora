@@ -147,6 +147,36 @@
 
 ---
 
+## POST /api/v1/users/me/security/code
+
+普通用户向本人当前已绑定邮箱发送 6 位一次性安全身份验证码（`VERIFY_IDENTITY` 用途，绑定发起账号 ID 防跨账号核销；用于无密码账号首次设置密码、更换邮箱、发起 OAuth 绑定及解绑时的身份确认；网关配置独立低频限流）。
+
+**请求参数**
+
+无请求参数（需在请求头携带有效 `Authorization: Bearer <accessToken>`）。
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功"
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `EMAIL_CODE_INVALID` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
+| `404` | `USER_NOT_FOUND` |
+| `429` | `EMAIL_CODE_TOO_FREQUENT` / `EMAIL_CODE_DAILY_LIMIT` / `TOO_MANY_REQUESTS` |
+| `503` | `EMAIL_SEND_FAILED` |
+
+---
+
 ## POST /api/v1/users/me/email/code
 
 普通用户向待绑定或待更换的新邮箱发送 6 位一次性验证码（校验当前会话未吊销、新邮箱与当前邮箱不同且未被其他普通用户占用；验证码绑定发起账号 ID 防跨账号核销；网关配置独立低频限流）。
@@ -182,7 +212,7 @@
 
 ## PUT /api/v1/users/me/email
 
-普通用户绑定或更换邮箱（校验当前会话未吊销；已有密码账号须同步校验 `currentPassword`，无密码账号免填；核销绑定发起账号 ID 的新邮箱验证码后在行锁与原邮箱条件下落库，唯一索引冲突返回 `EMAIL_ALREADY_EXISTS`）。
+普通用户绑定或更换邮箱（校验当前会话未吊销；已有密码账号校验 `currentPassword` 并接入账号维度失败锁定，无密码账号核销当前绑定邮箱 `VERIFY_IDENTITY` 安全验证码；核销绑定发起账号 ID 的新邮箱验证码后在行锁与原邮箱条件下落库，唯一索引冲突返回 `EMAIL_ALREADY_EXISTS`）。
 
 **请求参数**
 
@@ -190,7 +220,8 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `email` | `string` | `body` | ✅ | 新邮箱地址，最大 255 字符 |
 | `code` | `string` | `body` | ✅ | 6 位数字一次性邮箱验证码（`BIND_EMAIL` 用途） |
-| `currentPassword` | `string` | `body` | ❌ | 当前登录密码，最大 128 字符；账号已有密码时必填，无密码账号可留空 |
+| `currentPassword` | `string` | `body` | ❌ | 当前登录密码，最大 128 字符；账号已有密码时必填 |
+| `verificationCode` | `string` | `body` | ❌ | 当前绑定邮箱 6 位安全身份验证码（`VERIFY_IDENTITY` 用途）；无密码账号必填 |
 
 **响应示例**
 
@@ -216,13 +247,14 @@
 
 ## PUT /api/v1/users/me/password
 
-普通用户修改或首次设置登录密码（校验当前会话未吊销；已有密码账号须校验 `currentPassword`，无密码账号允许留空完成首设），并在同一事务中全量吊销本人全部活跃登录会话，同时清除 C 端刷新令牌 Cookie（前端需清理本地访问令牌并重新登录）。
+普通用户修改或首次设置登录密码（校验当前会话未吊销；已有密码账号校验 `currentPassword` 并接入失败锁定，无密码账号核销当前绑定邮箱 `VERIFY_IDENTITY` 安全验证码），并在行锁事务中更新密码与全量吊销本人全部活跃登录会话，同时清除 C 端刷新令牌 Cookie（前端需清理本地访问令牌并重新登录）。
 
 **请求参数**
 
 | 字段 | 类型 | 位置 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| `currentPassword` | `string` | `body` | ❌ | 当前登录密码，最大 128 字符；账号已有密码时必填，无密码账号首次设密可留空 |
+| `currentPassword` | `string` | `body` | ❌ | 当前登录密码，最大 128 字符；账号已有密码时必填 |
+| `verificationCode` | `string` | `body` | ❌ | 当前绑定邮箱 6 位安全身份验证码（`VERIFY_IDENTITY` 用途）；无密码账号首次设密必填 |
 | `newPassword` | `string` | `body` | ✅ | 新密码，长度 8~64，仅支持可见 ASCII 字符（不含空格与中文），不可与当前密码相同 |
 
 **响应示例**
@@ -238,11 +270,153 @@
 
 | 状态码 | 错误码 |
 | :--- | :--- |
-| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` / `INVALID_CURRENT_PASSWORD` / `PASSWORD_UNCHANGED` |
+| `400` | `VALIDATION_FAILED` / `BAD_REQUEST` / `INVALID_CURRENT_PASSWORD` / `EMAIL_CODE_INVALID` / `PASSWORD_UNCHANGED` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
+| `404` | `USER_NOT_FOUND` |
+| `429` | `LOGIN_ATTEMPTS_EXCEEDED` / `TOO_MANY_REQUESTS` |
+
+---
+
+## GET /api/v1/users/me/oauth
+
+普通用户查询本人已绑定的第三方 OAuth 账号列表。
+
+**请求参数**
+
+无请求参数（需在请求头携带有效 `Authorization: Bearer <accessToken>`）。
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": [
+    {
+      "provider": "GITHUB",
+      "providerUsername": "octocat",
+      "providerEmail": "octo@example.com",
+      "boundAt": "2026-12-30T06:00:00Z"
+    }
+  ]
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
 | `401` | `UNAUTHORIZED` |
 | `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
 | `404` | `USER_NOT_FOUND` |
 | `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## POST /api/v1/users/me/oauth/{provider}/authorize
+
+已登录普通用户发起绑定第三方账号授权（校验当前会话未吊销、尚未绑定该平台且平台已启用；已有密码账号校验 `currentPassword` 并接入失败锁定，无密码账号核销当前绑定邮箱 `VERIFY_IDENTITY` 安全验证码；state 绑定当前用户与会话 ID）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `provider` | `string` | `path` | ✅ | 平台标识：`github` / `google` |
+| `currentPassword` | `string` | `body` | ❌ | 当前登录密码，最大 128 字符；已有密码账号必填 |
+| `verificationCode` | `string` | `body` | ❌ | 当前绑定邮箱 6 位安全身份验证码（`VERIFY_IDENTITY` 用途）；无密码账号必填 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "authorizeUrl": "https://github.com/login/oauth/authorize?client_id=..."
+  }
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `OAUTH_PROVIDER_NOT_SUPPORTED` / `INVALID_CURRENT_PASSWORD` / `EMAIL_CODE_INVALID` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
+| `409` | `OAUTH_PROVIDER_ALREADY_BOUND` |
+| `429` | `LOGIN_ATTEMPTS_EXCEEDED` / `TOO_MANY_REQUESTS` |
+| `503` | `OAUTH_PROVIDER_DISABLED` |
+
+---
+
+## POST /api/v1/users/me/oauth/complete
+
+已登录普通用户凭回调获得的 `BIND` 一次性票据完成第三方账号绑定（校验当前会话未吊销，且票据归属用户与会话 ID 一致，不要求第三方邮箱与站内邮箱相同）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `ticket` | `string` | `body` | ✅ | 回调跳转携带的 60 秒一次性授权凭证 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "provider": "GITHUB",
+    "providerUsername": "octocat",
+    "providerEmail": "octo@example.com",
+    "boundAt": "2026-12-30T06:00:00Z"
+  }
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `OAUTH_TICKET_INVALID` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
+| `409` | `OAUTH_ACCOUNT_ALREADY_BOUND` / `OAUTH_PROVIDER_ALREADY_BOUND` |
+| `429` | `TOO_MANY_REQUESTS` |
+
+---
+
+## POST /api/v1/users/me/oauth/{provider}/unbind
+
+已登录普通用户解绑指定第三方平台（校验当前会话未吊销、执行防锁死护栏并核验当前身份：已有密码账号校验 `currentPassword`，无密码账号核销当前绑定邮箱 `VERIFY_IDENTITY` 安全验证码；目标未绑定时幂等返回）。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `provider` | `string` | `path` | ✅ | 平台标识：`github` / `google` |
+| `currentPassword` | `string` | `body` | ❌ | 当前登录密码，最大 128 字符；已有密码账号必填 |
+| `verificationCode` | `string` | `body` | ❌ | 当前绑定邮箱 6 位安全身份验证码（`VERIFY_IDENTITY` 用途）；无密码账号必填 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功"
+}
+```
+
+**错误码**
+
+| 状态码 | 错误码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` / `OAUTH_PROVIDER_NOT_SUPPORTED` / `OAUTH_UNBIND_LAST_LOGIN_METHOD` / `INVALID_CURRENT_PASSWORD` / `EMAIL_CODE_INVALID` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` / `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` |
+| `429` | `LOGIN_ATTEMPTS_EXCEEDED` / `TOO_MANY_REQUESTS` |
 
 ---
 
@@ -323,7 +497,15 @@
     "gender": "UNKNOWN",
     "birthday": "2000-01-01",
     "lastLoginAt": "2026-12-09T12:00:00Z",
-    "createdAt": "2026-12-08T14:00:00Z"
+    "createdAt": "2026-12-08T14:00:00Z",
+    "oauthIdentities": [
+      {
+        "provider": "GITHUB",
+        "providerUsername": "octocat",
+        "providerEmail": "octo@example.com",
+        "boundAt": "2026-12-30T06:00:00Z"
+      }
+    ]
   }
 }
 ```

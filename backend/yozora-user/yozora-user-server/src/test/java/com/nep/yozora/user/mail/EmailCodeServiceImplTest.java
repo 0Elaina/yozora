@@ -157,4 +157,53 @@ class EmailCodeServiceImplTest {
                 .extracting(ex -> ((BusinessException) ex).getApiCode())
                 .isEqualTo(UserApiCode.EMAIL_CODE_INVALID);
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void verifyAndConsumePairAtomicallyConsumesBothOrReportsExactInvalidCode() {
+        when(redisHelper.template()).thenReturn(stringRedisTemplate);
+        List<String> expectedKeys = List.of(
+                "yozora:user:email-code:verify_identity:88:old@example.com",
+                "yozora:user:email-code:bind_email:88:new@example.com");
+
+        when(stringRedisTemplate.execute(
+                any(RedisScript.class),
+                eq(expectedKeys),
+                eq(EmailCodeServiceImpl.sha256Hex("111222")),
+                eq(EmailCodeServiceImpl.sha256Hex("654321")),
+                eq("88")))
+                .thenReturn(3L);
+        emailCodeService.verifyAndConsumePair(
+                "Old@Example.com", EmailCodePurpose.VERIFY_IDENTITY, "111222", "当前邮箱安全验证码错误或已过期",
+                "New@Example.com", EmailCodePurpose.BIND_EMAIL, "654321", "新邮箱验证码错误或已过期",
+                88L);
+
+        when(stringRedisTemplate.execute(
+                any(RedisScript.class),
+                eq(expectedKeys),
+                eq(EmailCodeServiceImpl.sha256Hex("111222")),
+                eq(EmailCodeServiceImpl.sha256Hex("000000")),
+                eq("88")))
+                .thenReturn(1L);
+        assertThatThrownBy(() -> emailCodeService.verifyAndConsumePair(
+                "old@example.com", EmailCodePurpose.VERIFY_IDENTITY, "111222", "当前邮箱安全验证码错误或已过期",
+                "new@example.com", EmailCodePurpose.BIND_EMAIL, "000000", "新邮箱验证码错误或已过期",
+                88L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("新邮箱验证码错误或已过期");
+
+        when(stringRedisTemplate.execute(
+                any(RedisScript.class),
+                eq(expectedKeys),
+                eq(EmailCodeServiceImpl.sha256Hex("000000")),
+                eq(EmailCodeServiceImpl.sha256Hex("654321")),
+                eq("88")))
+                .thenReturn(2L);
+        assertThatThrownBy(() -> emailCodeService.verifyAndConsumePair(
+                "old@example.com", EmailCodePurpose.VERIFY_IDENTITY, "000000", "当前邮箱安全验证码错误或已过期",
+                "new@example.com", EmailCodePurpose.BIND_EMAIL, "654321", "新邮箱验证码错误或已过期",
+                88L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("当前邮箱安全验证码错误或已过期");
+    }
 }

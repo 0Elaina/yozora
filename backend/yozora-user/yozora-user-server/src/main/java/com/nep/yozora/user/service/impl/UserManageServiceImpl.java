@@ -28,6 +28,9 @@ import com.nep.yozora.user.model.entity.UserAccount;
 import com.nep.yozora.user.model.entity.UserProfile;
 import com.nep.yozora.user.model.vo.UserDetailVO;
 import com.nep.yozora.user.model.vo.UserListVO;
+import com.nep.yozora.user.oauth.mapper.UserOAuthIdentityMapper;
+import com.nep.yozora.user.oauth.model.UserOAuthIdentity;
+import com.nep.yozora.user.oauth.model.vo.OAuthIdentityVO;
 import com.nep.yozora.user.service.AuthSessionService;
 import com.nep.yozora.user.service.UserManageService;
 
@@ -40,6 +43,7 @@ import lombok.extern.slf4j.Slf4j;
 public class UserManageServiceImpl implements UserManageService {
     private final UserAccountMapper userAccountMapper;
     private final UserProfileMapper userProfileMapper;
+    private final UserOAuthIdentityMapper oauthIdentityMapper;
     private final AuthSessionService authSessionService;
     private final FileUrlResolver fileUrlResolver;
 
@@ -96,8 +100,20 @@ public class UserManageServiceImpl implements UserManageService {
             throw new BusinessException(UserApiCode.USER_NOT_FOUND);
         }
 
-        // 组装账号与资料信息并转换为详情视图对象返回
-        return UserDetailVO.of(account, profile, fileUrlResolver.resolvePublicUrl(account.getAvatarObjectKey()));
+        List<OAuthIdentityVO> oauthIdentities = oauthIdentityMapper.selectList(
+                new LambdaQueryWrapper<UserOAuthIdentity>()
+                        .eq(UserOAuthIdentity::getUserId, userId)
+                        .orderByAsc(UserOAuthIdentity::getCreatedAt))
+                .stream()
+                .map(OAuthIdentityVO::of)
+                .toList();
+
+        // 组装账号、资料与第三方绑定信息并转换为详情视图对象返回
+        return UserDetailVO.of(
+                account,
+                profile,
+                fileUrlResolver.resolvePublicUrl(account.getAvatarObjectKey()),
+                oauthIdentities);
     }
 
     /**

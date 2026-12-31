@@ -7,7 +7,8 @@ public enum EmailCodePurpose {
     REGISTER("注册账号", true),
     LOGIN("登录验证", true),
     RESET_PASSWORD("重置密码", true),
-    BIND_EMAIL("绑定或更换邮箱", false);
+    BIND_EMAIL("绑定或更换邮箱", false),
+    VERIFY_IDENTITY("安全身份验证", false);
 
     private final String displayName;
     private final boolean publicPurpose;

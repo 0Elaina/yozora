@@ -24,6 +24,14 @@ public interface UserProfileService {
     void updateProfile(Long userId, UpdateUserProfileRequest request);
 
     /**
+     * 向当前用户已绑定邮箱发送敏感操作安全身份验证码（用于无密码账号首设密码、更换邮箱、绑定与解绑第三方账号）
+     *
+     * @param userId    用户 ID
+     * @param sessionId 当前会话 ID
+     */
+    void sendSecurityVerificationCode(Long userId, Long sessionId);
+
+    /**
      * 向待绑定或更换的新邮箱发送验证码
      *
      * @param userId    用户 ID
@@ -33,7 +41,7 @@ public interface UserProfileService {
     void sendBindEmailCode(Long userId, Long sessionId, SendBindEmailCodeRequest request);
 
     /**
-     * 校验活跃会话、当前密码（有密码账号）与新邮箱验证码并绑定或更换邮箱
+     * 校验活跃会话、当前身份（有密码验密码，无密码验当前邮箱安全验证码）与新邮箱验证码并绑定或更换邮箱
      *
      * @param userId    用户 ID
      * @param sessionId 当前会话 ID

@@ -88,6 +88,15 @@ public class UserProfileController {
         return ApiResponse.success();
     }
 
+    @Operation(summary = "向当前绑定邮箱发送安全身份验证码")
+    @PostMapping("/security/code")
+    public ApiResponse<Void> sendSecurityVerificationCode(HttpServletRequest httpRequest) {
+        userProfileService.sendSecurityVerificationCode(
+                AuthContext.requireUser().accountId(),
+                AuthRequestUtils.parseCurrentSessionId(httpRequest));
+        return ApiResponse.success();
+    }
+
     @Operation(summary = "发送绑定或更换邮箱验证码")
     @PostMapping("/email/code")
     public ApiResponse<Void> sendBindEmailCode(@Valid @RequestBody SendBindEmailCodeRequest request,

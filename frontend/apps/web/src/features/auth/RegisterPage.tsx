@@ -2,6 +2,7 @@ import { sanitizeRedirectPath } from "@yozora/shared";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { AuthLayout } from "@/layouts/AuthLayout";
+import { OAuthButtons } from "./components/OAuthButtons";
 import { RegisterForm } from "./components/RegisterForm";
 
 export function RegisterPage() {
@@ -21,15 +22,18 @@ export function RegisterPage() {
           navigate(redirectTarget, { replace: true });
         }}
         footer={
-          <p className="pt-2 text-center text-sm text-muted-foreground">
-            已有账号？{" "}
-            <Link
-              to={loginLink}
-              className="font-medium text-primary underline-offset-4 hover:underline"
-            >
-              登录
-            </Link>
-          </p>
+          <div className="space-y-4">
+            <OAuthButtons redirectPath={redirectTarget} />
+            <p className="pt-1 text-center text-sm text-muted-foreground">
+              已有账号？{" "}
+              <Link
+                to={loginLink}
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                登录
+              </Link>
+            </p>
+          </div>
         }
       />
     </AuthLayout>

@@ -8,6 +8,8 @@ import {
   createAdminAuthApi,
   createAuthStore,
   createHttpClient,
+  createWebAuthApi,
+  createWebUserApi,
   emailCodeLoginFormSchema,
   registerFormSchema,
   resetPasswordFormSchema,
@@ -454,10 +456,18 @@ describe("auth schemas", () => {
     ).toBe(false);
     expect(
       setInitialPasswordFormSchema.safeParse({
+        verificationCode: "123456",
         newPassword: "InitPassword!1",
         confirmPassword: "InitPassword!1",
       }).success,
     ).toBe(true);
+    expect(
+      setInitialPasswordFormSchema.safeParse({
+        verificationCode: "",
+        newPassword: "InitPassword!1",
+        confirmPassword: "InitPassword!1",
+      }).success,
+    ).toBe(false);
   });
 
   it("拒绝新密码与当前密码相同", () => {
@@ -467,5 +477,73 @@ describe("auth schemas", () => {
       confirmPassword: "Password!23",
     });
     expect(same.success).toBe(false);
+  });
+
+  it("OAuth 授权与换票接口按小写平台路径和 COOKIE 模式发送", async () => {
+    const calls: Array<{ method?: string; url?: string; data?: unknown }> = [];
+    const client = createHttpClient({
+      getSessionSnapshot: () => ({
+        accessToken: null,
+        accountId: null,
+        epoch: 0,
+      }),
+      refreshSession: vi.fn(async () => null),
+      onAuthInvalidated: vi.fn(),
+      adapter: async (config) => {
+        calls.push({
+          method: config.method,
+          url: config.url,
+          data: config.data,
+        });
+        return {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          config,
+          data: { code: API_CODES.SUCCESS, message: "响应成功", data: {} },
+        } satisfies AxiosResponse;
+      },
+    });
+
+    const webAuth = createWebAuthApi(client);
+    const webUser = createWebUserApi(client);
+    await webAuth.authorizeOAuth("GITHUB", "/me/profile");
+    await webAuth.exchangeOAuthTicket("ticket-123");
+    await webUser.sendSecurityVerificationCode();
+    await webUser.authorizeBindOAuth("GOOGLE", {
+      currentPassword: "CurrentPass!1",
+    });
+    await webUser.unbindOAuth("GITHUB", { verificationCode: "123456" });
+
+    expect(calls).toEqual([
+      {
+        method: "post",
+        url: "/auth/oauth/github/authorize",
+        data: JSON.stringify({ redirect: "/me/profile" }),
+      },
+      {
+        method: "post",
+        url: "/auth/oauth/exchange",
+        data: JSON.stringify({
+          ticket: "ticket-123",
+          refreshTokenMode: "COOKIE",
+        }),
+      },
+      {
+        method: "post",
+        url: "/users/me/security/code",
+        data: JSON.stringify({}),
+      },
+      {
+        method: "post",
+        url: "/users/me/oauth/google/authorize",
+        data: JSON.stringify({ currentPassword: "CurrentPass!1" }),
+      },
+      {
+        method: "post",
+        url: "/users/me/oauth/github/unbind",
+        data: JSON.stringify({ verificationCode: "123456" }),
+      },
+    ]);
   });
 });

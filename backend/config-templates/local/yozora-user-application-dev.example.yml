@@ -35,3 +35,17 @@ yozora:
       # 可选，不填时默认复用 spring.mail.username
       mail-from: <YOUR_EMAIL@qq.com>
       mail-from-name: Yozora
+    oauth:
+      # 可选：访问 Google / GitHub 需要走本机 HTTP 代理时启用
+      # proxy-host: 127.0.0.1
+      # proxy-port: 7890
+      github:
+        enabled: true
+        client-id: <YOUR_GITHUB_CLIENT_ID>
+        client-secret: <YOUR_GITHUB_CLIENT_SECRET>
+        redirect-uri: http://localhost:8080/api/v1/auth/oauth/github/callback
+      google:
+        enabled: true
+        client-id: <YOUR_GOOGLE_CLIENT_ID>
+        client-secret: <YOUR_GOOGLE_CLIENT_SECRET>
+        redirect-uri: http://localhost:8080/api/v1/auth/oauth/google/callback

@@ -6,6 +6,7 @@ import {
   formatDateTime,
   getAvatarFallback,
   type ManageableAccountStatus,
+  OAUTH_PROVIDER_LABELS,
   USER_GENDER_LABELS,
 } from "@yozora/shared";
 import {
@@ -177,6 +178,29 @@ export function UserDetailSheet({
                   <dt className="text-xs text-muted-foreground">绑定邮箱</dt>
                   <dd className="mt-1 font-mono text-xs">
                     {user.email ?? "未绑定"}
+                  </dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="text-xs text-muted-foreground">第三方绑定</dt>
+                  <dd className="mt-1.5 flex flex-wrap gap-1.5">
+                    {user.oauthIdentities && user.oauthIdentities.length > 0 ? (
+                      user.oauthIdentities.map((item) => (
+                        <Badge
+                          key={item.provider}
+                          variant="secondary"
+                          className="font-mono text-xs"
+                        >
+                          {OAUTH_PROVIDER_LABELS[item.provider]}
+                          {item.providerUsername
+                            ? ` · ${item.providerUsername}`
+                            : ""}
+                        </Badge>
+                      ))
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        未绑定
+                      </span>
+                    )}
                   </dd>
                 </div>
                 <div>
