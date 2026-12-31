@@ -12,6 +12,7 @@ import {
 } from "@/features/placeholder/AdminPlaceholderPage";
 import { TagsPage } from "@/features/tags/TagsPage";
 import { UsersPage } from "@/features/users/UsersPage";
+import { VideosPage } from "@/features/videos/VideosPage";
 import { AdminLayout } from "@/layouts/AdminLayout";
 import { ADMIN_NAV_ITEMS } from "@/layouts/nav-config";
 import { AdminGuestOnlyRoute, RequireAdminAuth } from "./guards";
@@ -22,6 +23,7 @@ const IMPLEMENTED_PATHS = new Set([
   "/users",
   "/categories",
   "/tags",
+  "/videos",
 ]);
 
 const modulePlaceholderRoutes = ADMIN_NAV_ITEMS.filter(
@@ -55,6 +57,7 @@ export const adminRouter = createBrowserRouter([
           },
           { path: "/categories", element: <CategoriesPage /> },
           { path: "/tags", element: <TagsPage /> },
+          { path: "/videos", element: <VideosPage /> },
           { path: "/users", element: <UsersPage /> },
           ...modulePlaceholderRoutes,
           { path: "*", element: <AdminNotFoundPage /> },

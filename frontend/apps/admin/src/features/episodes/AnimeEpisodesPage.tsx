@@ -41,6 +41,10 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataTable } from "@/components/DataTable";
 import type { AnimeWorkspaceContext } from "@/features/animes/AnimeWorkspaceLayout";
+import {
+  EpisodeVideosSheet,
+  type EpisodeVideoTarget,
+} from "@/features/videos/components/EpisodeVideosSheet";
 import { adminEpisodeApi, adminQueryClient } from "@/lib/client";
 import { EpisodeBatchCreateDialog } from "./components/EpisodeBatchCreateDialog";
 import { EpisodeFormDialog } from "./components/EpisodeFormDialog";
@@ -92,6 +96,9 @@ export function AnimeEpisodesPage() {
   const [formDialogOpen, setFormDialogOpen] = useState(false);
   const [editingEpisodeId, setEditingEpisodeId] = useState<string | null>(null);
   const [batchDialogOpen, setBatchDialogOpen] = useState(false);
+  const [videoTarget, setVideoTarget] = useState<EpisodeVideoTarget | null>(
+    null,
+  );
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(
     null,
   );
@@ -111,6 +118,7 @@ export function AnimeEpisodesPage() {
     setFormDialogOpen(false);
     setEditingEpisodeId(null);
     setBatchDialogOpen(false);
+    setVideoTarget(null);
     setPendingAction(null);
   }, [anime.id]);
 
@@ -128,6 +136,10 @@ export function AnimeEpisodesPage() {
         publishStatus,
         keyword,
       }),
+    refetchInterval(query) {
+      const list = query.state.data;
+      return list?.some((item) => item.hasProcessingVideo) ? 5_000 : false;
+    },
   });
 
   const episodes = episodesQuery.data ?? [];
@@ -267,6 +279,15 @@ export function AnimeEpisodesPage() {
     () =>
       createEpisodeColumns({
         isRefreshing: episodesQuery.isFetching,
+        onManageVideos(episode: AdminEpisodeListItem) {
+          setVideoTarget({
+            episodeId: episode.id,
+            animeTitle: anime.title,
+            episodeType: episode.episodeType,
+            episodeNumber: episode.episodeNumber,
+            episodeTitle: episode.title,
+          });
+        },
         onEdit(episode: AdminEpisodeListItem) {
           setEditingEpisodeId(episode.id);
           setFormDialogOpen(true);
@@ -287,7 +308,7 @@ export function AnimeEpisodesPage() {
           });
         },
       }),
-    [episodesQuery.isFetching],
+    [anime.title, episodesQuery.isFetching],
   );
 
   if (episodesQuery.isError && episodes.length === 0) {
@@ -583,6 +604,11 @@ export function AnimeEpisodesPage() {
         open={batchDialogOpen}
         animeId={anime.id}
         onOpenChange={setBatchDialogOpen}
+      />
+
+      <EpisodeVideosSheet
+        target={videoTarget}
+        onClose={() => setVideoTarget(null)}
       />
 
       <ConfirmDialog
