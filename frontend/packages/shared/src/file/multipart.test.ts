@@ -339,6 +339,136 @@ describe("multipart video upload", () => {
     expect(calledUrls).toEqual(["/admin/files/multipart/sess-invalid/parts"]);
   });
 
+  it("合片重放返回 FILE_PART_INCOMPLETE 时丢弃旧清单并回退到 listParts 查片补传", async () => {
+    const file = new File([new Uint8Array(20)], "ep03b.mkv", { type: "" });
+    const calledUrls: string[] = [];
+    let completeAttempt = 0;
+
+    const http = createHttpClient({
+      getSessionSnapshot: () => ({
+        accessToken: "admin-token",
+        accountId: "1",
+        epoch: 1,
+      }),
+      refreshSession: vi.fn(async () => null),
+      onAuthInvalidated: vi.fn(),
+      adapter: async (config) => {
+        calledUrls.push(config.url ?? "");
+        if (config.url === "/admin/files/multipart/sess-fix/complete") {
+          completeAttempt += 1;
+          if (completeAttempt === 1) {
+            return {
+              status: 409,
+              statusText: "Conflict",
+              headers: {},
+              config,
+              data: {
+                code: API_CODES.FILE_PART_INCOMPLETE,
+                message: "分片未完整上传或校验不匹配",
+              },
+            } satisfies AxiosResponse;
+          }
+          return {
+            status: 200,
+            statusText: "OK",
+            headers: {},
+            config,
+            data: {
+              code: API_CODES.SUCCESS,
+              message: "响应成功",
+              data: {
+                id: "file-repaired",
+                category: "VIDEO",
+                visibility: "PRIVATE",
+                objectKey: "videos/2026/12/v.mkv",
+                url: null,
+                originalName: "ep03b.mkv",
+                contentType: "video/x-matroska",
+                fileSize: 20,
+                status: "AVAILABLE",
+                uploaderId: "1",
+                uploaderType: "ADMIN",
+                boundAt: null,
+                createdAt: "2026-12-31T00:00:00Z",
+              },
+            },
+          } satisfies AxiosResponse;
+        }
+        if (config.url === "/admin/files/multipart/sess-fix/parts") {
+          return {
+            status: 200,
+            statusText: "OK",
+            headers: {},
+            config,
+            data: {
+              code: API_CODES.SUCCESS,
+              message: "响应成功",
+              data: {
+                sessionId: "sess-fix",
+                status: "INITIATED",
+                originalName: "ep03b.mkv",
+                contentType: "video/x-matroska",
+                fileSize: 20,
+                partSize: 10,
+                totalParts: 2,
+                expiresAt: "2099-01-01T00:00:00Z",
+                uploadedParts: [{ partNumber: 1, etag: "e1", size: 10 }],
+              },
+            },
+          } satisfies AxiosResponse;
+        }
+        if (config.url === "/admin/files/multipart/sess-fix/parts/presign") {
+          return {
+            status: 200,
+            statusText: "OK",
+            headers: {},
+            config,
+            data: {
+              code: API_CODES.SUCCESS,
+              message: "响应成功",
+              data: [
+                {
+                  partNumber: 2,
+                  uploadUrl:
+                    "http://localhost:9000/yozora-private/v.mkv?partNumber=2",
+                  method: "PUT",
+                  expiresAt: "2099-01-01T00:00:00Z",
+                },
+              ],
+            },
+          } satisfies AxiosResponse;
+        }
+        throw new Error(`Unexpected URL: ${config.url}`);
+      },
+    });
+
+    const api = createAdminMultipartUploadApi(http, {
+      putAdapter: async (config) =>
+        ({
+          status: 200,
+          statusText: "OK",
+          headers: { etag: "e2-fixed" },
+          config,
+          data: "",
+        }) satisfies AxiosResponse,
+    });
+
+    const repaired = await api.uploadMultipartFile(file, {
+      resumeSessionId: "sess-fix",
+      resumeCompletedParts: [
+        { partNumber: 1, etag: "e1" },
+        { partNumber: 2, etag: "bad-etag" },
+      ],
+    });
+    expect(repaired.id).toBe("file-repaired");
+    expect(calledUrls).toEqual([
+      "/admin/files/multipart/sess-fix/complete",
+      "/admin/files/multipart/sess-fix/parts",
+      "/admin/files/multipart/sess-fix/parts/presign",
+      "/admin/files/multipart/sess-fix/complete",
+    ]);
+  });
+
   it("单片终态失败时立即中止同批在途 worker 并等待全部退出后再拒绝，不继续派发后续分片", async () => {
     const file = new File([new Uint8Array(40)], "ep04.mp4", {
       type: "video/mp4",

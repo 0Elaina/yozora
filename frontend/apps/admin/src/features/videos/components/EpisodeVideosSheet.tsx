@@ -19,7 +19,11 @@ import { AlertCircle, Film, RefreshCw } from "lucide-react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { adminEpisodeVideoApi, adminQueryClient } from "@/lib/client";
+import {
+  adminEpisodeVideoApi,
+  adminQueryClient,
+  useAdminAuth,
+} from "@/lib/client";
 import { EpisodeVideoUploader } from "./EpisodeVideoUploader";
 import { EpisodeVideoVersionCard } from "./EpisodeVideoVersionCard";
 import { HlsPreviewDialog } from "./HlsPreviewDialog";
@@ -47,6 +51,7 @@ export function EpisodeVideosSheet({
   target,
   onClose,
 }: EpisodeVideosSheetProps) {
+  const accountId = useAdminAuth((state) => state.account?.id ?? null);
   const [isUploading, setIsUploading] = useState(false);
   const [previewVersion, setPreviewVersion] =
     useState<AdminEpisodeVideoVersion | null>(null);
@@ -167,7 +172,7 @@ export function EpisodeVideosSheet({
           {target && (
             <div className="mt-2 space-y-6 px-4 pb-6">
               <EpisodeVideoUploader
-                key={target.episodeId}
+                key={`${accountId ?? "anon"}:${target.episodeId}`}
                 episodeId={target.episodeId}
                 hasProcessingVideo={hasProcessingVideo}
                 hasActiveVideo={hasActiveVideo}

@@ -308,7 +308,11 @@ export function createAdminMultipartUploadApi(
           return await complete(options.resumeSessionId, resumeParts);
         } catch (error) {
           if (isAbortError(error, runSignal)) throw createAbortError();
-          if (!isExpiredOrMissingSessionError(error)) {
+          const isStalePartsList =
+            isApiError(error) &&
+            (error.code === API_CODES.FILE_PART_INCOMPLETE ||
+              error.code === API_CODES.FILE_PART_INVALID);
+          if (!isStalePartsList && !isExpiredOrMissingSessionError(error)) {
             throw error;
           }
         }
@@ -363,7 +367,7 @@ export function createAdminMultipartUploadApi(
 
       if (!session) {
         const contentType = file.type.trim() || "application/octet-stream";
-        const created = await init(
+        session = await init(
           {
             originalName: file.name,
             contentType,
@@ -371,12 +375,6 @@ export function createAdminMultipartUploadApi(
           },
           runSignal,
         );
-        // 若 init 返回瞬间外层已取消，清理刚创建的远端会话且不再回调 onSessionReady
-        if (runSignal.aborted) {
-          void abort(created.sessionId).catch(() => {});
-          throw createAbortError();
-        }
-        session = created;
       }
 
       options?.onSessionReady?.(session);

@@ -138,11 +138,19 @@ export function EpisodeVideoUploader({
     if (!selectedFile || hasProcessingVideo || isRetrying || isBusy) return;
     setErrorMessage(null);
 
+    const authSnapshot = adminAuthStore.getState();
     const ownerAccountId =
-      ownerAccountIdRef.current ??
-      adminAuthStore.getState().account?.id ??
-      null;
+      ownerAccountIdRef.current ?? authSnapshot.account?.id ?? null;
+    const startEpoch = authSnapshot.sessionEpoch;
     ownerAccountIdRef.current = ownerAccountId;
+
+    const isSameSession = () => {
+      const current = adminAuthStore.getState();
+      return (
+        current.account?.id === ownerAccountId &&
+        current.sessionEpoch === startEpoch
+      );
+    };
 
     if (completedFileIdRef.current) {
       setPhase("triggering");
@@ -151,11 +159,21 @@ export function EpisodeVideoUploader({
           episodeId,
           completedFileIdRef.current,
         );
+        clearSavedUploadSession(ownerAccountId, episodeId, selectedFile);
         if (!mountedRef.current) return;
         toast.success("已提交后台异步转码");
         resetFileState();
         onTranscodeStarted();
       } catch (error) {
+        if (
+          isApiError(error) &&
+          error.code === API_CODES.EPISODE_VIDEO_FILE_INVALID
+        ) {
+          clearSavedUploadSession(ownerAccountId, episodeId, selectedFile);
+          completedFileIdRef.current = null;
+          activeSessionIdRef.current = null;
+          pendingCompletePartsRef.current = null;
+        }
         if (!mountedRef.current) return;
         setPhase("error");
         setErrorMessage(getErrorMessage(error, "触发视频转码失败，请重试"));
@@ -212,26 +230,34 @@ export function EpisodeVideoUploader({
         },
       );
 
-      clearSavedUploadSession(ownerAccountId, episodeId, selectedFile);
-      activeSessionIdRef.current = null;
-      activeSessionExpiresAtRef.current = null;
-      pendingCompletePartsRef.current = null;
-
-      // 合片返回后再次确认本次任务未被取消且组件仍处于挂载态，避免放弃的任务误触发转码
-      if (controller.signal.aborted || !mountedRef.current) {
+      // 合片返回后再次确认任务未被取消、组件仍挂载且管理端账号/会话纪元未切换
+      if (
+        controller.signal.aborted ||
+        !mountedRef.current ||
+        !isSameSession()
+      ) {
         return;
       }
 
       completedFileIdRef.current = fileObject.id;
-      setHasResumableSession(false);
 
       setPhase("triggering");
       await adminEpisodeVideoApi.createEpisodeVideo(episodeId, fileObject.id);
+      clearSavedUploadSession(ownerAccountId, episodeId, selectedFile);
       if (!mountedRef.current) return;
       toast.success("视频上传完成，已提交后台异步转码");
       resetFileState();
       onTranscodeStarted();
     } catch (error) {
+      if (
+        isApiError(error) &&
+        error.code === API_CODES.EPISODE_VIDEO_FILE_INVALID
+      ) {
+        clearSavedUploadSession(ownerAccountId, episodeId, selectedFile);
+        completedFileIdRef.current = null;
+        activeSessionIdRef.current = null;
+        pendingCompletePartsRef.current = null;
+      }
       if (!mountedRef.current) return;
       if (
         controller.signal.aborted ||
@@ -273,7 +299,8 @@ export function EpisodeVideoUploader({
     setIsAborting(true);
     setErrorMessage(null);
     try {
-      if (sessionId) {
+      // 若原片已完成合片但尚未触发转码，远端会话已终态无需再调 abort，直接清本地记录（未绑定文件由后端 24h 回收）
+      if (sessionId && !completedFileIdRef.current) {
         await adminMultipartApi.abort(sessionId);
       }
     } catch (error) {
