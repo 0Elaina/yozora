@@ -2,6 +2,7 @@ export * from "./anime/catalog";
 export * from "./anime/category";
 export * from "./anime/episode";
 export * from "./anime/schemas";
+export * from "./anime/sync";
 export * from "./anime/tag";
 export * from "./anime/video";
 export * from "./auth/api";
