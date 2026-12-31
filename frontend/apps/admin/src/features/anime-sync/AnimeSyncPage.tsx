@@ -1,12 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ExternalAnimeCandidate } from "@yozora/shared";
+import {
+  type ExternalAnimeCandidate,
+  MAX_EXTERNAL_SEARCH_PAGE,
+} from "@yozora/shared";
 import { Button } from "@yozora/ui/components/button";
 import { cn } from "@yozora/ui/lib/utils";
 import { CalendarDays, Download, RefreshCw, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
-import { adminQueryClient, publicCategoryApi } from "@/lib/client";
+import {
+  adminQueryClient,
+  publicCategoryApi,
+  useAdminAuth,
+} from "@/lib/client";
 import { BatchImportDialog } from "./components/BatchImportDialog";
 import { ExternalAnimePreviewSheet } from "./components/ExternalAnimePreviewSheet";
 import { ExternalCalendarPanel } from "./components/ExternalCalendarPanel";
@@ -23,19 +30,25 @@ const VIEW_TABS: ReadonlyArray<{
   { id: "calendar", label: "当季放送表", icon: CalendarDays },
 ];
 
-function parsePositiveInt(raw: string | null, fallback: number): number {
-  if (!raw) return fallback;
+function parseSearchPage(raw: string | null): number {
+  if (!raw) return 1;
   const parsed = Number.parseInt(raw, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+  if (!Number.isFinite(parsed) || parsed <= 1) return 1;
+  return Math.min(parsed, MAX_EXTERNAL_SEARCH_PAGE);
 }
 
-/** 管理端外源同步中心：Bangumi 检索、当季放送表预览与批量导入 */
+/** 管理端外源同步中心：按会话纪元重挂载，切换账号时自动清理勾选与在途弹窗 */
 export function AnimeSyncPage() {
+  const sessionEpoch = useAdminAuth((state) => state.sessionEpoch);
+  return <AnimeSyncContent key={sessionEpoch} />;
+}
+
+function AnimeSyncContent() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab: SyncViewTab =
     searchParams.get("tab") === "calendar" ? "calendar" : "search";
   const keyword = searchParams.get("keyword")?.trim() ?? "";
-  const page = parsePositiveInt(searchParams.get("page"), 1);
+  const page = parseSearchPage(searchParams.get("page"));
 
   const [previewExternalId, setPreviewExternalId] = useState<string | null>(
     null,
@@ -71,8 +84,12 @@ export function AnimeSyncPage() {
     const next = new URLSearchParams(searchParams);
     if (nextKeyword) next.set("keyword", nextKeyword);
     else next.delete("keyword");
-    if (nextPage <= 1) next.delete("page");
-    else next.set("page", String(nextPage));
+    const clampedPage = Math.min(
+      Math.max(1, nextPage),
+      MAX_EXTERNAL_SEARCH_PAGE,
+    );
+    if (clampedPage <= 1) next.delete("page");
+    else next.set("page", String(clampedPage));
     setSearchParams(next);
   };
 

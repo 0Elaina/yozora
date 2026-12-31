@@ -1,5 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ExternalAnimeCandidate, getErrorMessage } from "@yozora/shared";
+import {
+  type ExternalAnimeCandidate,
+  getErrorMessage,
+  MAX_EXTERNAL_SEARCH_PAGE,
+} from "@yozora/shared";
 import { Button } from "@yozora/ui/components/button";
 import { Input } from "@yozora/ui/components/input";
 import { Skeleton } from "@yozora/ui/components/skeleton";
@@ -74,7 +78,11 @@ export function ExternalSearchPanel({
 
   const items = searchQuery.data?.items ?? [];
   const total = searchQuery.data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const currentPage = searchQuery.data?.page ?? page;
+  const totalPages = Math.min(
+    MAX_EXTERNAL_SEARCH_PAGE,
+    Math.max(1, Math.ceil(total / PAGE_SIZE)),
+  );
   const selectableItems = items.filter((item) => !item.imported);
   const allSelected =
     selectableItems.length > 0 &&
@@ -190,15 +198,17 @@ export function ExternalSearchPanel({
           {totalPages > 1 && (
             <div className="flex items-center justify-between pt-2">
               <span className="text-xs text-muted-foreground tabular-nums">
-                第 {page} / {totalPages} 页
+                第 {currentPage} / {totalPages} 页
               </span>
               <div className="flex items-center gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={page <= 1 || searchQuery.isFetching}
-                  onClick={() => onSearchChange(trimmedKeyword, page - 1)}
+                  disabled={currentPage <= 1 || searchQuery.isFetching}
+                  onClick={() =>
+                    onSearchChange(trimmedKeyword, currentPage - 1)
+                  }
                 >
                   <ChevronLeft className="mr-1 size-4" />
                   上一页
@@ -207,8 +217,10 @@ export function ExternalSearchPanel({
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={page >= totalPages || searchQuery.isFetching}
-                  onClick={() => onSearchChange(trimmedKeyword, page + 1)}
+                  disabled={currentPage >= totalPages || searchQuery.isFetching}
+                  onClick={() =>
+                    onSearchChange(trimmedKeyword, currentPage + 1)
+                  }
                 >
                   下一页
                   <ChevronRight className="ml-1 size-4" />

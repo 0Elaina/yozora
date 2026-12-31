@@ -48,6 +48,7 @@ export function AnimeExternalSyncPage() {
 
   const activeAnimeIdRef = useRef(anime.id);
   activeAnimeIdRef.current = anime.id;
+  const autoFilledUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
     void anime.id;
@@ -57,6 +58,7 @@ export function AnimeExternalSyncPage() {
     setAutoSyncEnabled(true);
     setUnbindOpen(false);
     setManualSyncing(false);
+    autoFilledUrlRef.current = null;
   }, [anime.id]);
 
   const mappingQuery = useQuery<AnimeExternalMapping | null>({
@@ -110,6 +112,44 @@ export function AnimeExternalSyncPage() {
     },
   });
 
+  const autoSyncMutation = useMutation({
+    mutationFn: async (input: {
+      targetAnimeId: string;
+      externalId: string;
+      autoSyncEnabled: boolean;
+      toastText: string;
+      epoch: number;
+    }) => {
+      const saved = await adminAnimeSyncApi.updateAutoSync(
+        input.targetAnimeId,
+        {
+          externalId: input.externalId,
+          autoSyncEnabled: input.autoSyncEnabled,
+        },
+      );
+      return { saved, ...input };
+    },
+    onSuccess({ saved, targetAnimeId, toastText, epoch }) {
+      if (adminAuthStore.getState().sessionEpoch !== epoch) return;
+      adminQueryClient.setQueryData(
+        ["admin", "anime-sync", "mapping", targetAnimeId, "BANGUMI"],
+        saved,
+      );
+      toast.success(toastText);
+    },
+    onError(error, variables) {
+      if (adminAuthStore.getState().sessionEpoch !== variables.epoch) return;
+      if (
+        isApiError(error) &&
+        error.code === API_CODES.EXTERNAL_MAPPING_NOT_FOUND
+      ) {
+        void adminQueryClient.invalidateQueries({
+          queryKey: ["admin", "anime-sync", "mapping", variables.targetAnimeId],
+        });
+      }
+    },
+  });
+
   const deleteMutation = useMutation({
     mutationFn: async (input: { targetAnimeId: string; epoch: number }) => {
       await adminAnimeSyncApi.deleteMapping(input.targetAnimeId, "BANGUMI");
@@ -137,6 +177,7 @@ export function AnimeExternalSyncPage() {
   const openEditForm = (current: AnimeExternalMapping) => {
     setExternalId(current.externalId);
     setExternalUrl(current.externalUrl ?? "");
+    autoFilledUrlRef.current = current.externalUrl ?? null;
     setAutoSyncEnabled(current.autoSyncEnabled);
     setEditing(true);
   };
@@ -144,6 +185,18 @@ export function AnimeExternalSyncPage() {
   const handleQuickSelect = (candidate: ExternalAnimeCandidate) => {
     setExternalId(candidate.externalId);
     setExternalUrl(candidate.externalUrl ?? "");
+    autoFilledUrlRef.current = candidate.externalUrl ?? null;
+  };
+
+  const handleExternalIdChange = (nextId: string) => {
+    setExternalId(nextId);
+    if (
+      autoFilledUrlRef.current !== null &&
+      externalUrl === autoFilledUrlRef.current
+    ) {
+      setExternalUrl("");
+      autoFilledUrlRef.current = null;
+    }
   };
 
   const handleSaveSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -165,10 +218,9 @@ export function AnimeExternalSyncPage() {
 
   const handleToggleAutoSync = (checked: boolean) => {
     if (!mapping) return;
-    saveMutation.mutate({
+    autoSyncMutation.mutate({
       targetAnimeId: anime.id,
       externalId: mapping.externalId,
-      externalUrl: mapping.externalUrl,
       autoSyncEnabled: checked,
       toastText: checked ? "已开启自动追更" : "已关闭自动追更",
       epoch: adminAuthStore.getState().sessionEpoch,
@@ -201,8 +253,11 @@ export function AnimeExternalSyncPage() {
   }
 
   const showForm = !mapping || editing;
-  const isMutating =
-    saveMutation.isPending || deleteMutation.isPending || manualSyncing;
+  const mappingMutating =
+    saveMutation.isPending ||
+    autoSyncMutation.isPending ||
+    deleteMutation.isPending;
+  const isMutating = mappingMutating || manualSyncing;
 
   return (
     <div className="space-y-5">
@@ -347,7 +402,9 @@ export function AnimeExternalSyncPage() {
                   maxLength={64}
                   placeholder="例如 400602"
                   className="font-mono"
-                  onChange={(event) => setExternalId(event.target.value)}
+                  onChange={(event) =>
+                    handleExternalIdChange(event.target.value)
+                  }
                 />
               </div>
 
@@ -411,7 +468,7 @@ export function AnimeExternalSyncPage() {
       {mapping && !showForm && (
         <ManualSyncCard
           animeId={anime.id}
-          disabled={saveMutation.isPending || deleteMutation.isPending}
+          disabled={mappingMutating}
           onSyncingChange={setManualSyncing}
         />
       )}

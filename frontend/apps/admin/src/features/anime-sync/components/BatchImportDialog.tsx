@@ -45,7 +45,7 @@ import {
 } from "./ImportOptionsFields";
 
 type BatchRowStatus =
-  "pending" | "running" | "succeeded" | "failed" | "stopped";
+  "pending" | "running" | "succeeded" | "skipped" | "failed";
 
 interface BatchRow {
   candidate: ExternalAnimeCandidate;
@@ -62,7 +62,7 @@ export interface BatchImportDialogProps {
   onImportedIds: (externalIds: string[]) => void;
 }
 
-/** 顺序批量导入弹窗：支持统一配置选项、实时进度、停止及失败项重试 */
+/** 顺序批量导入弹窗：支持统一配置选项、实时进度、平滑停止及单条/批量重试 */
 export function BatchImportDialog({
   open,
   items,
@@ -75,6 +75,7 @@ export function BatchImportDialog({
   );
   const [rows, setRows] = useState<BatchRow[]>([]);
   const [running, setRunning] = useState(false);
+  const [stopping, setStopping] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const stopRequestedRef = useRef(false);
@@ -90,6 +91,7 @@ export function BatchImportDialog({
     setOptions(DEFAULT_IMPORT_OPTIONS);
     setRows(items.map((candidate) => ({ candidate, status: "pending" })));
     setRunning(false);
+    setStopping(false);
     stopRequestedRef.current = false;
   }, [open, items]);
 
@@ -103,26 +105,23 @@ export function BatchImportDialog({
 
   const stats = useMemo(() => {
     let succeeded = 0;
+    let skipped = 0;
     let failed = 0;
     let pending = 0;
     for (const row of rows) {
       if (row.status === "succeeded") succeeded += 1;
+      else if (row.status === "skipped") skipped += 1;
       else if (row.status === "failed") failed += 1;
-      else if (row.status === "pending" || row.status === "stopped") {
-        pending += 1;
-      }
+      else if (row.status === "pending") pending += 1;
     }
-    const processed = succeeded + failed;
+    const processed = succeeded + skipped + failed;
     const percent =
       rows.length > 0 ? Math.round((processed / rows.length) * 100) : 0;
-    return { succeeded, failed, pending, processed, percent };
+    return { succeeded, skipped, failed, pending, processed, percent };
   }, [rows]);
 
   const executeTargets = useCallback(
-    async (targetStatuses: ReadonlySet<BatchRowStatus>) => {
-      const targetIds = rowsRef.current
-        .filter((row) => targetStatuses.has(row.status))
-        .map((row) => row.candidate.externalId);
+    async (targetIds: string[]) => {
       if (targetIds.length === 0) return;
 
       const currentRunId = runIdRef.current + 1;
@@ -130,14 +129,16 @@ export function BatchImportDialog({
       const startEpoch = adminAuthStore.getState().sessionEpoch;
       stopRequestedRef.current = false;
       setRunning(true);
+      setStopping(false);
 
+      const targetIdSet = new Set(targetIds);
       const currentOptions = { ...options };
       const importedIds: string[] = [];
       let stateMutated = false;
 
       setRows((prev) =>
         prev.map((row) =>
-          targetIds.includes(row.candidate.externalId)
+          targetIdSet.has(row.candidate.externalId)
             ? {
                 ...row,
                 status: "pending",
@@ -203,36 +204,33 @@ export function BatchImportDialog({
             return;
           }
 
-          if (axios.isCancel(err) || stopRequestedRef.current) {
+          if (axios.isCancel(err)) {
+            break;
+          }
+
+          if (
+            isApiError(err) &&
+            err.code === API_CODES.EXTERNAL_ANIME_ALREADY_IMPORTED
+          ) {
+            importedIds.push(externalId);
             stateMutated = true;
             setRows((prev) =>
               prev.map((row) =>
                 row.candidate.externalId === externalId
-                  ? { ...row, status: "stopped", error: "已停止" }
+                  ? { ...row, status: "skipped", error: "该番剧已导入" }
                   : row,
               ),
             );
-            break;
+          } else {
+            const message = getErrorMessage(err, "导入失败");
+            setRows((prev) =>
+              prev.map((row) =>
+                row.candidate.externalId === externalId
+                  ? { ...row, status: "failed", error: message }
+                  : row,
+              ),
+            );
           }
-
-          const alreadyImported =
-            isApiError(err) &&
-            err.code === API_CODES.EXTERNAL_ANIME_ALREADY_IMPORTED;
-          if (alreadyImported) {
-            importedIds.push(externalId);
-            stateMutated = true;
-          }
-          const message = alreadyImported
-            ? "该番剧已导入"
-            : getErrorMessage(err, "导入失败");
-
-          setRows((prev) =>
-            prev.map((row) =>
-              row.candidate.externalId === externalId
-                ? { ...row, status: "failed", error: message }
-                : row,
-            ),
-          );
         } finally {
           if (abortRef.current === controller) {
             abortRef.current = null;
@@ -245,6 +243,7 @@ export function BatchImportDialog({
         adminAuthStore.getState().sessionEpoch === startEpoch
       ) {
         setRunning(false);
+        setStopping(false);
         if (importedIds.length > 0) {
           onImportedIds(importedIds);
         }
@@ -263,7 +262,21 @@ export function BatchImportDialog({
 
   const handleStop = () => {
     stopRequestedRef.current = true;
-    abortRef.current?.abort();
+    setStopping(true);
+  };
+
+  const handleRunPending = () => {
+    const ids = rowsRef.current
+      .filter((row) => row.status === "pending")
+      .map((row) => row.candidate.externalId);
+    void executeTargets(ids);
+  };
+
+  const handleRetryFailed = () => {
+    const ids = rowsRef.current
+      .filter((row) => row.status === "failed")
+      .map((row) => row.candidate.externalId);
+    void executeTargets(ids);
   };
 
   return (
@@ -309,6 +322,11 @@ export function BatchImportDialog({
                 </span>
                 {stats.succeeded > 0 && (
                   <span className="text-primary">成功 {stats.succeeded}</span>
+                )}
+                {stats.skipped > 0 && (
+                  <span className="text-muted-foreground">
+                    已存在 {stats.skipped}
+                  </span>
                 )}
                 {stats.failed > 0 && (
                   <span className="text-destructive">失败 {stats.failed}</span>
@@ -365,7 +383,7 @@ export function BatchImportDialog({
                     </div>
                   )}
 
-                  {(row.status === "failed" || row.status === "stopped") &&
+                  {(row.status === "failed" || row.status === "skipped") &&
                     row.error && (
                       <p
                         className={cn(
@@ -395,6 +413,21 @@ export function BatchImportDialog({
                     </Button>
                   )}
 
+                  {row.status === "failed" && !running && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2 text-xs"
+                      onClick={() =>
+                        void executeTargets([row.candidate.externalId])
+                      }
+                    >
+                      <RotateCcw className="mr-1 size-3" />
+                      重试
+                    </Button>
+                  )}
+
                   {row.status === "pending" && (
                     <Circle className="size-4 text-muted-foreground/50" />
                   )}
@@ -404,13 +437,13 @@ export function BatchImportDialog({
                   {row.status === "succeeded" && (
                     <CheckCircle2 className="size-4 text-primary" />
                   )}
+                  {row.status === "skipped" && (
+                    <Badge variant="secondary" className="text-[11px]">
+                      已存在
+                    </Badge>
+                  )}
                   {row.status === "failed" && (
                     <XCircle className="size-4 text-destructive" />
-                  )}
-                  {row.status === "stopped" && (
-                    <Badge variant="secondary" className="text-[11px]">
-                      已停止
-                    </Badge>
                   )}
                 </div>
               </div>
@@ -425,10 +458,11 @@ export function BatchImportDialog({
                 type="button"
                 variant="outline"
                 size="sm"
+                disabled={stopping}
                 onClick={handleStop}
               >
                 <Square className="mr-1.5 size-3.5" />
-                停止
+                {stopping ? "正在等待当前项完成" : "完成当前项后停止"}
               </Button>
             )}
             {!running && stats.failed > 0 && (
@@ -436,10 +470,10 @@ export function BatchImportDialog({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => void executeTargets(new Set(["failed"]))}
+                onClick={handleRetryFailed}
               >
                 <RotateCcw className="mr-1.5 size-3.5" />
-                重试失败项 ({stats.failed})
+                重试全部失败项 ({stats.failed})
               </Button>
             )}
           </div>
@@ -455,13 +489,7 @@ export function BatchImportDialog({
               关闭
             </Button>
             {!running && stats.pending > 0 && (
-              <Button
-                type="button"
-                size="sm"
-                onClick={() =>
-                  void executeTargets(new Set(["pending", "stopped"]))
-                }
-              >
+              <Button type="button" size="sm" onClick={handleRunPending}>
                 <Download className="mr-1.5 size-3.5" />
                 {stats.processed > 0
                   ? `继续导入 (${stats.pending})`
