@@ -19,6 +19,7 @@ import { ActiveVideoBadge, VideoStatusBadge } from "./VideoStatusBadge";
 export interface EpisodeVideoVersionCardProps {
   version: AdminEpisodeVideoVersion;
   hasProcessingVideo: boolean;
+  isUploading: boolean;
   mutating: boolean;
   onPreview: (version: AdminEpisodeVideoVersion) => void;
   onRetry: (version: AdminEpisodeVideoVersion) => void;
@@ -31,6 +32,7 @@ export interface EpisodeVideoVersionCardProps {
 export function EpisodeVideoVersionCard({
   version,
   hasProcessingVideo,
+  isUploading,
   mutating,
   onPreview,
   onRetry,
@@ -41,7 +43,8 @@ export function EpisodeVideoVersionCard({
   const canPreview =
     version.status === "READY" && Boolean(version.masterPlaylistUrl);
   const canActivate = version.status === "READY" && !version.active;
-  const canRetry = version.status === "FAILED" && !hasProcessingVideo;
+  const canRetry =
+    version.status === "FAILED" && !hasProcessingVideo && !isUploading;
   const canDelete = !version.active && version.status !== "PROCESSING";
 
   return (
@@ -157,7 +160,11 @@ export function EpisodeVideoVersionCard({
               className="h-7 px-2.5 text-xs"
               disabled={mutating || !canRetry}
               title={
-                canRetry ? undefined : "该分集已有视频正在转码中，请稍后重试"
+                canRetry
+                  ? undefined
+                  : isUploading
+                    ? "正在上传新视频，请先暂停或取消上传后再重试"
+                    : "该分集已有视频正在转码中，请稍后重试"
               }
               onClick={() => onRetry(version)}
             >

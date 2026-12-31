@@ -1,4 +1,6 @@
 import {
+  API_CODES,
+  type CompletedPartParam,
   formatFileSize,
   getErrorMessage,
   isApiError,
@@ -20,7 +22,11 @@ import {
 } from "lucide-react";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { adminEpisodeVideoApi, adminMultipartApi } from "@/lib/client";
+import {
+  adminAuthStore,
+  adminEpisodeVideoApi,
+  adminMultipartApi,
+} from "@/lib/client";
 import {
   clearSavedUploadSession,
   getSavedUploadSession,
@@ -31,23 +37,29 @@ export interface EpisodeVideoUploaderProps {
   episodeId: string;
   hasProcessingVideo: boolean;
   hasActiveVideo: boolean;
+  isRetrying?: boolean;
   onUploadingChange?: (uploading: boolean) => void;
   onTranscodeStarted: () => void;
 }
 
 type UploadPhase = "idle" | "uploading" | "paused" | "triggering" | "error";
 
-/** 单集大文件视频分片直传与转码触发器（支持暂停/继续、断点续传与取消清理） */
+/** 单集大文件视频分片直传与转码触发器（支持暂停/继续、合片幂等恢复、按管理员隔离断点与取消清理） */
 export function EpisodeVideoUploader({
   episodeId,
   hasProcessingVideo,
   hasActiveVideo,
+  isRetrying = false,
   onUploadingChange,
   onTranscodeStarted,
 }: EpisodeVideoUploaderProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const mountedRef = useRef(true);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const ownerAccountIdRef = useRef<string | null>(null);
   const activeSessionIdRef = useRef<string | null>(null);
+  const activeSessionExpiresAtRef = useRef<string | null>(null);
+  const pendingCompletePartsRef = useRef<CompletedPartParam[] | null>(null);
   const completedFileIdRef = useRef<string | null>(null);
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -60,6 +72,9 @@ export function EpisodeVideoUploader({
   const [isDragging, setIsDragging] = useState(false);
   const [isAborting, setIsAborting] = useState(false);
 
+  const isCompleting =
+    phase === "uploading" && progress?.phase === "completing";
+  const isFinalizing = isCompleting || phase === "triggering";
   const isBusy = phase === "uploading" || phase === "triggering";
 
   useEffect(() => {
@@ -67,7 +82,9 @@ export function EpisodeVideoUploader({
   }, [isBusy, onUploadingChange]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       abortControllerRef.current?.abort();
     };
   }, []);
@@ -78,7 +95,10 @@ export function EpisodeVideoUploader({
     setProgress(null);
     setErrorMessage(null);
     setHasResumableSession(false);
+    ownerAccountIdRef.current = null;
     activeSessionIdRef.current = null;
+    activeSessionExpiresAtRef.current = null;
+    pendingCompletePartsRef.current = null;
     completedFileIdRef.current = null;
     if (inputRef.current) {
       inputRef.current.value = "";
@@ -92,27 +112,37 @@ export function EpisodeVideoUploader({
       setErrorMessage(validationError);
       return;
     }
+    const accountId = adminAuthStore.getState().account?.id ?? null;
     setErrorMessage(null);
     setProgress(null);
     setPhase("idle");
     setSelectedFile(file);
-    const saved = getSavedUploadSession(episodeId, file);
+    ownerAccountIdRef.current = accountId;
+    const saved = getSavedUploadSession(accountId, episodeId, file);
     activeSessionIdRef.current = saved?.sessionId ?? null;
+    activeSessionExpiresAtRef.current = saved?.expiresAt ?? null;
+    pendingCompletePartsRef.current = saved?.completedParts ?? null;
     completedFileIdRef.current = null;
     setHasResumableSession(Boolean(saved));
   };
 
-  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+  const handleDrop = (event: DragEvent<HTMLElement>) => {
     event.preventDefault();
     setIsDragging(false);
-    if (hasProcessingVideo || isBusy) return;
+    if (hasProcessingVideo || isRetrying || isBusy) return;
     const dropped = event.dataTransfer.files[0] ?? null;
     handleSelectFile(dropped);
   };
 
   const handleStartUpload = async () => {
-    if (!selectedFile || hasProcessingVideo || isBusy) return;
+    if (!selectedFile || hasProcessingVideo || isRetrying || isBusy) return;
     setErrorMessage(null);
+
+    const ownerAccountId =
+      ownerAccountIdRef.current ??
+      adminAuthStore.getState().account?.id ??
+      null;
+    ownerAccountIdRef.current = ownerAccountId;
 
     if (completedFileIdRef.current) {
       setPhase("triggering");
@@ -121,10 +151,12 @@ export function EpisodeVideoUploader({
           episodeId,
           completedFileIdRef.current,
         );
+        if (!mountedRef.current) return;
         toast.success("已提交后台异步转码");
         resetFileState();
         onTranscodeStarted();
       } catch (error) {
+        if (!mountedRef.current) return;
         setPhase("error");
         setErrorMessage(getErrorMessage(error, "触发视频转码失败，请重试"));
       }
@@ -135,39 +167,72 @@ export function EpisodeVideoUploader({
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
-    const saved = getSavedUploadSession(episodeId, selectedFile);
+    const saved = getSavedUploadSession(
+      ownerAccountId,
+      episodeId,
+      selectedFile,
+    );
     const resumeId = activeSessionIdRef.current ?? saved?.sessionId ?? null;
+    const resumeCompletedParts =
+      pendingCompletePartsRef.current ?? saved?.completedParts ?? null;
 
     try {
       const fileObject = await adminMultipartApi.uploadMultipartFile(
         selectedFile,
         {
           resumeSessionId: resumeId,
+          resumeCompletedParts,
           signal: controller.signal,
           onSessionReady(session) {
+            if (controller.signal.aborted || !mountedRef.current) return;
             activeSessionIdRef.current = session.sessionId;
-            saveUploadSession(episodeId, selectedFile, {
+            activeSessionExpiresAtRef.current = session.expiresAt;
+            pendingCompletePartsRef.current = null;
+            saveUploadSession(ownerAccountId, episodeId, selectedFile, {
               sessionId: session.sessionId,
               expiresAt: session.expiresAt,
             });
           },
+          onBeforeComplete(pending) {
+            if (controller.signal.aborted || !mountedRef.current) return;
+            pendingCompletePartsRef.current = pending.parts;
+            const expiresAt =
+              activeSessionExpiresAtRef.current ??
+              new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+            saveUploadSession(ownerAccountId, episodeId, selectedFile, {
+              sessionId: pending.sessionId,
+              expiresAt,
+              completedParts: pending.parts,
+            });
+          },
           onProgress(nextProgress) {
+            if (controller.signal.aborted || !mountedRef.current) return;
             setProgress(nextProgress);
           },
         },
       );
 
-      clearSavedUploadSession(episodeId, selectedFile);
+      clearSavedUploadSession(ownerAccountId, episodeId, selectedFile);
       activeSessionIdRef.current = null;
+      activeSessionExpiresAtRef.current = null;
+      pendingCompletePartsRef.current = null;
+
+      // 合片返回后再次确认本次任务未被取消且组件仍处于挂载态，避免放弃的任务误触发转码
+      if (controller.signal.aborted || !mountedRef.current) {
+        return;
+      }
+
       completedFileIdRef.current = fileObject.id;
       setHasResumableSession(false);
 
       setPhase("triggering");
       await adminEpisodeVideoApi.createEpisodeVideo(episodeId, fileObject.id);
+      if (!mountedRef.current) return;
       toast.success("视频上传完成，已提交后台异步转码");
       resetFileState();
       onTranscodeStarted();
     } catch (error) {
+      if (!mountedRef.current) return;
       if (
         controller.signal.aborted ||
         (isApiError(error) && error.code === "UPLOAD_CANCELLED")
@@ -187,33 +252,57 @@ export function EpisodeVideoUploader({
   };
 
   const handlePause = () => {
+    if (isFinalizing) return;
     abortControllerRef.current?.abort();
   };
 
   const handleCancelAndAbort = async () => {
-    if (!selectedFile) return;
+    if (!selectedFile || isFinalizing) return;
     abortControllerRef.current?.abort();
-    const sessionId =
-      activeSessionIdRef.current ??
-      getSavedUploadSession(episodeId, selectedFile)?.sessionId ??
+    const ownerAccountId =
+      ownerAccountIdRef.current ??
+      adminAuthStore.getState().account?.id ??
       null;
+    const saved = getSavedUploadSession(
+      ownerAccountId,
+      episodeId,
+      selectedFile,
+    );
+    const sessionId = activeSessionIdRef.current ?? saved?.sessionId ?? null;
 
     setIsAborting(true);
+    setErrorMessage(null);
     try {
       if (sessionId) {
         await adminMultipartApi.abort(sessionId);
       }
-    } catch {
-      // 会话已过期或不存在时忽略，由对象存储生命周期兜底清理
-    } finally {
-      clearSavedUploadSession(episodeId, selectedFile);
-      setIsAborting(false);
-      resetFileState();
-      toast.info("已取消上传并清理未合并分片");
+    } catch (error) {
+      const isAlreadyGone =
+        isApiError(error) &&
+        (error.code === API_CODES.FILE_UPLOAD_SESSION_NOT_FOUND ||
+          error.code === API_CODES.FILE_UPLOAD_EXPIRED);
+      if (!isAlreadyGone) {
+        if (!mountedRef.current) return;
+        setIsAborting(false);
+        setPhase("paused");
+        const message = getErrorMessage(
+          error,
+          "取消上传失败，已保留本地断点信息，请重试",
+        );
+        setErrorMessage(message);
+        toast.error(message);
+        return;
+      }
     }
+
+    clearSavedUploadSession(ownerAccountId, episodeId, selectedFile);
+    if (!mountedRef.current) return;
+    setIsAborting(false);
+    resetFileState();
+    toast.info("已取消上传并清理未合并分片");
   };
 
-  if (hasProcessingVideo) {
+  if (hasProcessingVideo && !isBusy && !selectedFile) {
     return (
       <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200">
         <div className="flex items-center gap-2 font-medium">
@@ -240,6 +329,15 @@ export function EpisodeVideoUploader({
           </p>
         </div>
       </div>
+
+      {hasProcessingVideo && (
+        <Alert className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200">
+          <Loader2 className="size-4 animate-spin" />
+          <AlertDescription className="text-xs">
+            检测到该分集已有其他转码任务正在进行，请等待其完成后再启动新的上传或提交转码；当前进行中的本地上传仍可随时暂停或取消。
+          </AlertDescription>
+        </Alert>
+      )}
 
       <input
         ref={inputRef}
@@ -284,6 +382,7 @@ export function EpisodeVideoUploader({
             variant="outline"
             size="sm"
             className="mt-1"
+            disabled={isRetrying}
             onClick={() => inputRef.current?.click()}
           >
             选择视频文件
@@ -302,9 +401,13 @@ export function EpisodeVideoUploader({
                 </p>
                 <p className="font-mono text-xs text-muted-foreground">
                   {formatFileSize(selectedFile.size)}
-                  {hasResumableSession && phase !== "uploading"
-                    ? " · 检测到未完成上传，将继续续传"
-                    : ""}
+                  {completedFileIdRef.current
+                    ? " · 原片已合片完成，可重试触发转码"
+                    : hasResumableSession && phase !== "uploading"
+                      ? pendingCompletePartsRef.current
+                        ? " · 检测到待确认合片记录，将直接重试合片"
+                        : " · 检测到未完成上传，将继续续传"
+                      : ""}
                 </p>
               </div>
             </div>
@@ -329,7 +432,7 @@ export function EpisodeVideoUploader({
                 <div
                   className="h-full rounded-full bg-primary transition-[width] duration-200"
                   style={{
-                    width: `${phase === "triggering" ? 100 : (progress?.percent ?? 0)}%`,
+                    width: `${isFinalizing ? 100 : (progress?.percent ?? 0)}%`,
                   }}
                 />
               </div>
@@ -337,23 +440,29 @@ export function EpisodeVideoUploader({
                 <span>
                   {phase === "triggering"
                     ? "原片已合并，正在认领并触发转码..."
-                    : progress?.phase === "completing"
-                      ? "分片上传完成，正在服务端校验合片..."
+                    : isCompleting
+                      ? "分片上传完成，正在服务端校验合片（请勿关闭）..."
                       : `${formatFileSize(progress?.uploadedBytes ?? 0)} / ${formatFileSize(selectedFile.size)} (${progress?.uploadedParts ?? 0}/${progress?.totalParts ?? "-"} 片)`}
                 </span>
                 <span>
                   {phase === "uploading" &&
+                  !isCompleting &&
                   progress &&
                   progress.bytesPerSecond > 0
                     ? `${formatFileSize(progress.bytesPerSecond)}/s · ${progress.percent}%`
-                    : `${phase === "triggering" ? 100 : (progress?.percent ?? 0)}%`}
+                    : `${isFinalizing ? 100 : (progress?.percent ?? 0)}%`}
                 </span>
               </div>
             </div>
           )}
 
           <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            {phase === "uploading" ? (
+            {isFinalizing ? (
+              <Button type="button" size="sm" disabled>
+                <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                {phase === "triggering" ? "提交转码中..." : "校验合片中..."}
+              </Button>
+            ) : phase === "uploading" ? (
               <Button
                 type="button"
                 variant="outline"
@@ -363,40 +472,41 @@ export function EpisodeVideoUploader({
                 <Pause className="mr-1.5 size-3.5" />
                 暂停上传
               </Button>
-            ) : phase === "triggering" ? (
-              <Button type="button" size="sm" disabled>
-                <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-                提交转码中...
-              </Button>
             ) : (
               <Button
                 type="button"
                 size="sm"
-                disabled={isAborting}
+                disabled={isAborting || hasProcessingVideo || isRetrying}
                 onClick={() => void handleStartUpload()}
               >
                 <Play className="mr-1.5 size-3.5" />
-                {phase === "paused" || phase === "error" || hasResumableSession
-                  ? "继续上传"
-                  : "开始上传并转码"}
+                {completedFileIdRef.current
+                  ? "重试触发转码"
+                  : phase === "paused" ||
+                      phase === "error" ||
+                      hasResumableSession
+                    ? "继续上传"
+                    : "开始上传并转码"}
               </Button>
             )}
 
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={phase === "triggering" || isAborting}
-              className="text-muted-foreground hover:text-destructive"
-              onClick={() => void handleCancelAndAbort()}
-            >
-              {isAborting ? (
-                <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-              ) : (
-                <Trash2 className="mr-1.5 size-3.5" />
-              )}
-              取消并放弃
-            </Button>
+            {!isFinalizing && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={isAborting}
+                className="text-muted-foreground hover:text-destructive"
+                onClick={() => void handleCancelAndAbort()}
+              >
+                {isAborting ? (
+                  <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="mr-1.5 size-3.5" />
+                )}
+                取消并放弃
+              </Button>
+            )}
           </div>
         </div>
       )}

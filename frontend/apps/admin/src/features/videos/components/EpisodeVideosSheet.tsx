@@ -171,6 +171,7 @@ export function EpisodeVideosSheet({
                 episodeId={target.episodeId}
                 hasProcessingVideo={hasProcessingVideo}
                 hasActiveVideo={hasActiveVideo}
+                isRetrying={retryMutation.isPending}
                 onUploadingChange={setIsUploading}
                 onTranscodeStarted={invalidateRelatedQueries}
               />
@@ -250,6 +251,7 @@ export function EpisodeVideosSheet({
                         key={version.id}
                         version={version}
                         hasProcessingVideo={hasProcessingVideo}
+                        isUploading={isUploading}
                         mutating={isMutating}
                         onPreview={setPreviewVersion}
                         onRetry={(item) => retryMutation.mutate(item.id)}
