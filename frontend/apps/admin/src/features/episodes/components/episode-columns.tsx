@@ -4,7 +4,13 @@ import type {
   ManageablePublishStatus,
 } from "@yozora/shared";
 import { Button } from "@yozora/ui/components/button";
-import { ArrowDownToLine, ArrowUpFromLine, Pencil, Trash2 } from "lucide-react";
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Clapperboard,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import {
   type AdminTableFeatures,
   createSelectionColumn,
@@ -14,6 +20,7 @@ import { EpisodeTypeBadge, EpisodeVideoStatusBadge } from "./EpisodeBadges";
 
 export interface EpisodeColumnsCallbacks {
   isRefreshing: boolean;
+  onManageVideos: (episode: AdminEpisodeListItem) => void;
   onEdit: (episode: AdminEpisodeListItem) => void;
   onRequestPublishStatus: (
     episode: AdminEpisodeListItem,
@@ -24,6 +31,7 @@ export interface EpisodeColumnsCallbacks {
 
 export function createEpisodeColumns({
   isRefreshing,
+  onManageVideos,
   onEdit,
   onRequestPublishStatus,
   onRequestDelete,
@@ -111,6 +119,16 @@ export function createEpisodeColumns({
         const isPublished = ep.publishStatus === "PUBLISHED";
         return (
           <div className="flex items-center justify-end gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={isRefreshing}
+              onClick={() => onManageVideos(ep)}
+            >
+              <Clapperboard className="mr-1 size-3.5" />
+              视频
+            </Button>
             <Button
               type="button"
               variant="ghost"
