@@ -218,8 +218,16 @@ class UserProfileServiceImplTest {
         service.updateEmail(11L, 101L, new UpdateEmailRequest("new@example.com", "654321", null, "111222"));
 
         verify(passwordEncoder, never()).matches(any(), any());
-        verify(emailCodeService).verifyAndConsume("old@gmail.com", EmailCodePurpose.VERIFY_IDENTITY, "111222", 11L);
-        verify(emailCodeService).verifyAndConsume("new@example.com", EmailCodePurpose.BIND_EMAIL, "654321", 11L);
+        verify(emailCodeService).verifyAndConsumePair(
+                "old@gmail.com",
+                EmailCodePurpose.VERIFY_IDENTITY,
+                "111222",
+                "当前邮箱安全验证码错误或已过期",
+                "new@example.com",
+                EmailCodePurpose.BIND_EMAIL,
+                "654321",
+                "新邮箱验证码错误或已过期",
+                11L);
         verify(userAccountMapper).update(eq(null), any());
     }
 

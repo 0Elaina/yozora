@@ -33,4 +33,28 @@ public interface EmailCodeService {
      * @param boundAccountId 预期归属账号 ID（须与签发时一致，REGISTER 传 null）
      */
     void verifyAndConsume(String rawEmail, EmailCodePurpose purpose, String inputCode, Long boundAccountId);
+
+    /**
+     * 原子校验并同时核销同一账号下的一对邮箱一次性验证码（两码全部匹配才一起删除，失败时仅扣减错误一方的剩余次数）
+     *
+     * @param firstEmail           首个验证码目标邮箱
+     * @param firstPurpose         首个验证码用途
+     * @param firstCode            首个验证码输入值
+     * @param firstInvalidMessage  首个验证码无效时的错误提示
+     * @param secondEmail          第二个验证码目标邮箱
+     * @param secondPurpose        第二个验证码用途
+     * @param secondCode           第二个验证码输入值
+     * @param secondInvalidMessage 第二个验证码无效时的错误提示
+     * @param boundAccountId       预期归属账号 ID
+     */
+    void verifyAndConsumePair(
+            String firstEmail,
+            EmailCodePurpose firstPurpose,
+            String firstCode,
+            String firstInvalidMessage,
+            String secondEmail,
+            EmailCodePurpose secondPurpose,
+            String secondCode,
+            String secondInvalidMessage,
+            Long boundAccountId);
 }

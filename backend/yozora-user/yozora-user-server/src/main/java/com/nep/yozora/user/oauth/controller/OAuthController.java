@@ -93,8 +93,6 @@ public class OAuthController {
         String browserNonce = authCookieHelper.readOAuthNonce(httpRequest);
         OAuthLoginVO loginVO = oauthService.exchangeLoginTicket(
                 request, browserNonce, AuthRequestUtils.extractClient(httpRequest));
-        // 仅在凭据匹配且登录成功后清除防 CSRF Cookie，避免异常或失效回调误清其他标签页正在使用的凭据
-        authCookieHelper.clearOAuthNonce(response);
         if (request.refreshTokenMode() == RefreshTokenMode.COOKIE) {
             authCookieHelper.writeRefreshToken(
                     response,

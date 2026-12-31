@@ -110,14 +110,6 @@ public class AuthCookieHelper {
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
-    /**
-     * 清除公开 OAuth 登录浏览器绑定 Cookie
-     */
-    public void clearOAuthNonce(HttpServletResponse response) {
-        ResponseCookie cookie = buildOAuthNonceCookie("", Duration.ZERO);
-        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
-    }
-
     private ResponseCookie buildOAuthNonceCookie(String value, Duration maxAge) {
         AuthProperties.RefreshCookie cookieProps = authProperties.refreshCookie();
         ResponseCookie.ResponseCookieBuilder builder = ResponseCookie.from(OAUTH_NONCE_COOKIE_NAME, value)

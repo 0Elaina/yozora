@@ -1,5 +1,7 @@
 package com.nep.yozora.user.security;
 
+import java.util.Objects;
+
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -42,5 +44,16 @@ public class AccountReauthHelper {
         }
         emailCodeService.verifyAndConsume(
                 account.getEmail(), EmailCodePurpose.VERIFY_IDENTITY, verificationCode, account.getId());
+    }
+
+    /**
+     * 在行锁（FOR UPDATE）内复核鉴权凭据快照未并发变更，避免改密或换邮箱后复用旧核验结果
+     */
+    public void assertSnapshotUnchanged(UserAccount before, UserAccount locked) {
+        if (!Objects.equals(before.getPasswordHash(), locked.getPasswordHash())
+                || (!before.hasPassword() && !Objects.equals(before.getEmail(), locked.getEmail()))) {
+            throw new BusinessException(
+                    before.hasPassword() ? UserApiCode.INVALID_CURRENT_PASSWORD : UserApiCode.EMAIL_CODE_INVALID);
+        }
     }
 }

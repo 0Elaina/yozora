@@ -130,40 +130,44 @@ public class UserProfileServiceImpl implements UserProfileService {
         authSessionService.requireActiveAccessSession(sessionId, userId, AccountType.USER);
         UserAccount account = requireActiveUserAccount(userId);
         String originalEmail = account.getEmail();
-        String originalPasswordHash = account.getPasswordHash();
         String newEmail = EmailUtils.normalize(request.email());
         if (newEmail.equals(originalEmail)) {
             throw new BusinessException(UserApiCode.EMAIL_UNCHANGED);
         }
         assertEmailNotOccupiedByOther(userId, newEmail);
 
-        // 先核验当前账号身份（有密码验当前密码，无密码验当前绑定邮箱 6 位安全验证码），再核销新邮箱验证码
-        accountReauthHelper.verifyCurrentIdentity(account, request.currentPassword(), request.verificationCode());
-        emailCodeService.verifyAndConsume(newEmail, EmailCodePurpose.BIND_EMAIL, request.code(), userId);
+        // 有密码账号先校验当前密码再核销新邮箱码；无密码账号原子校验双验证码，防止单侧输错作废另一侧有效验证码
+        if (account.hasPassword()) {
+            accountReauthHelper.verifyCurrentIdentity(account, request.currentPassword(), null);
+            emailCodeService.verifyAndConsume(newEmail, EmailCodePurpose.BIND_EMAIL, request.code(), userId);
+        } else {
+            if (!StringUtils.hasText(originalEmail)) {
+                throw new BusinessException(UserApiCode.EMAIL_CODE_INVALID, "当前账号未绑定邮箱，无法完成安全身份验证");
+            }
+            emailCodeService.verifyAndConsumePair(
+                    originalEmail,
+                    EmailCodePurpose.VERIFY_IDENTITY,
+                    request.verificationCode(),
+                    "当前邮箱安全验证码错误或已过期",
+                    newEmail,
+                    EmailCodePurpose.BIND_EMAIL,
+                    request.code(),
+                    "新邮箱验证码错误或已过期",
+                    userId);
+        }
 
         transactionTemplate.executeWithoutResult(status -> {
             UserAccount locked = assertActiveUserAccount(userAccountMapper.selectByIdForUpdate(userId));
             authSessionService.requireActiveAccessSession(sessionId, userId, AccountType.USER);
-            if (!Objects.equals(originalPasswordHash, locked.getPasswordHash())) {
-                throw new BusinessException(UserApiCode.INVALID_CURRENT_PASSWORD);
-            }
+            accountReauthHelper.assertSnapshotUnchanged(account, locked);
             if (newEmail.equals(locked.getEmail()) || !Objects.equals(originalEmail, locked.getEmail())) {
                 throw new BusinessException(UserApiCode.EMAIL_UNCHANGED);
             }
             try {
-                LambdaUpdateWrapper<UserAccount> updateWrapper = new LambdaUpdateWrapper<UserAccount>()
+                userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
                         .eq(UserAccount::getId, userId)
                         .set(UserAccount::getEmail, newEmail)
-                        .set(UserAccount::getUpdatedAt, TimeUtils.utcNow());
-                if (originalEmail == null) {
-                    updateWrapper.isNull(UserAccount::getEmail);
-                } else {
-                    updateWrapper.eq(UserAccount::getEmail, originalEmail);
-                }
-                int updated = userAccountMapper.update(null, updateWrapper);
-                if (updated == 0) {
-                    throw new BusinessException(UserApiCode.EMAIL_UNCHANGED);
-                }
+                        .set(UserAccount::getUpdatedAt, TimeUtils.utcNow()));
             } catch (DuplicateKeyException ex) {
                 throw new BusinessException(UserApiCode.EMAIL_ALREADY_EXISTS);
             }

@@ -1,7 +1,6 @@
 package com.nep.yozora.user.service.impl;
 
 import java.time.OffsetDateTime;
-import java.util.Objects;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -267,8 +266,6 @@ public class AuthServiceImpl implements AuthService {
         }
         assertAccountActive(account);
 
-        String originalPasswordHash = account.getPasswordHash();
-        String originalEmail = account.getEmail();
         accountReauthHelper.verifyCurrentIdentity(account, request.currentPassword(), request.verificationCode());
         if (account.hasPassword() && request.newPassword().equals(request.currentPassword())) {
             throw new BusinessException(UserApiCode.PASSWORD_UNCHANGED);
@@ -282,31 +279,12 @@ public class AuthServiceImpl implements AuthService {
             }
             assertAccountActive(locked);
             authSessionService.requireActiveAccessSession(sessionId, accountId, expectedType);
+            accountReauthHelper.assertSnapshotUnchanged(account, locked);
 
-            if (!Objects.equals(originalPasswordHash, locked.getPasswordHash())
-                    || (!account.hasPassword() && !Objects.equals(originalEmail, locked.getEmail()))) {
-                throw new BusinessException(
-                        account.hasPassword() ? UserApiCode.INVALID_CURRENT_PASSWORD : UserApiCode.EMAIL_CODE_INVALID);
-            }
-
-            OffsetDateTime now = TimeUtils.utcNow();
-            LambdaUpdateWrapper<UserAccount> updateWrapper = new LambdaUpdateWrapper<UserAccount>()
+            userAccountMapper.update(null, new LambdaUpdateWrapper<UserAccount>()
                     .eq(UserAccount::getId, accountId)
-                    .eq(UserAccount::getStatus, AccountStatus.ACTIVE)
                     .set(UserAccount::getPasswordHash, encodedNewPassword)
-                    .set(UserAccount::getUpdatedAt, now);
-            if (originalPasswordHash != null) {
-                updateWrapper.eq(UserAccount::getPasswordHash, originalPasswordHash);
-            } else {
-                updateWrapper.isNull(UserAccount::getPasswordHash)
-                        .eq(UserAccount::getEmail, originalEmail);
-            }
-
-            int updated = userAccountMapper.update(null, updateWrapper);
-            if (updated == 0) {
-                throw new BusinessException(
-                        account.hasPassword() ? UserApiCode.INVALID_CURRENT_PASSWORD : UserApiCode.EMAIL_CODE_INVALID);
-            }
+                    .set(UserAccount::getUpdatedAt, TimeUtils.utcNow()));
             authSessionService.revokeAllActiveSessions(accountId, expectedType);
         });
         log.info("账号更新密码成功并已全量吊销活跃会话: accountId={}, accountType={}", accountId, expectedType);

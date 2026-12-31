@@ -329,7 +329,7 @@ Location: http://web.localhost:5173/auth/oauth/callback?ticket=<one-time-ticket>
 
 ## POST /api/v1/auth/oauth/exchange
 
-使用回调获得的一次性 `ticket` 并核对发起浏览器携带的 `yozora_oauth_nonce` Cookie 完成已绑定账号登录或首次无密码自动注册（未绑定且邮箱已在站内存在时拒绝隐式自动关联，返回 `409 EMAIL_ALREADY_EXISTS` 引导登录后前往账号安全手动绑定；仅在校验通过并完成登录后清除 `yozora_oauth_nonce`），按 `refreshTokenMode` 下发令牌对并返回站内 `redirectPath`。
+使用回调获得的一次性 `ticket` 并核对发起浏览器携带的 `yozora_oauth_nonce` Cookie 完成已绑定账号登录或首次无密码自动注册（未绑定且邮箱已在站内存在时拒绝隐式自动关联，返回 `409 EMAIL_ALREADY_EXISTS` 引导登录后前往账号安全手动绑定；浏览器绑定 Cookie 随短期 TTL 自然到期，由 Redis `state`/`ticket` 保证每次授权单次核销），按 `refreshTokenMode` 下发令牌对并返回站内 `redirectPath`。
 
 **请求参数**
 

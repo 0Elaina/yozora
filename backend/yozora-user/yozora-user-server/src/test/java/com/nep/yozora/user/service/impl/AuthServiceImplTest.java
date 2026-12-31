@@ -293,10 +293,8 @@ class AuthServiceImplTest {
 
         verify(authSessionService, times(2)).requireActiveAccessSession(9001L, 107L, AccountType.USER);
         verify(emailCodeService).verifyAndConsume("oauth@gmail.com", EmailCodePurpose.VERIFY_IDENTITY, "123456", 107L);
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<LambdaUpdateWrapper<UserAccount>> updateCaptor = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
-        verify(userAccountMapper).update(eq(null), updateCaptor.capture());
-        assertThat(updateCaptor.getValue().getSqlSegment()).contains("password_hash IS NULL");
+        verify(userAccountMapper).selectByIdForUpdate(107L);
+        verify(userAccountMapper).update(eq(null), any());
         verify(authSessionService).revokeAllActiveSessions(107L, AccountType.USER);
     }
 

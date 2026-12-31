@@ -265,8 +265,6 @@ public class OAuthServiceImpl implements OAuthService {
     public void unbind(Long userId, Long sessionId, OAuthProvider provider, SecurityReauthRequest reauthRequest) {
         authSessionService.requireActiveAccessSession(sessionId, userId, AccountType.USER);
         UserAccount account = requireActiveUser(userId);
-        String originalPasswordHash = account.getPasswordHash();
-        String originalEmail = account.getEmail();
 
         List<UserOAuthIdentity> preIdentities = oauthIdentityMapper.selectList(
                 new LambdaQueryWrapper<UserOAuthIdentity>().eq(UserOAuthIdentity::getUserId, userId));
@@ -285,11 +283,7 @@ public class OAuthServiceImpl implements OAuthService {
         transactionTemplate.executeWithoutResult(status -> {
             UserAccount locked = assertActiveUser(userAccountMapper.selectByIdForUpdate(userId));
             authSessionService.requireActiveAccessSession(sessionId, userId, AccountType.USER);
-            if (!Objects.equals(originalPasswordHash, locked.getPasswordHash())
-                    || (!account.hasPassword() && !Objects.equals(originalEmail, locked.getEmail()))) {
-                throw new BusinessException(
-                        account.hasPassword() ? UserApiCode.INVALID_CURRENT_PASSWORD : UserApiCode.EMAIL_CODE_INVALID);
-            }
+            accountReauthHelper.assertSnapshotUnchanged(account, locked);
 
             List<UserOAuthIdentity> identities = oauthIdentityMapper.selectList(
                     new LambdaQueryWrapper<UserOAuthIdentity>().eq(UserOAuthIdentity::getUserId, userId));
