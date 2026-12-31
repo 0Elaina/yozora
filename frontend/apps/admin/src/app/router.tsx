@@ -1,4 +1,5 @@
 import { createBrowserRouter } from "react-router";
+import { AnimeExternalSyncPage } from "@/features/anime-sync/AnimeExternalSyncPage";
 import { AnimeSyncPage } from "@/features/anime-sync/AnimeSyncPage";
 import { AnimeEditPage } from "@/features/animes/AnimeEditPage";
 import { AnimesPage } from "@/features/animes/AnimesPage";
@@ -55,6 +56,7 @@ export const adminRouter = createBrowserRouter([
             children: [
               { index: true, element: <AnimeEditPage /> },
               { path: "episodes", element: <AnimeEpisodesPage /> },
+              { path: "sync", element: <AnimeExternalSyncPage /> },
             ],
           },
           { path: "/categories", element: <CategoriesPage /> },

@@ -3,9 +3,11 @@ import {
   ANIME_REGION_LABELS,
   ANIME_SEASON_LABELS,
   type AnimeSyncResult,
+  API_CODES,
   BROADCAST_WEEKDAY_LABELS,
   EPISODE_TYPE_LABELS,
   getErrorMessage,
+  isApiError,
   type PublicCategory,
 } from "@yozora/shared";
 import { Alert, AlertDescription } from "@yozora/ui/components/alert";
@@ -112,6 +114,17 @@ export function ExternalAnimePreviewSheet({
       });
       onImported?.(result);
       toast.success(result.created ? "已导入为草稿" : "番剧已存在");
+    },
+    onError(error, variables) {
+      if (adminAuthStore.getState().sessionEpoch !== variables.epoch) return;
+      if (
+        isApiError(error) &&
+        error.code === API_CODES.EXTERNAL_ANIME_ALREADY_IMPORTED
+      ) {
+        void adminQueryClient.invalidateQueries({
+          queryKey: ["admin", "anime-sync"],
+        });
+      }
     },
   });
 
