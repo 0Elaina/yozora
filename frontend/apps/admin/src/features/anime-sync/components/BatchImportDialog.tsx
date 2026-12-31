@@ -255,6 +255,11 @@ export function BatchImportDialog({
             queryKey: ["admin", "animes"],
           });
         }
+        if (currentOptions.autoCreateTags) {
+          void adminQueryClient.invalidateQueries({
+            queryKey: ["admin", "tags"],
+          });
+        }
       }
     },
     [onImportedIds, options],
@@ -399,7 +404,7 @@ export function BatchImportDialog({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
-                  {row.status === "succeeded" && row.result && (
+                  {row.status === "succeeded" && row.result && !running && (
                     <Button
                       variant="ghost"
                       size="sm"

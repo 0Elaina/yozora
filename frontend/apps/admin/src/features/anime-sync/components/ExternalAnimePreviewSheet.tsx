@@ -126,6 +126,14 @@ export function ExternalAnimePreviewSheet({
         });
       }
     },
+    onSettled(_data, _error, variables) {
+      if (adminAuthStore.getState().sessionEpoch !== variables.epoch) return;
+      if (variables.opts.autoCreateTags) {
+        void adminQueryClient.invalidateQueries({
+          queryKey: ["admin", "tags"],
+        });
+      }
+    },
   });
 
   const preview = previewQuery.data;
