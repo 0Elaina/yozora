@@ -85,8 +85,11 @@ export function EpisodeVideosSheet({
   const retryMutation = useMutation({
     mutationFn: (videoId: string) =>
       adminEpisodeVideoApi.retryEpisodeVideo(episodeId as string, videoId),
-    onSuccess() {
+    async onSuccess() {
       toast.success("已提交重新转码");
+      await adminQueryClient.invalidateQueries({
+        queryKey: ["admin", "videos", "episode", episodeId],
+      });
       invalidateRelatedQueries();
     },
   });
@@ -176,7 +179,9 @@ export function EpisodeVideosSheet({
                 episodeId={target.episodeId}
                 hasProcessingVideo={hasProcessingVideo}
                 hasActiveVideo={hasActiveVideo}
-                isRetrying={retryMutation.isPending}
+                startDisabled={
+                  !versionsQuery.isSuccess || retryMutation.isPending
+                }
                 onUploadingChange={setIsUploading}
                 onTranscodeStarted={invalidateRelatedQueries}
               />

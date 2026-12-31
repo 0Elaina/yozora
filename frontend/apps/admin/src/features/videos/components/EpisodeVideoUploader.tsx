@@ -37,7 +37,7 @@ export interface EpisodeVideoUploaderProps {
   episodeId: string;
   hasProcessingVideo: boolean;
   hasActiveVideo: boolean;
-  isRetrying?: boolean;
+  startDisabled?: boolean;
   onUploadingChange?: (uploading: boolean) => void;
   onTranscodeStarted: () => void;
 }
@@ -49,7 +49,7 @@ export function EpisodeVideoUploader({
   episodeId,
   hasProcessingVideo,
   hasActiveVideo,
-  isRetrying = false,
+  startDisabled = false,
   onUploadingChange,
   onTranscodeStarted,
 }: EpisodeVideoUploaderProps) {
@@ -129,13 +129,13 @@ export function EpisodeVideoUploader({
   const handleDrop = (event: DragEvent<HTMLElement>) => {
     event.preventDefault();
     setIsDragging(false);
-    if (hasProcessingVideo || isRetrying || isBusy) return;
+    if (hasProcessingVideo || startDisabled || isBusy) return;
     const dropped = event.dataTransfer.files[0] ?? null;
     handleSelectFile(dropped);
   };
 
   const handleStartUpload = async () => {
-    if (!selectedFile || hasProcessingVideo || isRetrying || isBusy) return;
+    if (!selectedFile || hasProcessingVideo || startDisabled || isBusy) return;
     setErrorMessage(null);
 
     const authSnapshot = adminAuthStore.getState();
@@ -296,6 +296,7 @@ export function EpisodeVideoUploader({
     );
     const sessionId = activeSessionIdRef.current ?? saved?.sessionId ?? null;
 
+    let abandonedMergedRecord = Boolean(completedFileIdRef.current);
     setIsAborting(true);
     setErrorMessage(null);
     try {
@@ -304,10 +305,13 @@ export function EpisodeVideoUploader({
         await adminMultipartApi.abort(sessionId);
       }
     } catch (error) {
+      const isInvalidStatus =
+        isApiError(error) && error.code === API_CODES.FILE_INVALID_STATUS;
       const isAlreadyGone =
         isApiError(error) &&
         (error.code === API_CODES.FILE_UPLOAD_SESSION_NOT_FOUND ||
-          error.code === API_CODES.FILE_UPLOAD_EXPIRED);
+          error.code === API_CODES.FILE_UPLOAD_EXPIRED ||
+          isInvalidStatus);
       if (!isAlreadyGone) {
         if (!mountedRef.current) return;
         setIsAborting(false);
@@ -320,13 +324,20 @@ export function EpisodeVideoUploader({
         toast.error(message);
         return;
       }
+      if (isInvalidStatus) {
+        abandonedMergedRecord = true;
+      }
     }
 
     clearSavedUploadSession(ownerAccountId, episodeId, selectedFile);
     if (!mountedRef.current) return;
     setIsAborting(false);
     resetFileState();
-    toast.info("已取消上传并清理未合并分片");
+    toast.info(
+      abandonedMergedRecord
+        ? "已放弃本地续传记录"
+        : "已取消上传并清理未合并分片",
+    );
   };
 
   if (hasProcessingVideo && !isBusy && !selectedFile) {
@@ -409,7 +420,7 @@ export function EpisodeVideoUploader({
             variant="outline"
             size="sm"
             className="mt-1"
-            disabled={isRetrying}
+            disabled={startDisabled}
             onClick={() => inputRef.current?.click()}
           >
             选择视频文件
@@ -503,7 +514,7 @@ export function EpisodeVideoUploader({
               <Button
                 type="button"
                 size="sm"
-                disabled={isAborting || hasProcessingVideo || isRetrying}
+                disabled={isAborting || hasProcessingVideo || startDisabled}
                 onClick={() => void handleStartUpload()}
               >
                 <Play className="mr-1.5 size-3.5" />
