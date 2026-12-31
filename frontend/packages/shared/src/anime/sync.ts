@@ -136,12 +136,20 @@ export interface SaveExternalMappingParams {
   autoSyncEnabled?: boolean;
 }
 
+export interface UpdateExternalAutoSyncParams {
+  source?: ExternalSource;
+  externalId: string;
+  autoSyncEnabled: boolean;
+}
+
 export interface SyncAnimeParams {
   source?: ExternalSource;
   syncMode?: SyncMode;
   syncEpisodes?: boolean;
   replaceCover?: boolean;
 }
+
+export const MAX_EXTERNAL_SEARCH_PAGE = 100;
 
 const EXTERNAL_QUERY_TIMEOUT_MS = 30_000;
 const EXTERNAL_SYNC_TIMEOUT_MS = 60_000;
@@ -226,6 +234,19 @@ export function createAdminAnimeSyncApi(client: HttpClient) {
           externalId: params.externalId.trim(),
           ...(cleanedUrl ? { externalUrl: cleanedUrl } : {}),
           autoSyncEnabled: params.autoSyncEnabled ?? true,
+        },
+      );
+    },
+    updateAutoSync(
+      animeId: string,
+      params: UpdateExternalAutoSyncParams,
+    ): Promise<AnimeExternalMapping> {
+      return client.put<AnimeExternalMapping>(
+        `/admin/animes/${animeId}/external-mapping/auto-sync`,
+        {
+          source: params.source ?? "BANGUMI",
+          externalId: params.externalId.trim(),
+          autoSyncEnabled: params.autoSyncEnabled,
         },
       );
     },

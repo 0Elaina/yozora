@@ -58,6 +58,10 @@ describe("admin anime sync api", () => {
       externalUrl: "   ",
       autoSyncEnabled: true,
     });
+    await api.updateAutoSync("5001", {
+      externalId: " 400602 ",
+      autoSyncEnabled: false,
+    });
     await api.deleteMapping("5001");
     await api.syncAnime("5001", {
       syncMode: "FILL_MISSING",
@@ -126,6 +130,17 @@ describe("admin anime sync api", () => {
           source: "BANGUMI",
           externalId: "400602",
           autoSyncEnabled: true,
+        }),
+        timeout: 15_000,
+      },
+      {
+        method: "put",
+        url: "/admin/animes/5001/external-mapping/auto-sync",
+        params: undefined,
+        data: JSON.stringify({
+          source: "BANGUMI",
+          externalId: "400602",
+          autoSyncEnabled: false,
         }),
         timeout: 15_000,
       },

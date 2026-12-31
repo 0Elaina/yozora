@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.nep.yozora.anime.sync.model.dto.SaveExternalMappingRequest;
 import com.nep.yozora.anime.sync.model.dto.SyncAnimeRequest;
+import com.nep.yozora.anime.sync.model.dto.UpdateExternalAutoSyncRequest;
 import com.nep.yozora.anime.sync.model.enums.ExternalSource;
 import com.nep.yozora.anime.sync.model.vo.AnimeExternalMappingVO;
 import com.nep.yozora.anime.sync.model.vo.AnimeSyncResultVO;
@@ -53,6 +54,15 @@ public class AdminAnimeExternalMappingController {
             @Valid @RequestBody SaveExternalMappingRequest request) {
         AuthContext.requireAdmin();
         return ApiResponse.success(externalMappingService.saveMapping(animeId, request));
+    }
+
+    @Operation(summary = "按当前外部条目 ID 条件切换自动追更开关")
+    @PutMapping("/external-mapping/auto-sync")
+    public ApiResponse<AnimeExternalMappingVO> updateAutoSync(
+            @PathVariable @Positive(message = "番剧 ID 必须大于 0") Long animeId,
+            @Valid @RequestBody UpdateExternalAutoSyncRequest request) {
+        AuthContext.requireAdmin();
+        return ApiResponse.success(externalMappingService.updateAutoSync(animeId, request));
     }
 
     @Operation(summary = "解除指定番剧的外部数据源映射")

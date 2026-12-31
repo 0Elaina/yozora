@@ -374,6 +374,52 @@
 
 ---
 
+## PUT /api/v1/admin/animes/{animeId}/external-mapping/auto-sync
+
+按当前外部条目 ID 条件切换自动追更开关，不创建映射、不换绑且不清理分集映射；若页面映射已变更或已解绑返回 `404`。
+
+**请求参数**
+
+| 字段 | 类型 | 位置 | 必填 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `animeId` | `long` | `path` | ✅ | 番剧主键 ID，须大于 0 |
+| `source` | `string` | `body` | ❌ | 外部数据源，默认 `BANGUMI` |
+| `externalId` | `string` | `body` | ✅ | 页面当前所见的外部条目 ID，最大 64 字符 |
+| `autoSyncEnabled` | `boolean` | `body` | ✅ | 是否允许定时自动追更 |
+
+**响应示例**
+
+```json
+{
+  "code": "SUCCESS",
+  "message": "响应成功",
+  "data": {
+    "id": "1928374655123488001",
+    "animeId": "1928374655123457001",
+    "source": "BANGUMI",
+    "externalId": "400602",
+    "externalUrl": "https://bgm.tv/subject/400602",
+    "autoSyncEnabled": false,
+    "lastSyncStatus": "SUCCEEDED",
+    "lastSyncError": null,
+    "lastSyncedAt": "2026-12-21T06:40:00Z",
+    "createdAt": "2026-12-21T06:30:00Z",
+    "updatedAt": "2026-12-21T06:45:00Z"
+  }
+}
+```
+
+**业务码**
+
+| 状态码 | 业务码 |
+| :--- | :--- |
+| `400` | `VALIDATION_FAILED` |
+| `401` | `UNAUTHORIZED` |
+| `403` | `FORBIDDEN` |
+| `404` | `ANIME_NOT_FOUND` / `EXTERNAL_MAPPING_NOT_FOUND` |
+
+---
+
 ## DELETE /api/v1/admin/animes/{animeId}/external-mapping
 
 解除指定番剧与外部数据源的关联映射（同步清理关联分集映射，不删除本地番剧与分集）。
