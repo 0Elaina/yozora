@@ -5,13 +5,18 @@ import {
   createAuthStore,
   createFileUploadApi,
   createHttpClient,
+  createPublicEpisodeVideoApi,
   createWebAnimeApi,
   createWebAuthApi,
   createWebCategoryApi,
+  createWebDanmakuApi,
+  createWebEpisodeApi,
+  createWebFavoriteApi,
   createWebRankingApi,
   createWebSearchApi,
   createWebTagApi,
   createWebUserApi,
+  createWebWatchApi,
   getErrorMessage,
   shouldRetryQuery,
 } from "@yozora/shared";
@@ -97,6 +102,11 @@ export const webUserApi = createWebUserApi(webHttp);
 export const webCategoryApi = createWebCategoryApi(webHttp);
 export const webTagApi = createWebTagApi(webHttp);
 export const webAnimeApi = createWebAnimeApi(webHttp);
+export const webEpisodeApi = createWebEpisodeApi(webHttp);
+export const webEpisodeVideoApi = createPublicEpisodeVideoApi(webHttp);
+export const webFavoriteApi = createWebFavoriteApi(webHttp);
+export const webWatchApi = createWebWatchApi(webHttp);
+export const webDanmakuApi = createWebDanmakuApi(webHttp);
 export const webRankingApi = createWebRankingApi(webHttp);
 export const webSearchApi = createWebSearchApi(webHttp);
 
