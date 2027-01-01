@@ -32,17 +32,23 @@ export interface AnimeCardProps {
   className?: string;
 }
 
-function formatEpisodeBadge(anime: AnimeCardData): string | null {
+/** 统一格式化番剧已上架正片数量与完结状态文案（不将计数误标为最新集号） */
+export function formatEpisodeBadge(
+  anime: Pick<
+    AnimeCardData,
+    "broadcastStatus" | "publishedEpisodeCount" | "totalEpisodes"
+  >,
+): string | null {
   if (anime.broadcastStatus === "UPCOMING") return "即将开播";
   const published = anime.publishedEpisodeCount ?? 0;
   if (anime.broadcastStatus === "FINISHED") {
     if (anime.totalEpisodes && anime.totalEpisodes > 0) {
       return `全 ${anime.totalEpisodes} 集`;
     }
-    return published > 0 ? `全 ${published} 集` : "已完结";
+    return published > 0 ? `已完结 · ${published} 集` : "已完结";
   }
   if (published > 0) {
-    return `更新至 ${published} 集`;
+    return `已更新 ${published} 集`;
   }
   return anime.broadcastStatus === "AIRING" ? "连载中" : null;
 }

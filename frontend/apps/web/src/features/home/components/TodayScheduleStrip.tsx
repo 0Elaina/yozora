@@ -9,7 +9,7 @@ import { cn } from "@yozora/ui/lib/utils";
 import dayjs from "dayjs";
 import { ArrowRight } from "lucide-react";
 import { motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
 import { AnimeCard, AnimeCardSkeleton } from "@/components/AnimeCard";
 
@@ -27,6 +27,23 @@ export function getTodayWeekday(): BroadcastWeekday {
   return DAY_INDEX_TO_WEEKDAY[dayjs().day()] ?? "MONDAY";
 }
 
+function findNearestScheduledWeekday(
+  groups: AnimeCalendarGroup[] | undefined,
+  today: BroadcastWeekday,
+): BroadcastWeekday {
+  if (!groups || groups.length === 0) return today;
+  const startIdx = BROADCAST_WEEKDAYS.indexOf(today);
+  const byDay = new Map(groups.map((g) => [g.weekday, g.items.length]));
+  for (let offset = 0; offset < BROADCAST_WEEKDAYS.length; offset++) {
+    const day =
+      BROADCAST_WEEKDAYS[(startIdx + offset) % BROADCAST_WEEKDAYS.length];
+    if (day && (byDay.get(day) ?? 0) > 0) {
+      return day;
+    }
+  }
+  return today;
+}
+
 export interface TodayScheduleStripProps {
   groups?: AnimeCalendarGroup[];
   isLoading: boolean;
@@ -34,7 +51,7 @@ export interface TodayScheduleStripProps {
   onRetry: () => void;
 }
 
-/** 首页每日放送条（默认定位今天，支持就地切换星期，点击跳转完整时间表） */
+/** 首页每日放送条（默认从今天起按周顺延定位最近更新日，支持就地切换星期） */
 export function TodayScheduleStrip({
   groups,
   isLoading,
@@ -42,19 +59,8 @@ export function TodayScheduleStrip({
   onRetry,
 }: TodayScheduleStripProps) {
   const today = getTodayWeekday();
-  const [selectedDay, setSelectedDay] = useState<BroadcastWeekday>(today);
-  const [userPicked, setUserPicked] = useState(false);
-
-  // 若今天暂无连载更新且用户未手动切过，自动落到最近有更新的一天
-  useEffect(() => {
-    if (!groups || userPicked) return;
-    const todayItems = groups.find((g) => g.weekday === today)?.items ?? [];
-    if (todayItems.length > 0) return;
-    const fallback = groups.find((g) => g.items.length > 0);
-    if (fallback && fallback.weekday !== selectedDay) {
-      setSelectedDay(fallback.weekday);
-    }
-  }, [groups, selectedDay, today, userPicked]);
+  const [pickedDay, setPickedDay] = useState<BroadcastWeekday | null>(null);
+  const selectedDay = pickedDay ?? findNearestScheduledWeekday(groups, today);
 
   const currentItems =
     groups?.find((g) => g.weekday === selectedDay)?.items ?? [];
@@ -74,10 +80,7 @@ export function TodayScheduleStrip({
                 <button
                   key={day}
                   type="button"
-                  onClick={() => {
-                    setUserPicked(true);
-                    setSelectedDay(day);
-                  }}
+                  onClick={() => setPickedDay(day)}
                   className={cn(
                     "relative rounded-full px-3 py-1 text-xs font-medium transition-colors",
                     active

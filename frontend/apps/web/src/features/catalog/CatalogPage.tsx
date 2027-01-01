@@ -30,6 +30,8 @@ import {
 import { CatalogFilterPanel } from "./components/CatalogFilterPanel";
 
 const PAGE_SIZE = 24;
+const ES_MAX_RESULT_WINDOW = 10_000;
+const ES_MAX_PAGES = Math.floor(ES_MAX_RESULT_WINDOW / PAGE_SIZE);
 const POSITIVE_ID_PATTERN = /^[1-9]\d*$/;
 
 function parseEnum<T extends string>(
@@ -182,10 +184,13 @@ export function CatalogPage() {
     : catalogQuery.data?.pageResult;
   const items = pageResult?.items ?? [];
   const total = pageResult?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const fallbackMode = Boolean(
     !catalogQuery.isError && catalogQuery.data?.fallbackMode,
   );
+  const rawTotalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const totalPages = fallbackMode
+    ? rawTotalPages
+    : Math.min(rawTotalPages, ES_MAX_PAGES);
 
   const hasFilters = Boolean(
     keyword ||
@@ -270,14 +275,25 @@ export function CatalogPage() {
           title="加载失败"
           description={getErrorMessage(catalogQuery.error, "无法获取番剧列表")}
           action={
-            <Button
-              type="button"
-              variant="outline"
-              className="rounded-full"
-              onClick={() => void catalogQuery.refetch()}
-            >
-              重试
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {page > 1 && (
+                <Button
+                  type="button"
+                  className="rounded-full"
+                  onClick={() => handlePageChange(1)}
+                >
+                  返回第 1 页
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-full"
+                onClick={() => void catalogQuery.refetch()}
+              >
+                重试
+              </Button>
+            </div>
           }
         />
       ) : items.length === 0 ? (

@@ -15,6 +15,7 @@ import { cn } from "@yozora/ui/lib/utils";
 import { Trophy, Tv } from "lucide-react";
 import { motion } from "motion/react";
 import { Link, useSearchParams } from "react-router";
+import { formatEpisodeBadge } from "@/components/AnimeCard";
 import { webCategoryApi, webRankingApi } from "@/lib/client";
 
 const POSITIVE_ID_PATTERN = /^[1-9]\d*$/;
@@ -343,9 +344,7 @@ export function RankingsPage() {
                       {[
                         item.category?.name ?? null,
                         item.releaseYear ? `${item.releaseYear} 年` : null,
-                        item.publishedEpisodeCount > 0
-                          ? `更新至 ${item.publishedEpisodeCount} 集`
-                          : null,
+                        formatEpisodeBadge(item),
                       ]
                         .filter(Boolean)
                         .join(" · ")}

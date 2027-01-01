@@ -108,13 +108,6 @@ export function HeaderSearchBox() {
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (activeIndex >= 0 && activeIndex < visibleItems.length) {
-      const selected = visibleItems[activeIndex];
-      if (selected) {
-        openAnime(selected.id);
-        return;
-      }
-    }
     submitSearch(keyword);
   };
 
@@ -134,6 +127,12 @@ export function HeaderSearchBox() {
       setActiveIndex((prev) =>
         prev <= 0 ? visibleItems.length - 1 : prev - 1,
       );
+    } else if (event.key === "Enter" && activeIndex >= 0) {
+      const selected = visibleItems[activeIndex];
+      if (selected) {
+        event.preventDefault();
+        openAnime(selected.id);
+      }
     }
   };
 
@@ -216,7 +215,6 @@ export function HeaderSearchBox() {
                     key={item.id}
                     type="button"
                     onMouseDown={(event) => event.preventDefault()}
-                    onMouseEnter={() => setActiveIndex(idx)}
                     onClick={() => openAnime(item.id)}
                     className={cn(
                       "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors",
