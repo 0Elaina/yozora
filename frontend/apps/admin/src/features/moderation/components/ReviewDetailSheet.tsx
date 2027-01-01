@@ -4,34 +4,29 @@ import {
   type ModerableReviewStatus,
 } from "@yozora/shared";
 import { Badge } from "@yozora/ui/components/badge";
-import { Button } from "@yozora/ui/components/button";
 import { Separator } from "@yozora/ui/components/separator";
 import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@yozora/ui/components/sheet";
-import {
-  CheckCircle2,
-  EyeOff,
-  Filter,
-  Star,
-  ThumbsUp,
-  Trash2,
-} from "lucide-react";
+import { Star, ThumbsUp } from "lucide-react";
 import { motion } from "motion/react";
 import { formatAnimeDisplay, formatUserDisplay } from "../lib/moderation-utils";
+import {
+  DetailFilterRow,
+  ModerationDetailFooter,
+} from "./ModerationDetailParts";
 import { ModerationStatusBadge } from "./ModerationStatusBadge";
 
 export interface ReviewDetailSheetProps {
   review: AdminReviewItem | null;
   mutating?: boolean;
   onClose: () => void;
-  onFilterAnime: (animeId: string, animeTitle: string | null) => void;
-  onFilterUser: (userId: string, label: string) => void;
+  onFilterAnime: (animeId: string) => void;
+  onFilterUser: (userId: string) => void;
   onToggleStatus: (
     item: AdminReviewItem,
     targetStatus: ModerableReviewStatus,
@@ -49,27 +44,13 @@ export function ReviewDetailSheet({
   onToggleStatus,
   onRequestDelete,
 }: ReviewDetailSheetProps) {
-  const animeLabel = review
-    ? formatAnimeDisplay(review.animeTitle, review.animeId)
-    : "";
   const user = review
     ? formatUserDisplay(review.nickname, review.username, review.userId)
     : null;
-  const userFilterLabel =
-    review && user
-      ? review.nickname
-        ? `${review.nickname}${review.username ? ` (@${review.username})` : ""}`
-        : user.primary
-      : "";
   const isBlocked = review?.status === "BLOCKED";
 
   return (
-    <Sheet
-      open={Boolean(review)}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
+    <Sheet open={Boolean(review)} onOpenChange={(open) => !open && onClose()}>
       <SheetContent side="right" className="sm:max-w-lg">
         <SheetHeader>
           <div className="flex flex-wrap items-center gap-2">
@@ -100,14 +81,12 @@ export function ReviewDetailSheet({
                   </span>
                   <span className="text-xs opacity-75">/ 10</span>
                 </div>
-
                 <Badge variant="secondary" className="gap-1.5 px-2.5 py-1">
                   <ThumbsUp className="size-3.5" />
                   <span className="font-mono text-xs">
                     {review.likeCount} 赞
                   </span>
                 </Badge>
-
                 {!review.content && (
                   <Badge variant="outline" className="text-xs">
                     纯打分（无正文）
@@ -135,50 +114,32 @@ export function ReviewDetailSheet({
               <Separator />
 
               <dl className="grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
-                <div className="col-span-2 space-y-1">
-                  <dt className="text-xs text-muted-foreground">所属番剧</dt>
-                  <dd className="flex items-center justify-between gap-2">
-                    <span className="truncate font-medium">{animeLabel}</span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 shrink-0 px-2 text-xs text-muted-foreground hover:text-primary"
-                      onClick={() => {
-                        onFilterAnime(review.animeId, review.animeTitle);
-                        onClose();
-                      }}
-                    >
-                      <Filter className="mr-1 size-3" />
-                      只看该番
-                    </Button>
-                  </dd>
-                </div>
+                <DetailFilterRow
+                  label="所属番剧"
+                  actionLabel="只看该番"
+                  onAction={() => {
+                    onFilterAnime(review.animeId);
+                    onClose();
+                  }}
+                >
+                  <p className="truncate font-medium">
+                    {formatAnimeDisplay(review.animeTitle, review.animeId)}
+                  </p>
+                </DetailFilterRow>
 
-                <div className="col-span-2 space-y-1">
-                  <dt className="text-xs text-muted-foreground">发表用户</dt>
-                  <dd className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">{user.primary}</p>
-                      <p className="truncate font-mono text-xs text-muted-foreground">
-                        {user.secondary} · #{review.userId}
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 shrink-0 px-2 text-xs text-muted-foreground hover:text-primary"
-                      onClick={() => {
-                        onFilterUser(review.userId, userFilterLabel);
-                        onClose();
-                      }}
-                    >
-                      <Filter className="mr-1 size-3" />
-                      只看该用户
-                    </Button>
-                  </dd>
-                </div>
+                <DetailFilterRow
+                  label="发表用户"
+                  actionLabel="只看该用户"
+                  onAction={() => {
+                    onFilterUser(review.userId);
+                    onClose();
+                  }}
+                >
+                  <p className="truncate font-medium">{user.primary}</p>
+                  <p className="truncate font-mono text-xs text-muted-foreground">
+                    {user.secondary} · #{review.userId}
+                  </p>
+                </DetailFilterRow>
 
                 <div>
                   <dt className="text-xs text-muted-foreground">创建时间</dt>
@@ -195,40 +156,16 @@ export function ReviewDetailSheet({
               </dl>
             </motion.div>
 
-            <SheetFooter className="flex-row items-center justify-between">
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                disabled={mutating}
-                onClick={() => onRequestDelete(review)}
-              >
-                <Trash2 className="mr-1.5 size-4" />
-                逻辑删除
-              </Button>
-
-              <Button
-                type="button"
-                variant={isBlocked ? "default" : "outline"}
-                size="sm"
-                disabled={mutating}
-                onClick={() =>
-                  onToggleStatus(review, isBlocked ? "NORMAL" : "BLOCKED")
-                }
-              >
-                {isBlocked ? (
-                  <>
-                    <CheckCircle2 className="mr-1.5 size-4" />
-                    恢复正常
-                  </>
-                ) : (
-                  <>
-                    <EyeOff className="mr-1.5 size-4" />
-                    屏蔽评价
-                  </>
-                )}
-              </Button>
-            </SheetFooter>
+            <ModerationDetailFooter
+              isBlocked={Boolean(isBlocked)}
+              deleteLabel="逻辑删除"
+              blockLabel="屏蔽评价"
+              mutating={mutating}
+              onDelete={() => onRequestDelete(review)}
+              onToggleStatus={() =>
+                onToggleStatus(review, isBlocked ? "NORMAL" : "BLOCKED")
+              }
+            />
           </>
         )}
       </SheetContent>

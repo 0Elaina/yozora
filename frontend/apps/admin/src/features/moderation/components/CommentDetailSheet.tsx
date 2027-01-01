@@ -11,25 +11,20 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@yozora/ui/components/sheet";
-import {
-  CheckCircle2,
-  CornerDownRight,
-  EyeOff,
-  Filter,
-  MessageSquare,
-  ThumbsUp,
-  Trash2,
-} from "lucide-react";
+import { CornerDownRight, MessageSquare, ThumbsUp } from "lucide-react";
 import { motion } from "motion/react";
 import {
   formatAnimeDisplay,
   formatEpisodeDisplay,
   formatUserDisplay,
 } from "../lib/moderation-utils";
+import {
+  DetailFilterRow,
+  ModerationDetailFooter,
+} from "./ModerationDetailParts";
 import { ModerationStatusBadge } from "./ModerationStatusBadge";
 
 export interface CommentDetailSheetProps {
@@ -37,13 +32,9 @@ export interface CommentDetailSheetProps {
   mutating?: boolean;
   onClose: () => void;
   onFilterRoot: (rootId: string) => void;
-  onFilterAnime: (animeId: string, animeTitle: string | null) => void;
-  onFilterEpisode: (
-    animeId: string,
-    animeTitle: string | null,
-    episodeId: string,
-  ) => void;
-  onFilterUser: (userId: string, label: string) => void;
+  onFilterAnime: (animeId: string) => void;
+  onFilterEpisode: (animeId: string, episodeId: string) => void;
+  onFilterUser: (userId: string) => void;
   onToggleStatus: (
     item: AdminCommentItem,
     targetStatus: ModerableCommentStatus,
@@ -65,11 +56,8 @@ export function CommentDetailSheet({
 }: CommentDetailSheetProps) {
   const isRoot = comment?.rootId === null;
   const targetRootId = comment ? (comment.rootId ?? comment.id) : null;
-  const animeLabel = comment
-    ? formatAnimeDisplay(comment.animeTitle, comment.animeId)
-    : "";
   const episodeLabel =
-    comment && comment.targetType === "EPISODE"
+    comment?.targetType === "EPISODE"
       ? formatEpisodeDisplay(
           comment.episodeType,
           comment.episodeNumber,
@@ -80,21 +68,10 @@ export function CommentDetailSheet({
   const user = comment
     ? formatUserDisplay(comment.nickname, comment.username, comment.userId)
     : null;
-  const userFilterLabel =
-    comment && user
-      ? comment.nickname
-        ? `${comment.nickname}${comment.username ? ` (@${comment.username})` : ""}`
-        : user.primary
-      : "";
   const isBlocked = comment?.status === "BLOCKED";
 
   return (
-    <Sheet
-      open={Boolean(comment)}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
+    <Sheet open={Boolean(comment)} onOpenChange={(open) => !open && onClose()}>
       <SheetContent side="right" className="sm:max-w-lg">
         <SheetHeader>
           <div className="flex flex-wrap items-center gap-2">
@@ -142,39 +119,29 @@ export function CommentDetailSheet({
                 </Badge>
               </div>
 
-              {!isRoot && (
+              {!isRoot && targetRootId && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/45 px-3.5 py-2.5 text-xs">
-                  <div className="flex items-center gap-1.5 text-muted-foreground">
+                  <span className="flex items-center gap-1.5 text-muted-foreground">
                     <CornerDownRight className="size-3.5 shrink-0" />
-                    <span>
-                      归属主楼{" "}
-                      <span className="font-mono text-foreground">
-                        #{comment.rootId}
-                      </span>
-                      {comment.replyToNickname && (
-                        <>
-                          {" · 回复 "}
-                          <span className="font-medium text-foreground">
-                            @{comment.replyToNickname}
-                          </span>
-                        </>
-                      )}
+                    归属主楼{" "}
+                    <span className="font-mono text-foreground">
+                      #{comment.rootId}
                     </span>
-                  </div>
-                  {targetRootId && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 px-2 text-xs text-primary hover:text-primary"
-                      onClick={() => {
-                        onFilterRoot(targetRootId);
-                        onClose();
-                      }}
-                    >
-                      查看同楼回复
-                    </Button>
-                  )}
+                    {comment.replyToNickname &&
+                      ` · 回复 @${comment.replyToNickname}`}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs text-primary hover:text-primary"
+                    onClick={() => {
+                      onFilterRoot(targetRootId);
+                      onClose();
+                    }}
+                  >
+                    查看同楼回复
+                  </Button>
                 </div>
               )}
 
@@ -208,78 +175,47 @@ export function CommentDetailSheet({
               <Separator />
 
               <dl className="grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
-                <div className="col-span-2 space-y-1">
-                  <dt className="text-xs text-muted-foreground">所属番剧</dt>
-                  <dd className="flex items-center justify-between gap-2">
-                    <span className="truncate font-medium">{animeLabel}</span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 shrink-0 px-2 text-xs text-muted-foreground hover:text-primary"
-                      onClick={() => {
-                        onFilterAnime(comment.animeId, comment.animeTitle);
-                        onClose();
-                      }}
-                    >
-                      <Filter className="mr-1 size-3" />
-                      只看该番
-                    </Button>
-                  </dd>
-                </div>
+                <DetailFilterRow
+                  label="所属番剧"
+                  actionLabel="只看该番"
+                  onAction={() => {
+                    onFilterAnime(comment.animeId);
+                    onClose();
+                  }}
+                >
+                  <p className="truncate font-medium">
+                    {formatAnimeDisplay(comment.animeTitle, comment.animeId)}
+                  </p>
+                </DetailFilterRow>
 
                 {episodeLabel && (
-                  <div className="col-span-2 space-y-1">
-                    <dt className="text-xs text-muted-foreground">挂载分集</dt>
-                    <dd className="flex items-center justify-between gap-2">
-                      <span className="truncate text-foreground/90">
-                        {episodeLabel}
-                      </span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 shrink-0 px-2 text-xs text-muted-foreground hover:text-primary"
-                        onClick={() => {
-                          onFilterEpisode(
-                            comment.animeId,
-                            comment.animeTitle,
-                            comment.targetId,
-                          );
-                          onClose();
-                        }}
-                      >
-                        <Filter className="mr-1 size-3" />
-                        只看该分集
-                      </Button>
-                    </dd>
-                  </div>
+                  <DetailFilterRow
+                    label="挂载分集"
+                    actionLabel="只看该分集"
+                    onAction={() => {
+                      onFilterEpisode(comment.animeId, comment.targetId);
+                      onClose();
+                    }}
+                  >
+                    <p className="truncate text-foreground/90">
+                      {episodeLabel}
+                    </p>
+                  </DetailFilterRow>
                 )}
 
-                <div className="col-span-2 space-y-1">
-                  <dt className="text-xs text-muted-foreground">发表用户</dt>
-                  <dd className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">{user.primary}</p>
-                      <p className="truncate font-mono text-xs text-muted-foreground">
-                        {user.secondary} · #{comment.userId}
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 shrink-0 px-2 text-xs text-muted-foreground hover:text-primary"
-                      onClick={() => {
-                        onFilterUser(comment.userId, userFilterLabel);
-                        onClose();
-                      }}
-                    >
-                      <Filter className="mr-1 size-3" />
-                      只看该用户
-                    </Button>
-                  </dd>
-                </div>
+                <DetailFilterRow
+                  label="发表用户"
+                  actionLabel="只看该用户"
+                  onAction={() => {
+                    onFilterUser(comment.userId);
+                    onClose();
+                  }}
+                >
+                  <p className="truncate font-medium">{user.primary}</p>
+                  <p className="truncate font-mono text-xs text-muted-foreground">
+                    {user.secondary} · #{comment.userId}
+                  </p>
+                </DetailFilterRow>
 
                 <div>
                   <dt className="text-xs text-muted-foreground">发表时间</dt>
@@ -296,40 +232,16 @@ export function CommentDetailSheet({
               </dl>
             </motion.div>
 
-            <SheetFooter className="flex-row items-center justify-between">
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                disabled={mutating}
-                onClick={() => onRequestDelete(comment)}
-              >
-                <Trash2 className="mr-1.5 size-4" />
-                {isRoot ? "删除主楼" : "逻辑删除"}
-              </Button>
-
-              <Button
-                type="button"
-                variant={isBlocked ? "default" : "outline"}
-                size="sm"
-                disabled={mutating}
-                onClick={() =>
-                  onToggleStatus(comment, isBlocked ? "NORMAL" : "BLOCKED")
-                }
-              >
-                {isBlocked ? (
-                  <>
-                    <CheckCircle2 className="mr-1.5 size-4" />
-                    恢复正常
-                  </>
-                ) : (
-                  <>
-                    <EyeOff className="mr-1.5 size-4" />
-                    {isRoot ? "屏蔽整楼" : "屏蔽回复"}
-                  </>
-                )}
-              </Button>
-            </SheetFooter>
+            <ModerationDetailFooter
+              isBlocked={Boolean(isBlocked)}
+              deleteLabel={isRoot ? "删除主楼" : "逻辑删除"}
+              blockLabel={isRoot ? "屏蔽整楼" : "屏蔽回复"}
+              mutating={mutating}
+              onDelete={() => onRequestDelete(comment)}
+              onToggleStatus={() =>
+                onToggleStatus(comment, isBlocked ? "NORMAL" : "BLOCKED")
+              }
+            />
           </>
         )}
       </SheetContent>

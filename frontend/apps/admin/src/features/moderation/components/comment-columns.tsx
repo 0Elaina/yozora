@@ -2,20 +2,10 @@ import type { ColumnDef } from "@tanstack/react-table";
 import {
   type AdminCommentItem,
   COMMENT_TARGET_TYPE_LABELS,
-  formatDateTime,
   type ModerableCommentStatus,
 } from "@yozora/shared";
 import { Badge } from "@yozora/ui/components/badge";
-import { Button } from "@yozora/ui/components/button";
-import {
-  CheckCircle2,
-  CornerDownRight,
-  Eye,
-  EyeOff,
-  MessageSquare,
-  ThumbsUp,
-  Trash2,
-} from "lucide-react";
+import { CornerDownRight, MessageSquare, ThumbsUp } from "lucide-react";
 import {
   type AdminTableFeatures,
   createSelectionColumn,
@@ -23,21 +13,21 @@ import {
 import {
   formatAnimeDisplay,
   formatEpisodeDisplay,
-  formatUserDisplay,
 } from "../lib/moderation-utils";
-import { ModerationStatusBadge } from "./ModerationStatusBadge";
+import {
+  createAuthorColumn,
+  createCreatedAtColumn,
+  createModerationActionsColumn,
+  createStatusColumn,
+} from "./moderation-columns";
 
 export interface CommentColumnHandlers {
   isBusy: boolean;
   onViewDetail: (item: AdminCommentItem) => void;
   onFilterRoot: (rootId: string) => void;
-  onFilterAnime: (animeId: string, animeTitle: string | null) => void;
-  onFilterEpisode: (
-    animeId: string,
-    animeTitle: string | null,
-    episodeId: string,
-  ) => void;
-  onFilterUser: (userId: string, label: string) => void;
+  onFilterAnime: (animeId: string) => void;
+  onFilterEpisode: (animeId: string, episodeId: string) => void;
+  onFilterUser: (userId: string) => void;
   onToggleStatus: (
     item: AdminCommentItem,
     targetStatus: ModerableCommentStatus,
@@ -105,31 +95,26 @@ export function createCommentColumns(
       cell: ({ row }) => {
         const item = row.original;
         const animeLabel = formatAnimeDisplay(item.animeTitle, item.animeId);
-        const isEpisode = item.targetType === "EPISODE";
-        const episodeLabel = isEpisode
-          ? formatEpisodeDisplay(
-              item.episodeType,
-              item.episodeNumber,
-              item.episodeTitle,
-              item.targetId,
-            )
-          : null;
-
+        const episodeLabel =
+          item.targetType === "EPISODE"
+            ? formatEpisodeDisplay(
+                item.episodeType,
+                item.episodeNumber,
+                item.episodeTitle,
+                item.targetId,
+              )
+            : null;
         return (
           <div className="max-w-52 space-y-0.5">
-            <div className="flex items-center gap-1.5">
-              <Badge
-                variant="outline"
-                className="h-5 shrink-0 px-1.5 text-[10px] font-normal"
-              >
-                {COMMENT_TARGET_TYPE_LABELS[item.targetType]}
-              </Badge>
-            </div>
+            <Badge
+              variant="outline"
+              className="h-5 shrink-0 px-1.5 text-[10px] font-normal"
+            >
+              {COMMENT_TARGET_TYPE_LABELS[item.targetType]}
+            </Badge>
             <button
               type="button"
-              onClick={() =>
-                handlers.onFilterAnime(item.animeId, item.animeTitle)
-              }
+              onClick={() => handlers.onFilterAnime(item.animeId)}
               className="block max-w-full truncate text-left text-sm font-medium text-foreground transition-colors hover:text-primary"
               title={`点击筛选番剧：${animeLabel}`}
             >
@@ -139,11 +124,7 @@ export function createCommentColumns(
               <button
                 type="button"
                 onClick={() =>
-                  handlers.onFilterEpisode(
-                    item.animeId,
-                    item.animeTitle,
-                    item.targetId,
-                  )
+                  handlers.onFilterEpisode(item.animeId, item.targetId)
                 }
                 className="block max-w-full truncate text-left text-xs text-muted-foreground transition-colors hover:text-primary"
                 title={`点击筛选分集：${episodeLabel}`}
@@ -155,104 +136,16 @@ export function createCommentColumns(
         );
       },
     },
-    {
-      id: "author",
-      header: "发表用户",
-      cell: ({ row }) => {
-        const item = row.original;
-        const user = formatUserDisplay(
-          item.nickname,
-          item.username,
-          item.userId,
-        );
-        const filterLabel = item.nickname
-          ? `${item.nickname}${item.username ? ` (@${item.username})` : ""}`
-          : user.primary;
-        return (
-          <button
-            type="button"
-            onClick={() => handlers.onFilterUser(item.userId, filterLabel)}
-            className="max-w-40 text-left transition-colors hover:text-primary"
-            title={`点击筛选该用户的评论 (${user.primary})`}
-          >
-            <p className="truncate text-sm font-medium">{user.primary}</p>
-            <p className="truncate font-mono text-xs text-muted-foreground">
-              {user.secondary}
-            </p>
-          </button>
-        );
-      },
-    },
-    {
-      id: "status",
-      header: "状态",
-      cell: ({ row }) => (
-        <ModerationStatusBadge status={row.original.status} kind="comment" />
-      ),
-    },
-    {
-      id: "createdAt",
-      header: "发表时间",
-      cell: ({ row }) => (
-        <span className="whitespace-nowrap font-mono text-xs text-muted-foreground">
-          {formatDateTime(row.original.createdAt)}
-        </span>
-      ),
-    },
-    {
-      id: "actions",
-      header: () => <span className="block text-right">操作</span>,
-      cell: ({ row }) => {
-        const item = row.original;
-        const isBlocked = item.status === "BLOCKED";
-        return (
-          <div className="flex items-center justify-end gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 px-2 text-xs"
-              onClick={() => handlers.onViewDetail(item)}
-            >
-              <Eye className="mr-1 size-3.5" />
-              详情
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 px-2 text-xs"
-              disabled={handlers.isBusy}
-              onClick={() =>
-                handlers.onToggleStatus(item, isBlocked ? "NORMAL" : "BLOCKED")
-              }
-            >
-              {isBlocked ? (
-                <>
-                  <CheckCircle2 className="mr-1 size-3.5 text-emerald-600 dark:text-emerald-400" />
-                  恢复
-                </>
-              ) : (
-                <>
-                  <EyeOff className="mr-1 size-3.5 text-amber-600 dark:text-amber-400" />
-                  屏蔽
-                </>
-              )}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-              disabled={handlers.isBusy}
-              onClick={() => handlers.onRequestDelete(item)}
-            >
-              <Trash2 className="mr-1 size-3.5" />
-              删除
-            </Button>
-          </div>
-        );
-      },
-    },
+    createAuthorColumn("发表用户", handlers.onFilterUser),
+    createStatusColumn("comment"),
+    createCreatedAtColumn("发表时间"),
+    createModerationActionsColumn({
+      restrictStatus: "BLOCKED",
+      restrictLabel: "屏蔽",
+      isBusy: handlers.isBusy,
+      onViewDetail: handlers.onViewDetail,
+      onToggleStatus: handlers.onToggleStatus,
+      onRequestDelete: handlers.onRequestDelete,
+    }),
   ];
 }
