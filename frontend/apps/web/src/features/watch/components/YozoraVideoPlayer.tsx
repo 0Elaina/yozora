@@ -32,6 +32,7 @@ import {
   toArtDanmu,
   validateDanmakuText,
 } from "../lib/danmaku-mapper";
+import "../styles/player-theme.css";
 
 export interface YozoraVideoPlayerHandle {
   seekTo: (seconds: number) => void;
