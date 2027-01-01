@@ -11,13 +11,17 @@ import {
   createAdminEpisodeApi,
   createAdminEpisodeVideoApi,
   createAdminMultipartUploadApi,
+  createAdminRankingApi,
   createAdminReviewApi,
+  createAdminSearchApi,
+  createAdminStatsApi,
   createAdminTagApi,
   createAdminUserApi,
   createAuthStore,
   createFileUploadApi,
   createHttpClient,
   createWebCategoryApi,
+  createWebRankingApi,
   createWebTagApi,
   getErrorMessage,
   shouldRetryQuery,
@@ -108,7 +112,11 @@ export const adminMultipartApi = createAdminMultipartUploadApi(adminHttp);
 export const adminDanmakuApi = createAdminDanmakuApi(adminHttp);
 export const adminReviewApi = createAdminReviewApi(adminHttp);
 export const adminCommentApi = createAdminCommentApi(adminHttp);
+export const adminSearchApi = createAdminSearchApi(adminHttp);
+export const adminRankingApi = createAdminRankingApi(adminHttp);
+export const adminStatsApi = createAdminStatsApi(adminHttp);
 export const publicCategoryApi = createWebCategoryApi(adminHttp);
+export const publicRankingApi = createWebRankingApi(adminHttp);
 export const publicTagApi = createWebTagApi(adminHttp);
 
 let bootstrapPromise: Promise<void> | null = null;
