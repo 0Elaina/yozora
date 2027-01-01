@@ -6,9 +6,12 @@ import {
   createAdminAnimeSyncApi,
   createAdminAuthApi,
   createAdminCategoryApi,
+  createAdminCommentApi,
+  createAdminDanmakuApi,
   createAdminEpisodeApi,
   createAdminEpisodeVideoApi,
   createAdminMultipartUploadApi,
+  createAdminReviewApi,
   createAdminTagApi,
   createAdminUserApi,
   createAuthStore,
@@ -102,6 +105,9 @@ export const adminAnimeSyncApi = createAdminAnimeSyncApi(adminHttp);
 export const adminEpisodeApi = createAdminEpisodeApi(adminHttp);
 export const adminEpisodeVideoApi = createAdminEpisodeVideoApi(adminHttp);
 export const adminMultipartApi = createAdminMultipartUploadApi(adminHttp);
+export const adminDanmakuApi = createAdminDanmakuApi(adminHttp);
+export const adminReviewApi = createAdminReviewApi(adminHttp);
+export const adminCommentApi = createAdminCommentApi(adminHttp);
 export const publicCategoryApi = createWebCategoryApi(adminHttp);
 export const publicTagApi = createWebTagApi(adminHttp);
 
