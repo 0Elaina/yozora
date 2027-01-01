@@ -46,13 +46,14 @@ export interface AnimesToolbarProps {
   year: number | undefined;
   selectedCount: number;
   submitting: boolean;
-  onSearch: (keyword: string, year: number | null) => void;
   onFilterChange: (patch: {
+    keyword?: string | null;
     categoryId?: string | null;
     publishStatus?: PublishStatus | null;
     broadcastStatus?: BroadcastStatus | null;
     region?: AnimeRegion | null;
     season?: AnimeSeason | null;
+    year?: number | null;
   }) => void;
   onReset: () => void;
   onBatchPublishStatus: (status: ManageablePublishStatus) => void;
@@ -72,7 +73,6 @@ export function AnimesToolbar({
   year,
   selectedCount,
   submitting,
-  onSearch,
   onFilterChange,
   onReset,
   onBatchPublishStatus,
@@ -90,10 +90,16 @@ export function AnimesToolbar({
     setYearInput(year ? String(year) : "");
   }, [year]);
 
-  const submitSearch = (nextKeyword: string, rawYear: string) => {
-    const trimmedYear = rawYear.trim();
+  const handleKeywordSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    onFilterChange({ keyword: keywordInput.trim() || null });
+  };
+
+  const handleYearSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmedYear = yearInput.trim();
     if (!trimmedYear) {
-      onSearch(nextKeyword, null);
+      onFilterChange({ year: null });
       return;
     }
     if (!/^\d{4}$/.test(trimmedYear)) {
@@ -105,12 +111,7 @@ export function AnimesToolbar({
       toast.error(`年份须在 ${ANIME_YEAR_MIN}~${ANIME_YEAR_MAX} 之间`);
       return;
     }
-    onSearch(nextKeyword, parsedYear);
-  };
-
-  const handleSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    submitSearch(keywordInput, yearInput);
+    onFilterChange({ year: parsedYear });
   };
 
   const hasFilters = Boolean(
@@ -158,7 +159,7 @@ export function AnimesToolbar({
             label: `${year} 年`,
             onRemove: () => {
               setYearInput("");
-              onSearch(keywordInput, null);
+              onFilterChange({ year: null });
             },
           },
         ]
@@ -288,7 +289,7 @@ export function AnimesToolbar({
             </SelectContent>
           </Select>
 
-          <form onSubmit={handleSubmit} className="flex items-center gap-2">
+          <form onSubmit={handleYearSubmit} className="flex items-center gap-2">
             <Input
               value={yearInput}
               onChange={(event) => setYearInput(event.target.value)}
@@ -306,7 +307,7 @@ export function AnimesToolbar({
       }
     >
       <form
-        onSubmit={handleSubmit}
+        onSubmit={handleKeywordSubmit}
         className="flex min-w-60 flex-1 items-center gap-2 sm:max-w-sm"
       >
         <div className="relative flex-1">

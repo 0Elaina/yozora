@@ -309,7 +309,9 @@ export function EpisodeVideosSheet({
         description={
           pendingConfirm?.kind === "clearActive"
             ? "解绑后 C 端将暂时无法播放该分集；原生效版本会保留在冷却期内，可随时重新设为生效。"
-            : "废弃后将触发后台异步清理该版本的原片与公开桶 HLS 文件，操作不可撤销。"
+            : pendingConfirm?.kind === "delete"
+              ? `确认废弃视频版本 #${pendingConfirm.videoId}？操作后将触发后台异步清理该版本的原片与公开桶 HLS 文件，不可撤销。`
+              : undefined
         }
         confirmLabel={
           pendingConfirm?.kind === "clearActive" ? "确认解绑" : "确认废弃"

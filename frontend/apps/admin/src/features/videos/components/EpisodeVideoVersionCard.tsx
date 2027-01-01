@@ -106,6 +106,7 @@ export function EpisodeVideoVersionCard({
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/55 pt-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-muted-foreground">
+          <span className="select-all text-foreground/75">#{version.id}</span>
           <span>{timeLabel}</span>
           {version.replacedAt && !version.active && (
             <span>替换于 {formatDateTime(version.replacedAt)}</span>

@@ -88,6 +88,9 @@ export function RankingPreviewCard() {
   });
 
   const lastManualEvict = evictMutation.data;
+  const isSwitching = rankingQuery.isPlaceholderData;
+  const displayedType = rankingQuery.data?.type ?? rankingType;
+  const displayedCategoryId = rankingQuery.data?.categoryId ?? null;
   const items = rankingQuery.isError ? [] : (rankingQuery.data?.items ?? []);
 
   return (
@@ -186,7 +189,7 @@ export function RankingPreviewCard() {
             </SelectContent>
           </Select>
 
-          {rankingQuery.data?.updatedAt && (
+          {!isSwitching && rankingQuery.data?.updatedAt && (
             <span className="hidden font-mono text-xs text-muted-foreground sm:inline">
               快照：{formatDateTime(rankingQuery.data.updatedAt)}
             </span>
@@ -196,7 +199,7 @@ export function RankingPreviewCard() {
 
       <div className="min-h-[320px]">
         <motion.div
-          key={`${rankingType}-${categoryId ?? "all"}`}
+          key={`${displayedType}-${displayedCategoryId ?? "all"}`}
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
@@ -230,8 +233,10 @@ export function RankingPreviewCard() {
           ) : (
             <div
               className={cn(
-                "divide-y divide-border/60 rounded-xl border border-border/75",
-                rankingQuery.isFetching && "opacity-65 transition-opacity",
+                "divide-y divide-border/60 rounded-xl border border-border/75 transition-opacity",
+                isSwitching
+                  ? "pointer-events-none opacity-50"
+                  : rankingQuery.isFetching && "opacity-65",
               )}
             >
               {items.map((item) => (
@@ -276,14 +281,15 @@ export function RankingPreviewCard() {
                   </div>
 
                   <div className="flex shrink-0 items-center gap-4 font-mono text-sm">
-                    {item.averageScore !== null && rankingType !== "SCORE" && (
-                      <span className="hidden items-center gap-1 text-amber-600 sm:inline-flex dark:text-amber-400">
-                        <Star className="size-3.5 fill-current" />
-                        {item.averageScore.toFixed(1)}
-                      </span>
-                    )}
+                    {item.averageScore !== null &&
+                      displayedType !== "SCORE" && (
+                        <span className="hidden items-center gap-1 text-amber-600 sm:inline-flex dark:text-amber-400">
+                          <Star className="size-3.5 fill-current" />
+                          {item.averageScore.toFixed(1)}
+                        </span>
+                      )}
                     <span className="font-medium text-foreground">
-                      {formatRankingMetric(item, rankingType)}
+                      {formatRankingMetric(item, displayedType)}
                     </span>
                   </div>
                 </Link>

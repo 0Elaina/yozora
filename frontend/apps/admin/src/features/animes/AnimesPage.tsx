@@ -421,9 +421,6 @@ export function AnimesPage() {
         year={year}
         selectedCount={selectedItems.length}
         submitting={actionMutation.isPending}
-        onSearch={(nextKeyword, nextYear) =>
-          updateQuery({ keyword: nextKeyword, year: nextYear, page: 1 })
-        }
         onFilterChange={(patch) => updateQuery({ ...patch, page: 1 })}
         onReset={() =>
           updateQuery({

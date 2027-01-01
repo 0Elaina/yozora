@@ -176,6 +176,9 @@ export function RankingsPage() {
     setSearchParams(next);
   };
 
+  const isSwitching = rankingQuery.isPlaceholderData;
+  const displayedType = rankingQuery.data?.type ?? type;
+  const displayedCategoryId = rankingQuery.data?.categoryId ?? null;
   const items = rankingQuery.isError ? [] : (rankingQuery.data?.items ?? []);
   const topThree = items.slice(0, 3);
   const restItems = items.slice(3);
@@ -185,11 +188,13 @@ export function RankingsPage() {
       <div className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h1 className="font-display text-2xl font-semibold">排行榜</h1>
-          {rankingQuery.data?.updatedAt && !rankingQuery.isError && (
-            <span className="font-mono text-xs text-muted-foreground">
-              更新于 {formatDateTime(rankingQuery.data.updatedAt)}
-            </span>
-          )}
+          {!isSwitching &&
+            rankingQuery.data?.updatedAt &&
+            !rankingQuery.isError && (
+              <span className="font-mono text-xs text-muted-foreground">
+                更新于 {formatDateTime(rankingQuery.data.updatedAt)}
+              </span>
+            )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -296,16 +301,18 @@ export function RankingsPage() {
         />
       ) : (
         <TabPanelTransition
-          transitionKey={`${type}-${categoryId ?? "all"}`}
+          transitionKey={`${displayedType}-${displayedCategoryId ?? "all"}`}
           className={cn(
-            "space-y-6",
-            rankingQuery.isFetching && "opacity-65 transition-opacity",
+            "space-y-6 transition-opacity",
+            isSwitching
+              ? "pointer-events-none opacity-50"
+              : rankingQuery.isFetching && "opacity-65",
           )}
         >
           <StaggerGrid className="grid gap-4 lg:grid-cols-3">
             {topThree.map((item) => (
               <StaggerItem key={item.id}>
-                <PodiumCard item={item} type={type} />
+                <PodiumCard item={item} type={displayedType} />
               </StaggerItem>
             ))}
           </StaggerGrid>
@@ -351,13 +358,14 @@ export function RankingsPage() {
                   </div>
 
                   <div className="flex shrink-0 items-center gap-4 text-right font-mono text-[13px]">
-                    {item.averageScore !== null && type !== "SCORE" && (
-                      <span className="hidden text-amber-500 sm:inline dark:text-amber-300">
-                        {item.averageScore.toFixed(1)} 分
-                      </span>
-                    )}
+                    {item.averageScore !== null &&
+                      displayedType !== "SCORE" && (
+                        <span className="hidden text-amber-500 sm:inline dark:text-amber-300">
+                          {item.averageScore.toFixed(1)} 分
+                        </span>
+                      )}
                     <span className="font-semibold text-foreground">
-                      {getMetricLabel(item, type)}
+                      {getMetricLabel(item, displayedType)}
                     </span>
                   </div>
                 </Link>
