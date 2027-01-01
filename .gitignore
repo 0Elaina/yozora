@@ -1,6 +1,9 @@
 # AI 协作指令文件（不入业务仓库）
 AGENTS.md
 
+# 本地临时目录
+/temp/
+
 # 操作系统与编辑器通用忽略
 .DS_Store
 Thumbs.db
