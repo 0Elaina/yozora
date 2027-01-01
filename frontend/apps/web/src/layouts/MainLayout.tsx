@@ -25,18 +25,9 @@ import {
 import { Skeleton } from "@yozora/ui/components/skeleton";
 import { ThemeToggle } from "@yozora/ui/components/theme-provider";
 import { cn } from "@yozora/ui/lib/utils";
-import {
-  ArrowRight,
-  Bookmark,
-  History,
-  LogOut,
-  Menu,
-  Search,
-  User,
-  X,
-} from "lucide-react";
+import { Bookmark, History, LogOut, Menu, Search, User } from "lucide-react";
 import { motion } from "motion/react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import {
@@ -45,6 +36,7 @@ import {
   webAuthStore,
   webQueryClient,
 } from "@/lib/client";
+import { HeaderSearchBox } from "./HeaderSearchBox";
 
 const NAV_ITEMS = [
   { to: "/", label: "首页", end: true },
@@ -61,27 +53,12 @@ export function MainLayout() {
   const [keyword, setKeyword] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) {
-        return;
-      }
-      const tag = (event.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
-      event.preventDefault();
-      searchInputRef.current?.focus();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   const logoutMutation = useMutation({
@@ -174,50 +151,8 @@ export function MainLayout() {
             </nav>
           </div>
 
-          {/* 中区：与顶栏等高协调的液态玻璃搜索胶囊 */}
-          <form
-            onSubmit={handleSearch}
-            className="mx-auto hidden max-w-lg flex-1 md:flex"
-          >
-            <div className="yozora-liquid-glass yozora-liquid-glass-interactive group relative flex h-10 w-full items-center rounded-full px-4">
-              <Search className="mr-2.5 size-4 shrink-0 text-muted-foreground transition-colors group-focus-within:text-primary" />
-              <input
-                ref={searchInputRef}
-                type="search"
-                value={keyword}
-                onChange={(event) => setKeyword(event.target.value)}
-                placeholder="搜索番剧"
-                aria-label="搜索番剧"
-                className="h-full w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground/75 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
-              />
-              {keyword ? (
-                <div className="ml-2 flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    aria-label="清空搜索"
-                    onClick={() => {
-                      setKeyword("");
-                      searchInputRef.current?.focus();
-                    }}
-                    className="flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                  <button
-                    type="submit"
-                    aria-label="提交搜索"
-                    className="flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105"
-                  >
-                    <ArrowRight className="size-3.5" />
-                  </button>
-                </div>
-              ) : (
-                <kbd className="pointer-events-none ml-2.5 hidden h-5 min-w-5 shrink-0 items-center justify-center rounded border border-foreground/12 bg-foreground/5 px-1.5 font-mono text-[11px] text-muted-foreground/75 sm:inline-flex">
-                  /
-                </kbd>
-              )}
-            </div>
-          </form>
+          {/* 中区：液态玻璃实时联想搜索胶囊 */}
+          <HeaderSearchBox />
 
           {/* 右区：主题切换 + 账号入口 */}
           <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">

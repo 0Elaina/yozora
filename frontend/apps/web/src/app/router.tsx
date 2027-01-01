@@ -3,11 +3,14 @@ import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { OAuthCallbackPage } from "@/features/auth/OAuthCallbackPage";
 import { RegisterPage } from "@/features/auth/RegisterPage";
+import { CalendarPage } from "@/features/calendar/CalendarPage";
+import { CatalogPage } from "@/features/catalog/CatalogPage";
+import { HomePage } from "@/features/home/HomePage";
 import {
-  WebHomePlaceholder,
   WebModulePlaceholder,
   WebNotFoundPage,
 } from "@/features/placeholder/WebPlaceholderPage";
+import { RankingsPage } from "@/features/rankings/RankingsPage";
 import { ProfilePage } from "@/features/user/ProfilePage";
 import { SecurityPage } from "@/features/user/SecurityPage";
 import { UserCenterLayout } from "@/features/user/UserCenterLayout";
@@ -30,10 +33,14 @@ export const webRouter = createBrowserRouter([
   {
     element: <MainLayout />,
     children: [
-      { index: true, element: <WebHomePlaceholder /> },
-      { path: "/animes", element: <WebModulePlaceholder title="番剧" /> },
-      { path: "/calendar", element: <WebModulePlaceholder title="时间表" /> },
-      { path: "/rankings", element: <WebModulePlaceholder title="排行榜" /> },
+      { index: true, element: <HomePage /> },
+      { path: "/animes", element: <CatalogPage /> },
+      {
+        path: "/animes/:animeId",
+        element: <WebModulePlaceholder title="番剧详情" />,
+      },
+      { path: "/calendar", element: <CalendarPage /> },
+      { path: "/rankings", element: <RankingsPage /> },
       {
         element: <RequireUserAuth />,
         children: [
