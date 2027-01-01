@@ -241,7 +241,7 @@ export const YozoraVideoPlayer = forwardRef<
       theme: resolvedThemeRef.current,
       maxLength: DANMAKU_CONTENT_MAX_LENGTH,
       lockTime: 2,
-      speed: 6,
+      speed: 5,
       margin: [10, "25%"],
       opacity: 0.9,
       fontSize: 24,

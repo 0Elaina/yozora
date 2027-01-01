@@ -172,13 +172,58 @@ div.yozora-art-player .artplayer-plugin-danmuku .apd-style-panel-inner {
 
 div.yozora-player-shell .artplayer-plugin-danmuku .apd-slider-progress,
 div.yozora-art-player .artplayer-plugin-danmuku .apd-slider-progress {
-  background: linear-gradient(90deg, var(--primary), var(--starlight));
+  background: var(--primary);
 }
 
 div.yozora-player-shell .artplayer-plugin-danmuku .apd-slider-dot,
 div.yozora-art-player .artplayer-plugin-danmuku .apd-slider-dot {
   background-color: #fff;
   box-shadow: 0 0 0 2px color-mix(in oklch, var(--primary) 65%, transparent);
+}
+
+/* 覆盖插件 SVG 内联写死的 #00AEEC 与选中态 #00a1d6（含勾选框、弹幕开关蓝勾、屏蔽与模式选中） */
+div.yozora-player-shell .artplayer-plugin-danmuku path[fill="#00AEEC" i],
+div.yozora-art-player .artplayer-plugin-danmuku path[fill="#00AEEC" i] {
+  fill: var(--primary);
+}
+
+div.yozora-player-shell [data-danmuku-mode="0"] .apd-style-mode [data-mode="0"],
+div.yozora-player-shell [data-danmuku-mode="1"] .apd-style-mode [data-mode="1"],
+div.yozora-player-shell [data-danmuku-mode="2"] .apd-style-mode [data-mode="2"],
+div.yozora-art-player[data-danmuku-mode="0"] .apd-style-mode [data-mode="0"],
+div.yozora-art-player[data-danmuku-mode="1"] .apd-style-mode [data-mode="1"],
+div.yozora-art-player[data-danmuku-mode="2"] .apd-style-mode [data-mode="2"] {
+  color: var(--primary);
+}
+
+div.yozora-player-shell
+  [data-danmuku-mode="0"]
+  .apd-style-mode
+  [data-mode="0"]
+  path,
+div.yozora-player-shell
+  [data-danmuku-mode="1"]
+  .apd-style-mode
+  [data-mode="1"]
+  path,
+div.yozora-player-shell
+  [data-danmuku-mode="2"]
+  .apd-style-mode
+  [data-mode="2"]
+  path,
+div.yozora-art-player[data-danmuku-mode="0"]
+  .apd-style-mode
+  [data-mode="0"]
+  path,
+div.yozora-art-player[data-danmuku-mode="1"]
+  .apd-style-mode
+  [data-mode="1"]
+  path,
+div.yozora-art-player[data-danmuku-mode="2"]
+  .apd-style-mode
+  [data-mode="2"]
+  path {
+  fill: var(--primary);
 }
 
 div.yozora-player-shell .artplayer-plugin-danmuku .apd-modes .apd-mode:hover,
