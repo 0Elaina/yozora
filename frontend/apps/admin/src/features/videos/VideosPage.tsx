@@ -9,7 +9,6 @@ import {
 } from "@yozora/shared";
 import { Badge } from "@yozora/ui/components/badge";
 import { Button } from "@yozora/ui/components/button";
-import { Input } from "@yozora/ui/components/input";
 import {
   Select,
   SelectContent,
@@ -17,16 +16,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@yozora/ui/components/select";
-import { RefreshCw, RotateCcw, Search } from "lucide-react";
-import {
-  type FormEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { RefreshCw, RotateCcw } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
+import { AnimeCombobox } from "@/components/AnimeCombobox";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataTable } from "@/components/DataTable";
 import { adminEpisodeVideoApi, adminQueryClient } from "@/lib/client";
@@ -70,16 +64,11 @@ export function VideosPage() {
   const animeId = parsePositiveId(searchParams.get("animeId"));
   const episodeId = parsePositiveId(searchParams.get("episodeId"));
 
-  const [animeIdInput, setAnimeIdInput] = useState(animeId ?? "");
   const [sheetTarget, setSheetTarget] = useState<EpisodeVideoTarget | null>(
     null,
   );
   const [pendingDelete, setPendingDelete] =
     useState<AdminEpisodeVideoSummary | null>(null);
-
-  useEffect(() => {
-    setAnimeIdInput(animeId ?? "");
-  }, [animeId]);
 
   const updateQuery = (patch: {
     page?: number;
@@ -166,22 +155,7 @@ export function VideosPage() {
   const hasFilters = Boolean(status || animeId || episodeId);
   const isBusy = retryMutation.isPending || deleteMutation.isPending;
 
-  const handleFilterSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmed = animeIdInput.trim();
-    if (!trimmed) {
-      updateQuery({ animeId: null, page: 1 });
-      return;
-    }
-    if (!/^[1-9]\d*$/.test(trimmed)) {
-      toast.error("番剧 ID 须为正整数");
-      return;
-    }
-    updateQuery({ animeId: trimmed, page: 1 });
-  };
-
   const handleResetFilters = () => {
-    setAnimeIdInput("");
     updateQuery({ status: null, animeId: null, episodeId: null, page: 1 });
   };
 
@@ -268,20 +242,13 @@ export function VideosPage() {
           </SelectContent>
         </Select>
 
-        <form onSubmit={handleFilterSubmit} className="flex items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={animeIdInput}
-              onChange={(event) => setAnimeIdInput(event.target.value)}
-              placeholder="按番剧 ID 筛选"
-              className="w-52 pl-9 font-mono text-xs"
-            />
-          </div>
-          <Button type="submit" variant="secondary" size="sm">
-            筛选
-          </Button>
-        </form>
+        <AnimeCombobox
+          value={animeId}
+          onChange={(nextAnimeId) =>
+            updateQuery({ animeId: nextAnimeId, episodeId: null, page: 1 })
+          }
+          className="w-64"
+        />
 
         {hasFilters && (
           <Button
