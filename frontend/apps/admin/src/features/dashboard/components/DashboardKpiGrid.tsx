@@ -52,7 +52,7 @@ function KpiCardShell({
         delay: index * 0.04,
         ease: [0.22, 1, 0.36, 1],
       }}
-      className="flex flex-col justify-between rounded-2xl border border-border/65 bg-card p-6 transition-colors hover:border-primary/35"
+      className="admin-card admin-card-interactive flex flex-col justify-between rounded-2xl p-6"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">

@@ -55,7 +55,7 @@ export function AdminFilterBar({
               variant={expanded || advancedCount > 0 ? "secondary" : "outline"}
               onClick={() => setExpanded((prev) => !prev)}
               className={cn(
-                "h-9 gap-1.5 rounded-lg px-3 text-[13px]",
+                "h-9 gap-1.5 rounded-lg bg-card px-3 text-sm",
                 advancedCount > 0 &&
                   "border border-primary/35 bg-primary/10 text-primary hover:bg-primary/15",
               )}
@@ -74,7 +74,7 @@ export function AdminFilterBar({
               variant="ghost"
               size="sm"
               onClick={onReset}
-              className="h-9 px-2.5 text-[13px] text-muted-foreground hover:text-foreground"
+              className="h-9 px-2.5 text-sm text-muted-foreground hover:text-foreground"
             >
               <RotateCcw className="mr-1.5 size-3.5" />
               重置
@@ -108,9 +108,7 @@ export function AdminFilterBar({
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             className="overflow-hidden"
           >
-            <div className="rounded-xl border border-border/70 bg-muted/25 p-4">
-              {advancedFilters}
-            </div>
+            <div className="admin-card rounded-2xl p-4">{advancedFilters}</div>
           </motion.div>
         )}
       </AnimatePresence>

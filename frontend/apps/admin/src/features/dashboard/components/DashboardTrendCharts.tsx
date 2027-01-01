@@ -121,7 +121,7 @@ export function DashboardTrendCharts({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.26, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-          className="rounded-2xl border border-border/65 bg-card p-6"
+          className="admin-card rounded-2xl p-6"
         >
           <div className="mb-5 flex items-baseline justify-between gap-2">
             <h3 className="text-sm font-semibold">每日新增用户</h3>
@@ -212,7 +212,7 @@ export function DashboardTrendCharts({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.26, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-          className="rounded-2xl border border-border/65 bg-card p-6"
+          className="admin-card rounded-2xl p-6"
         >
           <div className="mb-5 flex items-baseline justify-between gap-2">
             <h3 className="text-sm font-semibold">每日社区互动</h3>

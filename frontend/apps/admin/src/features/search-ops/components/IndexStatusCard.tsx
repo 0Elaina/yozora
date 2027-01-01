@@ -100,7 +100,7 @@ export function IndexStatusCard({
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-        className="space-y-5 rounded-2xl border border-border/65 bg-card p-6"
+        className="admin-card space-y-5 rounded-2xl p-6"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">

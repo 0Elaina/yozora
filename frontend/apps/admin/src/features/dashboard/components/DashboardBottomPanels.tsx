@@ -33,7 +33,7 @@ export function DashboardBottomPanels({
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.26, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-        className="flex flex-col justify-between rounded-2xl border border-border/65 bg-card p-6 lg:col-span-5"
+        className="admin-card flex flex-col justify-between rounded-2xl p-6 lg:col-span-5"
       >
         <div className="space-y-5">
           <div className="flex items-center justify-between gap-2">
@@ -115,7 +115,7 @@ export function DashboardBottomPanels({
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.26, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
-        className="rounded-2xl border border-border/65 bg-card p-6 lg:col-span-7"
+        className="admin-card rounded-2xl p-6 lg:col-span-7"
       >
         <div className="mb-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
