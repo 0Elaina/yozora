@@ -15,7 +15,7 @@ interface DeleteDanmakuVars {
   bucket: string;
 }
 
-/** 播放页弹幕发送回写与删除本人弹幕的缓存同步 Hook */
+/** 播放页弹幕发送回写、跨会话重拉与本人弹幕删除的缓存同步 Hook */
 export function useEpisodeDanmakuCache(
   animeId: string | undefined,
   accountId: string | null,
@@ -23,21 +23,38 @@ export function useEpisodeDanmakuCache(
   const queryClient = useQueryClient();
 
   const onDanmakuSent = useCallback(
-    (targetEpisodeId: string, created: PublicDanmakuItem) => {
-      const bucket = accountId ?? "guest";
+    (
+      targetEpisodeId: string,
+      created: PublicDanmakuItem,
+      senderAccountId: string,
+    ) => {
       queryClient.setQueryData<PublicDanmakuItem[]>(
-        ["web", "danmakus", targetEpisodeId, bucket],
+        ["web", "danmakus", targetEpisodeId, senderAccountId],
         (prev) => insertDanmakuSorted(prev ?? [], created),
       );
       if (animeId) {
         queryClient.setQueryData<AnimeInteractionOverview>(
-          ["web", "interaction", "overview", animeId, bucket],
+          ["web", "interaction", "overview", animeId, senderAccountId],
           (prev) =>
             prev ? { ...prev, danmakuCount: prev.danmakuCount + 1 } : prev,
         );
       }
     },
-    [accountId, animeId, queryClient],
+    [animeId, queryClient],
+  );
+
+  const onDanmakuSessionMismatch = useCallback(
+    (targetEpisodeId: string) => {
+      void queryClient.invalidateQueries({
+        queryKey: ["web", "danmakus", targetEpisodeId],
+      });
+      if (animeId) {
+        void queryClient.invalidateQueries({
+          queryKey: ["web", "interaction", "overview", animeId],
+        });
+      }
+    },
+    [animeId, queryClient],
   );
 
   const deleteMutation = useMutation({
@@ -64,6 +81,7 @@ export function useEpisodeDanmakuCache(
 
   return {
     onDanmakuSent,
+    onDanmakuSessionMismatch,
     deleteDanmaku: (
       danmakuId: string,
       episodeId: string,

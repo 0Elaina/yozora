@@ -33,6 +33,19 @@ interface PendingReport {
   force: boolean;
 }
 
+/** 每次分集播放独享的状态包，避免上一集迟到响应干扰下一集队列 */
+interface EpisodeProgressTracker {
+  readonly episodeId: string;
+  readonly accountId: string;
+  readonly sessionEpoch: number;
+  hasActivity: boolean;
+  latestSeconds: number;
+  lastConfirmedSeconds: number | null;
+  lastAttemptAt: number;
+  inFlight: boolean;
+  pending: PendingReport | null;
+}
+
 function isMatchingActiveSession(
   targetAccountId: string,
   targetEpoch: number,
@@ -45,7 +58,7 @@ function isMatchingActiveSession(
   );
 }
 
-/** 分集观看进度节流上报与收尾落库 Hook（带会话纪元围栏、在途合并与时间戳防回退） */
+/** 分集观看进度节流上报与收尾落库 Hook（按分集隔离队列、会话纪元围栏与时间戳防回退） */
 export function useWatchProgressReporter({
   episodeId,
   accountId,
@@ -53,15 +66,7 @@ export function useWatchProgressReporter({
   durationSeconds,
 }: UseWatchProgressReporterOptions): WatchProgressReporter {
   const queryClient = useQueryClient();
-
-  const sessionEpochRef = useRef(webAuthStore.getState().sessionEpoch);
-  const activeEpisodeRef = useRef<string | undefined>(episodeId);
-  const hasActivityRef = useRef(false);
-  const latestSecondsRef = useRef(0);
-  const lastConfirmedSecondsRef = useRef<number | null>(null);
-  const lastAttemptAtRef = useRef(0);
-  const inFlightRef = useRef(false);
-  const pendingRef = useRef<PendingReport | null>(null);
+  const trackerRef = useRef<EpisodeProgressTracker | null>(null);
 
   const syncProgressCaches = useCallback(
     (
@@ -122,67 +127,50 @@ export function useWatchProgressReporter({
     [queryClient],
   );
 
-  const dispatchProgress = useCallback(
-    (
-      targetEpisodeId: string,
-      targetAccountId: string,
-      targetEpoch: number,
-      seconds: number,
-      force: boolean,
-    ) => {
-      if (!isMatchingActiveSession(targetAccountId, targetEpoch)) return;
+  const dispatchOnTracker = useCallback(
+    (tracker: EpisodeProgressTracker, seconds: number, force: boolean) => {
+      if (!isMatchingActiveSession(tracker.accountId, tracker.sessionEpoch)) {
+        return;
+      }
 
       const normalized = Math.max(0, Math.floor(seconds));
       if (
         !force &&
-        lastConfirmedSecondsRef.current !== null &&
-        normalized === lastConfirmedSecondsRef.current
+        tracker.lastConfirmedSeconds !== null &&
+        normalized === tracker.lastConfirmedSeconds
       ) {
         return;
       }
 
-      if (inFlightRef.current) {
-        pendingRef.current = {
+      if (tracker.inFlight) {
+        tracker.pending = {
           seconds: normalized,
-          force: force || Boolean(pendingRef.current?.force),
+          force: force || Boolean(tracker.pending?.force),
         };
         return;
       }
 
-      lastAttemptAtRef.current = Date.now();
-      inFlightRef.current = true;
+      tracker.lastAttemptAt = Date.now();
+      tracker.inFlight = true;
 
       void webWatchApi
-        .reportProgress(targetEpisodeId, normalized)
+        .reportProgress(tracker.episodeId, normalized)
         .then((saved) => {
-          if (
-            activeEpisodeRef.current === targetEpisodeId &&
-            sessionEpochRef.current === targetEpoch
-          ) {
-            lastConfirmedSecondsRef.current = saved.progressSeconds;
-          }
-          syncProgressCaches(saved, targetAccountId, targetEpoch);
+          tracker.lastConfirmedSeconds = saved.progressSeconds;
+          syncProgressCaches(saved, tracker.accountId, tracker.sessionEpoch);
         })
         .catch(() => {
-          // 心跳或收尾网络失败时不写入确认秒数，后续心跳或收尾会自动重试
+          // 失败时不写入已确认秒数，后续心跳或切集收尾会自动重试
         })
         .finally(() => {
-          inFlightRef.current = false;
-          const queued = pendingRef.current;
-          pendingRef.current = null;
+          tracker.inFlight = false;
+          const queued = tracker.pending;
+          tracker.pending = null;
           if (
             queued &&
-            activeEpisodeRef.current === targetEpisodeId &&
-            sessionEpochRef.current === targetEpoch &&
-            isMatchingActiveSession(targetAccountId, targetEpoch)
+            isMatchingActiveSession(tracker.accountId, tracker.sessionEpoch)
           ) {
-            dispatchProgress(
-              targetEpisodeId,
-              targetAccountId,
-              targetEpoch,
-              queued.seconds,
-              queued.force,
-            );
+            dispatchOnTracker(tracker, queued.seconds, queued.force);
           }
         });
     },
@@ -190,39 +178,34 @@ export function useWatchProgressReporter({
   );
 
   const markUserActivity = useCallback((currentTimeSeconds: number) => {
-    if (!Number.isFinite(currentTimeSeconds)) return;
-    latestSecondsRef.current = Math.max(0, Math.floor(currentTimeSeconds));
-    hasActivityRef.current = true;
+    const tracker = trackerRef.current;
+    if (!tracker || !Number.isFinite(currentTimeSeconds)) return;
+    tracker.latestSeconds = Math.max(0, Math.floor(currentTimeSeconds));
+    tracker.hasActivity = true;
   }, []);
 
   const reportTick = useCallback(
     (currentTimeSeconds: number) => {
-      if (!enabled || !episodeId || !accountId) return;
-      if (!Number.isFinite(currentTimeSeconds)) return;
+      const tracker = trackerRef.current;
+      if (!tracker || !Number.isFinite(currentTimeSeconds)) return;
 
       const sec = Math.max(0, Math.floor(currentTimeSeconds));
-      latestSecondsRef.current = sec;
+      tracker.latestSeconds = sec;
       // 仅在真实播放或用户主动跳转开启活动标记后才心跳上报，避免自动恢复断点误写历史
-      if (!hasActivityRef.current || sec < 1) return;
+      if (!tracker.hasActivity || sec < 1) return;
 
       const now = Date.now();
-      const elapsed = now - lastAttemptAtRef.current;
+      const elapsed = now - tracker.lastAttemptAt;
       const delta =
-        lastConfirmedSecondsRef.current === null
+        tracker.lastConfirmedSeconds === null
           ? sec
-          : Math.abs(sec - lastConfirmedSecondsRef.current);
+          : Math.abs(sec - tracker.lastConfirmedSeconds);
 
       if (elapsed >= HEARTBEAT_INTERVAL_MS && delta >= MIN_DELTA_SECONDS) {
-        dispatchProgress(
-          episodeId,
-          accountId,
-          sessionEpochRef.current,
-          sec,
-          false,
-        );
+        dispatchOnTracker(tracker, sec, false);
       }
     },
-    [accountId, dispatchProgress, enabled, episodeId],
+    [dispatchOnTracker],
   );
 
   const flush = useCallback(
@@ -230,92 +213,85 @@ export function useWatchProgressReporter({
       currentTimeSeconds?: number,
       options?: { force?: boolean; markCompleted?: boolean },
     ) => {
-      if (!enabled || !episodeId || !accountId) return;
+      const tracker = trackerRef.current;
+      if (!tracker) return;
+
       if (
         currentTimeSeconds !== undefined &&
         Number.isFinite(currentTimeSeconds)
       ) {
-        latestSecondsRef.current = Math.max(0, Math.floor(currentTimeSeconds));
+        tracker.latestSeconds = Math.max(0, Math.floor(currentTimeSeconds));
       }
 
       const targetSeconds = options?.markCompleted
-        ? Math.max(latestSecondsRef.current, durationSeconds)
-        : latestSecondsRef.current;
+        ? Math.max(tracker.latestSeconds, durationSeconds)
+        : tracker.latestSeconds;
 
       if (options?.markCompleted && targetSeconds > 0) {
-        hasActivityRef.current = true;
+        tracker.hasActivity = true;
       }
-      if (!hasActivityRef.current) return;
+      if (!tracker.hasActivity) return;
 
-      dispatchProgress(
-        episodeId,
-        accountId,
-        sessionEpochRef.current,
+      dispatchOnTracker(
+        tracker,
         targetSeconds,
         Boolean(options?.force || options?.markCompleted),
       );
     },
-    [accountId, dispatchProgress, durationSeconds, enabled, episodeId],
+    [dispatchOnTracker, durationSeconds],
   );
 
-  // 页面切后台或关闭前兜底上报一次当前进度
+  // 为当前分集与会话建立独立追踪器；切集或卸载时串行排入原追踪器收尾，跨账号切换直接丢弃
   useEffect(() => {
-    if (!enabled || !episodeId || !accountId) return;
+    if (!enabled || !episodeId || !accountId) {
+      trackerRef.current = null;
+      return;
+    }
+
+    const tracker: EpisodeProgressTracker = {
+      episodeId,
+      accountId,
+      sessionEpoch: webAuthStore.getState().sessionEpoch,
+      hasActivity: false,
+      latestSeconds: 0,
+      lastConfirmedSeconds: null,
+      lastAttemptAt: 0,
+      inFlight: false,
+      pending: null,
+    };
+    trackerRef.current = tracker;
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        flush(undefined, { force: true });
+      if (document.visibilityState === "hidden" && tracker.hasActivity) {
+        dispatchOnTracker(tracker, tracker.latestSeconds, true);
       }
     };
     const handlePageHide = () => {
-      flush(undefined, { force: true });
+      if (tracker.hasActivity) {
+        dispatchOnTracker(tracker, tracker.latestSeconds, true);
+      }
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("pagehide", handlePageHide);
+
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("pagehide", handlePageHide);
-    };
-  }, [accountId, enabled, episodeId, flush]);
 
-  // 切换分集或卸载组件时，先核验会话归属再对上一分集做收尾上报，跨账号切换直接丢弃旧进度
-  useEffect(() => {
-    const capturedEpisodeId = episodeId;
-    const capturedAccountId = accountId;
-    const capturedEnabled = enabled;
-    const capturedEpoch = webAuthStore.getState().sessionEpoch;
-
-    sessionEpochRef.current = capturedEpoch;
-    activeEpisodeRef.current = capturedEpisodeId;
-
-    return () => {
-      if (
-        capturedEnabled &&
-        capturedEpisodeId &&
-        capturedAccountId &&
-        hasActivityRef.current &&
-        latestSecondsRef.current !== lastConfirmedSecondsRef.current &&
-        isMatchingActiveSession(capturedAccountId, capturedEpoch)
-      ) {
-        // 切集清理直接发收尾请求，不阻塞下一集的 inFlight 状态
-        const finalSeconds = Math.max(0, Math.floor(latestSecondsRef.current));
-        void webWatchApi
-          .reportProgress(capturedEpisodeId, finalSeconds)
-          .then((saved) => {
-            syncProgressCaches(saved, capturedAccountId, capturedEpoch);
-          })
-          .catch(() => {});
+      if (trackerRef.current === tracker) {
+        trackerRef.current = null;
       }
 
-      hasActivityRef.current = false;
-      latestSecondsRef.current = 0;
-      lastConfirmedSecondsRef.current = null;
-      lastAttemptAtRef.current = 0;
-      inFlightRef.current = false;
-      pendingRef.current = null;
+      if (
+        tracker.hasActivity &&
+        tracker.latestSeconds !== tracker.lastConfirmedSeconds &&
+        isMatchingActiveSession(tracker.accountId, tracker.sessionEpoch)
+      ) {
+        dispatchOnTracker(tracker, tracker.latestSeconds, true);
+      }
     };
-  }, [accountId, enabled, episodeId, syncProgressCaches]);
+  }, [accountId, dispatchOnTracker, enabled, episodeId]);
 
   return {
     reportTick,

@@ -38,11 +38,11 @@ export function artModeToDanmakuMode(mode: number | undefined): DanmakuMode {
   return "SCROLL";
 }
 
-/** 将服务端弹幕条目转换为 ArtPlayer 渲染项（本人弹幕带描边高亮） */
+/** 将服务端弹幕条目转换为 ArtPlayer 渲染项（本人弹幕带描边高亮；0 时刻映射为 0.001s 避开插件假值回退） */
 export function toArtDanmu(item: PublicDanmakuItem): Danmu {
   return {
     text: item.content,
-    time: item.timeMs / 1000,
+    time: item.timeMs > 0 ? item.timeMs / 1000 : 0.001,
     mode: danmakuModeToArtMode(item.mode),
     color: item.color,
     border: item.mine,

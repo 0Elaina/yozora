@@ -171,8 +171,12 @@ export function WatchPage() {
 
   const { toggleFavorite, isPending: isFavoritePending } =
     useAnimeFavoriteMutation(animeId);
-  const { onDanmakuSent, deleteDanmaku, deletingDanmakuId } =
-    useEpisodeDanmakuCache(animeId, accountId);
+  const {
+    onDanmakuSent,
+    onDanmakuSessionMismatch,
+    deleteDanmaku,
+    deletingDanmakuId,
+  } = useEpisodeDanmakuCache(animeId, accountId);
 
   const episodes = episodesQuery.data ?? [];
   const danmakus = danmakusQuery.data ?? [];
@@ -194,6 +198,9 @@ export function WatchPage() {
       ? (progress?.progressSeconds ?? null)
       : null;
   }, [episodeProgressQuery.data]);
+  const isResumeResolved =
+    authStatus !== "hydrating" &&
+    (!isAuthenticated || !episodeProgressQuery.isPending);
 
   const reporter = useWatchProgressReporter({
     episodeId,
@@ -431,6 +438,7 @@ export function WatchPage() {
                 danmakus={danmakus}
                 isAuthenticated={isAuthenticated}
                 initialResumeSeconds={initialResumeSeconds}
+                isResumeResolved={isResumeResolved}
                 autoPlay={shouldAutoPlay}
                 onPlayStart={cancelAutoNextTimer}
                 onTimeTick={reporter.reportTick}
@@ -439,6 +447,7 @@ export function WatchPage() {
                 onSeeked={handleSeeked}
                 onEnded={handleEnded}
                 onDanmakuSent={onDanmakuSent}
+                onDanmakuSessionMismatch={onDanmakuSessionMismatch}
               />
             </Suspense>
           )}

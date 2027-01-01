@@ -8,6 +8,7 @@ import {
 import { Alert, AlertDescription } from "@yozora/ui/components/alert";
 import { Button } from "@yozora/ui/components/button";
 import { useTheme } from "@yozora/ui/components/theme-provider";
+import { cn } from "@yozora/ui/lib/utils";
 import Artplayer from "artplayer";
 import artplayerPluginDanmuku, {
   type Option as DanmukuOption,
@@ -25,7 +26,7 @@ import {
 } from "react";
 import { Link, useLocation } from "react-router";
 import { toast } from "sonner";
-import { webDanmakuApi } from "@/lib/client";
+import { webAuthStore, webDanmakuApi } from "@/lib/client";
 import {
   ARTPLAYER_DANMAKU_COLORS,
   artModeToDanmakuMode,
@@ -44,6 +45,7 @@ export interface YozoraVideoPlayerProps {
   danmakus: readonly PublicDanmakuItem[];
   isAuthenticated: boolean;
   initialResumeSeconds: number | null;
+  isResumeResolved: boolean;
   autoPlay?: boolean;
   onPlayStart?: () => void;
   onTimeTick?: (currentTimeSeconds: number) => void;
@@ -51,7 +53,12 @@ export interface YozoraVideoPlayerProps {
   onPause?: (currentTimeSeconds: number) => void;
   onSeeked?: (currentTimeSeconds: number) => void;
   onEnded?: (currentTimeSeconds: number) => void;
-  onDanmakuSent?: (episodeId: string, created: PublicDanmakuItem) => void;
+  onDanmakuSent?: (
+    episodeId: string,
+    created: PublicDanmakuItem,
+    senderAccountId: string,
+  ) => void;
+  onDanmakuSessionMismatch?: (episodeId: string) => void;
 }
 
 interface HlsLevelLike {
@@ -85,6 +92,7 @@ export const YozoraVideoPlayer = forwardRef<
     danmakus,
     isAuthenticated,
     initialResumeSeconds,
+    isResumeResolved,
     autoPlay = false,
     onPlayStart,
     onTimeTick,
@@ -93,6 +101,7 @@ export const YozoraVideoPlayer = forwardRef<
     onSeeked,
     onEnded,
     onDanmakuSent,
+    onDanmakuSessionMismatch,
   },
   ref,
 ) {
@@ -114,6 +123,7 @@ export const YozoraVideoPlayer = forwardRef<
     onSeeked,
     onEnded,
     onDanmakuSent,
+    onDanmakuSessionMismatch,
   });
   callbacksRef.current = {
     onPlayStart,
@@ -123,6 +133,7 @@ export const YozoraVideoPlayer = forwardRef<
     onSeeked,
     onEnded,
     onDanmakuSent,
+    onDanmakuSessionMismatch,
   };
 
   const isAuthenticatedRef = useRef(isAuthenticated);
@@ -134,6 +145,9 @@ export const YozoraVideoPlayer = forwardRef<
   const autoPlayRef = useRef(autoPlay);
   autoPlayRef.current = autoPlay;
 
+  const isResumeResolvedRef = useRef(isResumeResolved);
+  isResumeResolvedRef.current = isResumeResolved;
+
   const danmakusRef = useRef(danmakus);
   danmakusRef.current = danmakus;
 
@@ -144,30 +158,36 @@ export const YozoraVideoPlayer = forwardRef<
   posterRef.current = posterUrl;
 
   const isReadyRef = useRef(false);
-  const appliedResumeRef = useRef(false);
+  const resumeClosedRef = useRef(false);
+  const autoPlayAttemptedRef = useRef(false);
   const pendingResumeRef = useRef<number | null>(initialResumeSeconds);
-  const userInteractedBeforeResumeRef = useRef(false);
   const lastSyncedSignaturesRef = useRef<string[]>([]);
   const pendingLocalEmittedIdRef = useRef<string | null>(null);
 
   pendingResumeRef.current = initialResumeSeconds;
 
-  const applyInitialResumeIfNeeded = useRef(() => {
+  // 统一收口初始断点恢复与连播自动起播（已开始播放或主动跳转后立即关闭初始定位窗口）
+  const runInitialResumeAndAutoPlay = useRef((resumeSec: number | null) => {
     const art = artRef.current;
-    if (
-      !art ||
-      !isReadyRef.current ||
-      appliedResumeRef.current ||
-      userInteractedBeforeResumeRef.current
-    ) {
-      return;
+    if (!art || !isReadyRef.current) return;
+
+    if (!resumeClosedRef.current && isResumeResolvedRef.current) {
+      resumeClosedRef.current = true;
+      if (resumeSec !== null && resumeSec > 0) {
+        art.currentTime = resumeSec;
+        art.notice.show = `已跳转至上次观看进度 ${formatDuration(resumeSec)}`;
+      }
     }
-    const resumeSec = pendingResumeRef.current;
-    if (resumeSec !== null && resumeSec > 0) {
-      appliedResumeRef.current = true;
-      // Artplayer 的 currentTime 赋值仅更新媒体位置、不触发 seek，且 reportTick 不会自行激活上报
-      art.currentTime = resumeSec;
-      art.notice.show = `已跳转至上次观看进度 ${formatDuration(resumeSec)}`;
+
+    if (
+      autoPlayRef.current &&
+      !autoPlayAttemptedRef.current &&
+      isResumeResolvedRef.current
+    ) {
+      autoPlayAttemptedRef.current = true;
+      void art.play().catch(() => {
+        // 浏览器策略禁止自动播放时保持就绪态，由用户手动点击播放
+      });
     }
   });
 
@@ -178,7 +198,7 @@ export const YozoraVideoPlayer = forwardRef<
         const art = artRef.current;
         if (!art) return;
         const clamped = Math.max(0, seconds);
-        userInteractedBeforeResumeRef.current = true;
+        resumeClosedRef.current = true;
         art.currentTime = clamped;
         callbacksRef.current.onActivity?.(clamped);
         callbacksRef.current.onSeeked?.(clamped);
@@ -197,8 +217,8 @@ export const YozoraVideoPlayer = forwardRef<
     mountEl.replaceChildren();
     setFatalError(null);
     isReadyRef.current = false;
-    appliedResumeRef.current = false;
-    userInteractedBeforeResumeRef.current = false;
+    resumeClosedRef.current = false;
+    autoPlayAttemptedRef.current = false;
     lastSyncedSignaturesRef.current = buildDanmakuSignatures(
       danmakusRef.current,
     );
@@ -226,7 +246,11 @@ export const YozoraVideoPlayer = forwardRef<
       heatmap: false,
       COLOR: ARTPLAYER_DANMAKU_COLORS,
       async beforeEmit(danmu) {
-        if (!isAuthenticatedRef.current) {
+        const sessionAtSend = webAuthStore.getState();
+        const senderAccountId = sessionAtSend.account?.id ?? null;
+        const senderEpoch = sessionAtSend.sessionEpoch;
+
+        if (sessionAtSend.status !== "authenticated" || !senderAccountId) {
           toast.info("请先登录后再发送弹幕");
           return false;
         }
@@ -250,12 +274,34 @@ export const YozoraVideoPlayer = forwardRef<
             color: normalizeDanmakuColor(danmu.color),
             content: validation.text,
           });
-          if (!art || art.isDestroy || artRef.current !== art) {
-            callbacksRef.current.onDanmakuSent?.(episodeId, created);
+
+          const currentSession = webAuthStore.getState();
+          const sameSession =
+            currentSession.status === "authenticated" &&
+            currentSession.account?.id === senderAccountId &&
+            currentSession.sessionEpoch === senderEpoch;
+
+          // 发送期间若退出或切换了账号，不写入当前账号/游客缓存，改为按当前身份重拉列表
+          if (!sameSession) {
+            callbacksRef.current.onDanmakuSessionMismatch?.(episodeId);
             return false;
           }
+
+          if (!art || art.isDestroy || artRef.current !== art) {
+            callbacksRef.current.onDanmakuSent?.(
+              episodeId,
+              created,
+              senderAccountId,
+            );
+            return false;
+          }
+
           pendingLocalEmittedIdRef.current = created.id;
-          callbacksRef.current.onDanmakuSent?.(episodeId, created);
+          callbacksRef.current.onDanmakuSent?.(
+            episodeId,
+            created,
+            senderAccountId,
+          );
           return true;
         } catch (error) {
           toast.error(getErrorMessage(error));
@@ -360,23 +406,17 @@ export const YozoraVideoPlayer = forwardRef<
 
     art.on("ready", () => {
       isReadyRef.current = true;
-      applyInitialResumeIfNeeded.current();
-      if (autoPlayRef.current) {
-        void art.play().catch(() => {
-          // 浏览器策略禁止自动播放时保持就绪态，由用户手动点击播放
-        });
-      }
+      runInitialResumeAndAutoPlay.current(pendingResumeRef.current);
     });
 
     art.on("video:play", () => {
+      // 用户开始真实播放后立即关闭初始断点定位，防止本次播放心跳触发回跳
+      resumeClosedRef.current = true;
       callbacksRef.current.onPlayStart?.();
       callbacksRef.current.onActivity?.(art.currentTime);
     });
 
     art.on("video:timeupdate", () => {
-      if (art.playing && art.currentTime >= 3) {
-        userInteractedBeforeResumeRef.current = true;
-      }
       callbacksRef.current.onTimeTick?.(art.currentTime);
     });
 
@@ -385,7 +425,7 @@ export const YozoraVideoPlayer = forwardRef<
     });
 
     art.on("seek", (targetTime) => {
-      userInteractedBeforeResumeRef.current = true;
+      resumeClosedRef.current = true;
       callbacksRef.current.onActivity?.(targetTime);
       callbacksRef.current.onSeeked?.(targetTime);
     });
@@ -403,12 +443,12 @@ export const YozoraVideoPlayer = forwardRef<
     };
   }, [playSource.episodeId, playSource.masterPlaylistUrl]);
 
-  // 断点接口晚于视频 ready 返回时复用同一恢复入口补执行一次定位
+  // 断点查询晚于视频 ready 完成时执行一次定位（以及连播自动起播）
   useEffect(() => {
-    if (initialResumeSeconds !== null && initialResumeSeconds > 0) {
-      applyInitialResumeIfNeeded.current();
+    if (isResumeResolved) {
+      runInitialResumeAndAutoPlay.current(initialResumeSeconds);
     }
-  }, [initialResumeSeconds]);
+  }, [isResumeResolved, initialResumeSeconds]);
 
   // 仅向插件传入原始变更键，避免展开 plugin.option 时序列化 mount DOM 节点触发循环引用异常
   useEffect(() => {
@@ -456,8 +496,9 @@ export const YozoraVideoPlayer = forwardRef<
   const loginHref = `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
 
   return (
-    <div className="overflow-hidden rounded-3xl border border-border/65 bg-card shadow-lg">
-      <div className="relative aspect-video w-full bg-black">
+    <div className="yozora-liquid-glass rounded-3xl shadow-lg">
+      {/* 仅对视频画面层裁剪圆角，避免弹幕设置与样式弹出层被外层 overflow-hidden 裁切 */}
+      <div className="relative aspect-video w-full overflow-hidden rounded-t-3xl bg-black">
         <div ref={containerRef} className="size-full" />
 
         {fatalError && (
@@ -470,23 +511,31 @@ export const YozoraVideoPlayer = forwardRef<
         )}
       </div>
 
-      {/* 插件原生弹幕控制/发射条挂载栏 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-background/85 px-4 py-2.5">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <div
-            ref={danmakuMountRef}
-            className="min-w-0 flex-1 [&_.artplayer-plugin-danmuku]:min-h-9"
-          />
-        </div>
+      {/* 统一完整的底部弹幕控制与发送栏（左对齐控制 + 统计，右侧始终呈现完整胶囊发送框） */}
+      <div className="flex flex-wrap items-center gap-3 rounded-b-3xl border-t border-border/55 bg-background/70 px-4 py-2.5 sm:flex-nowrap">
+        <span className="hidden shrink-0 font-mono text-xs text-muted-foreground sm:inline">
+          已装填 {danmakus.length} 条弹幕
+        </span>
+
+        <div
+          ref={danmakuMountRef}
+          className={cn(
+            "min-w-0 [&_.artplayer-plugin-danmuku]:h-9 [&_.artplayer-plugin-danmuku]:justify-start [&_.artplayer-plugin-danmuku]:gap-2.5 [&_.apd-emitter]:rounded-full [&_.apd-emitter]:border [&_.apd-emitter]:border-border/65 [&_.apd-emitter]:bg-foreground/[0.06] [&_.apd-input]:px-3 [&_.apd-input]:text-xs [&_.apd-send]:rounded-r-full [&_.apd-send]:bg-primary [&_.apd-send]:px-4 [&_.apd-send]:font-medium [&_.apd-send]:text-primary-foreground dark:[&_.apd-emitter]:bg-white/[0.07]",
+            isAuthenticated
+              ? "flex-1"
+              : "shrink-0 [&_.artplayer-plugin-danmuku]:w-auto",
+          )}
+        />
 
         {!isAuthenticated && (
-          <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-            <span>登录后可发送弹幕</span>
+          <div className="flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-full border border-border/65 bg-foreground/[0.04] pr-1 pl-4 dark:bg-white/[0.05]">
+            <span className="truncate text-xs text-muted-foreground">
+              登录后即可发送弹幕
+            </span>
             <Button
               asChild
               size="sm"
-              variant="outline"
-              className="h-8 rounded-full px-3 text-xs"
+              className="h-7 shrink-0 rounded-full px-3.5 text-xs"
             >
               <Link to={loginHref}>
                 <LogIn className="size-3.5" />
