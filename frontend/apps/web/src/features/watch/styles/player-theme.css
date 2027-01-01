@@ -1,8 +1,8 @@
 /* Yozora 播放器与弹幕插件液态玻璃主题（跟随 YozoraVideoPlayer 懒加载拆包） */
 
-div.yozora-art-player {
+div.yozora-art-player.art-video-player {
   --art-theme: var(--primary);
-  --art-border-radius: 12px;
+  --art-border-radius: 14px;
   --art-transition-duration: 0.2s;
   --art-progress-height: 6px;
   --art-progress-color: rgb(255 255 255 / 0.22);
@@ -10,12 +10,20 @@ div.yozora-art-player {
   --art-hover-color: rgb(255 255 255 / 0.45);
   --art-indicator-size: 14px;
   --art-control-icon-scale: 1.06;
-  --art-widget-background: rgb(13 18 32 / 0.78);
-  --art-tip-background: rgb(13 18 32 / 0.84);
+  --art-widget-background: color-mix(
+    in oklch,
+    oklch(0.175 0.032 264) 78%,
+    transparent
+  );
+  --art-tip-background: color-mix(
+    in oklch,
+    oklch(0.175 0.032 264) 84%,
+    transparent
+  );
 }
 
 /* 柔和底部氛围渐变遮罩 */
-div.yozora-art-player .art-bottom {
+div.yozora-art-player.art-video-player .art-bottom {
   background-image: linear-gradient(
     to top,
     rgb(6 10 20 / 0.88),
@@ -25,42 +33,74 @@ div.yozora-art-player .art-bottom {
 }
 
 /* 星光渐变圆角进度条与柔光指示点 */
-div.yozora-art-player .art-control-progress-inner {
+div.yozora-art-player.art-video-player
+  .art-bottom
+  .art-progress
+  .art-control-progress
+  .art-control-progress-inner,
+div.yozora-art-player.art-video-player
+  .art-bottom
+  .art-progress
+  .art-control-progress
+  .art-control-progress-inner
+  .art-progress-hover,
+div.yozora-art-player.art-video-player
+  .art-bottom
+  .art-progress
+  .art-control-progress
+  .art-control-progress-inner
+  .art-progress-loaded {
   border-radius: 9999px;
 }
 
-div.yozora-art-player .art-progress-hover,
-div.yozora-art-player .art-progress-loaded {
-  border-radius: 9999px;
-}
-
-div.yozora-art-player .art-progress-played {
+div.yozora-art-player.art-video-player
+  .art-bottom
+  .art-progress
+  .art-control-progress
+  .art-control-progress-inner
+  .art-progress-played {
   border-radius: 9999px;
   background: linear-gradient(90deg, var(--primary), var(--starlight));
 }
 
-div.yozora-art-player .art-progress-indicator {
+div.yozora-art-player.art-video-player
+  .art-bottom
+  .art-progress
+  .art-control-progress
+  .art-control-progress-inner
+  .art-progress-indicator {
   background: #fff;
   box-shadow:
     0 0 0 2px color-mix(in oklch, var(--primary) 55%, transparent),
     0 2px 10px rgb(0 0 0 / 0.45);
 }
 
-div.yozora-art-player .art-progress-indicator .art-icon {
+div.yozora-art-player.art-video-player
+  .art-bottom
+  .art-progress
+  .art-control-progress
+  .art-control-progress-inner
+  .art-progress-indicator
+  .art-icon {
   display: none;
 }
 
-div.yozora-art-player .art-progress-tip {
-  padding: 4px 9px;
+div.yozora-art-player.art-video-player
+  .art-bottom
+  .art-progress
+  .art-control-progress
+  .art-control-progress-inner
+  .art-progress-tip {
+  padding: 4px 10px;
   border-radius: 9999px;
-  border: 1px solid rgb(255 255 255 / 0.14);
-  backdrop-filter: blur(16px) saturate(160%);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgb(255 255 255 / 0.16);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
   font-family: var(--font-mono);
 }
 
 /* 播控按钮圆润微亮悬停态 */
-div.yozora-art-player .art-controls .art-control {
+div.yozora-art-player.art-video-player .art-controls .art-control {
   border-radius: 10px;
   transition:
     background-color 180ms ease,
@@ -68,22 +108,22 @@ div.yozora-art-player .art-controls .art-control {
     transform 160ms ease;
 }
 
-div.yozora-art-player .art-controls .art-control:hover {
+div.yozora-art-player.art-video-player .art-controls .art-control:hover {
   background-color: rgb(255 255 255 / 0.1);
 }
 
-div.yozora-art-player .art-controls .art-control-time {
+div.yozora-art-player.art-video-player .art-controls .art-control-time {
   font-family: var(--font-mono);
   font-size: 12px;
   color: rgb(255 255 255 / 0.86);
 }
 
-div.yozora-art-player .art-controls .art-control-time:hover {
+div.yozora-art-player.art-video-player .art-controls .art-control-time:hover {
   background-color: transparent;
 }
 
 /* 中央暂停播放键保持极简无外框风格，仅带柔和阴影与轻盈悬停缩放 */
-div.yozora-art-player .art-state {
+div.yozora-art-player.art-video-player .art-state {
   width: 56px;
   height: 56px;
   color: rgb(255 255 255 / 0.92);
@@ -93,36 +133,44 @@ div.yozora-art-player .art-state {
     opacity 180ms ease;
 }
 
-div.yozora-art-player .art-state:hover {
+div.yozora-art-player.art-video-player .art-state:hover {
   transform: scale(1.08);
   color: #fff;
 }
 
-/* 统一设置菜单、清晰度/倍速列表、音量条、右键菜单与提示条为液态玻璃弹层 */
-div.yozora-art-player .art-settings,
-div.yozora-art-player .art-selector-list,
-div.yozora-art-player .art-volume-panel .art-volume-inner,
-div.yozora-art-player .art-contextmenus,
-div.yozora-art-player .art-notice-inner {
-  border-radius: 14px;
-  background-color: rgb(13 18 32 / 0.78);
+/* 统一设置菜单、清晰度/倍速列表、音量条、右键菜单与提示条为 Yozora OKLCH 液态玻璃弹层 */
+div.yozora-art-player.art-video-player .art-settings,
+div.yozora-art-player.art-video-player .art-control-selector .art-selector-list,
+div.yozora-art-player.art-video-player .art-volume-panel .art-volume-inner,
+div.yozora-art-player.art-video-player .art-contextmenus,
+div.yozora-art-player.art-video-player .art-notice .art-notice-inner {
+  border-radius: 16px;
+  background-color: color-mix(in oklch, oklch(0.18 0.032 264) 76%, transparent);
   border: 1px solid rgb(255 255 255 / 0.14);
-  backdrop-filter: blur(22px) saturate(185%);
-  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
     0 20px 44px -14px rgb(0 0 0 / 0.65);
 }
 
-div.yozora-art-player .art-settings,
-div.yozora-art-player .art-selector-list {
+div.yozora-art-player.art-video-player .art-settings,
+div.yozora-art-player.art-video-player
+  .art-control-selector
+  .art-selector-list {
   padding: 6px;
   bottom: calc(var(--art-control-height) + 8px);
 }
 
-div.yozora-art-player .art-settings .art-setting-item,
-div.yozora-art-player .art-selector-list .art-selector-item {
-  border-radius: 9px;
+div.yozora-art-player.art-video-player
+  .art-settings
+  .art-setting-panel
+  .art-setting-item,
+div.yozora-art-player.art-video-player
+  .art-control-selector
+  .art-selector-list
+  .art-selector-item {
+  border-radius: 10px;
   padding: 9px 12px;
   font-size: 13px;
   color: rgb(255 255 255 / 0.88);
@@ -131,68 +179,173 @@ div.yozora-art-player .art-selector-list .art-selector-item {
     color 160ms ease;
 }
 
-div.yozora-art-player .art-settings .art-setting-item:hover,
-div.yozora-art-player .art-selector-list .art-selector-item:hover {
+div.yozora-art-player.art-video-player
+  .art-settings
+  .art-setting-panel
+  .art-setting-item:hover,
+div.yozora-art-player.art-video-player
+  .art-control-selector
+  .art-selector-list
+  .art-selector-item:hover {
   background-color: rgb(255 255 255 / 0.1);
   color: #fff;
 }
 
-div.yozora-art-player .art-settings .art-setting-item.art-current,
-div.yozora-art-player .art-selector-list .art-selector-item.art-current {
-  background-color: color-mix(in oklch, var(--primary) 22%, transparent);
+div.yozora-art-player.art-video-player
+  .art-settings
+  .art-setting-panel
+  .art-setting-item.art-current,
+div.yozora-art-player.art-video-player
+  .art-control-selector
+  .art-selector-list
+  .art-selector-item.art-current {
+  background-color: color-mix(in oklch, var(--primary) 24%, transparent);
   color: var(--primary);
   font-weight: 500;
 }
 
-div.yozora-art-player .art-notice-inner {
+div.yozora-art-player.art-video-player .art-notice .art-notice-inner {
   padding: 7px 14px;
+  border-radius: 9999px;
   font-size: 12px;
   color: rgb(255 255 255 / 0.92);
 }
 
-div.yozora-art-player .art-volume-panel .art-volume-inner {
+div.yozora-art-player.art-video-player .art-volume-panel .art-volume-inner {
   border-radius: 9999px;
 }
 
-/* 弹幕设置面板与样式选色面板液态玻璃化，消灭硬编码 #00a1d6 */
-div.yozora-player-shell .artplayer-plugin-danmuku .apd-config-panel-inner,
-div.yozora-player-shell .artplayer-plugin-danmuku .apd-style-panel-inner,
-div.yozora-art-player .artplayer-plugin-danmuku .apd-config-panel-inner,
-div.yozora-art-player .artplayer-plugin-danmuku .apd-style-panel-inner {
-  border-radius: 14px;
-  padding: 14px;
-  background-color: rgb(13 18 32 / 0.84);
-  border: 1px solid rgb(255 255 255 / 0.14);
-  backdrop-filter: blur(22px) saturate(185%);
-  -webkit-backdrop-filter: blur(22px) saturate(185%);
+/* 弹幕设置与样式选色面板：严格高于插件 4 类选择器 (0,4,0)，使用 Yozora 主题液态玻璃令牌 */
+div.yozora-player-shell
+  .artplayer-plugin-danmuku
+  .apd-config
+  .apd-config-panel
+  .apd-config-panel-inner,
+div.yozora-player-shell
+  .artplayer-plugin-danmuku
+  .apd-style
+  .apd-style-panel
+  .apd-style-panel-inner {
+  border-radius: 16px;
+  padding: 16px;
+  color: var(--popover-foreground);
+  background-color: color-mix(in oklch, var(--popover) 82%, transparent);
+  border: 1px solid color-mix(in oklch, var(--border) 72%, var(--glass-border));
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    inset 0 1px 0 0 var(--glass-specular),
+    0 20px 44px -14px rgb(15 23 42 / 0.48);
+}
+
+div.yozora-art-player.art-video-player
+  .artplayer-plugin-danmuku
+  .apd-config
+  .apd-config-panel
+  .apd-config-panel-inner,
+div.yozora-art-player.art-video-player
+  .artplayer-plugin-danmuku
+  .apd-style
+  .apd-style-panel
+  .apd-style-panel-inner {
+  border-radius: 16px;
+  padding: 16px;
+  color: #fff;
+  background-color: color-mix(in oklch, oklch(0.18 0.032 264) 78%, transparent);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
     0 20px 44px -14px rgb(0 0 0 / 0.65);
 }
 
-div.yozora-player-shell .artplayer-plugin-danmuku .apd-slider-progress,
-div.yozora-art-player .artplayer-plugin-danmuku .apd-slider-progress {
-  background: var(--primary);
+/* 弹幕面板内滑块、文字与图标全面融入主题色 */
+div.yozora-player-shell .artplayer-plugin-danmuku .apd-slider .apd-slider-line {
+  height: 4px;
+  border-radius: 9999px;
+  background-color: color-mix(in oklch, var(--foreground) 16%, transparent);
 }
 
-div.yozora-player-shell .artplayer-plugin-danmuku .apd-slider-dot,
-div.yozora-art-player .artplayer-plugin-danmuku .apd-slider-dot {
+div.yozora-art-player.art-video-player
+  .artplayer-plugin-danmuku
+  .apd-slider
+  .apd-slider-line {
+  height: 4px;
+  border-radius: 9999px;
+  background-color: rgb(255 255 255 / 0.22);
+}
+
+div.yozora-player-shell
+  .artplayer-plugin-danmuku
+  .apd-slider
+  .apd-slider-progress,
+div.yozora-art-player.art-video-player
+  .artplayer-plugin-danmuku
+  .apd-slider
+  .apd-slider-progress {
+  border-radius: 9999px;
+  background: linear-gradient(90deg, var(--primary), var(--starlight));
+}
+
+div.yozora-player-shell .artplayer-plugin-danmuku .apd-slider .apd-slider-dot,
+div.yozora-art-player.art-video-player
+  .artplayer-plugin-danmuku
+  .apd-slider
+  .apd-slider-dot {
+  width: 13px;
+  height: 13px;
   background-color: #fff;
-  box-shadow: 0 0 0 2px color-mix(in oklch, var(--primary) 65%, transparent);
+  box-shadow:
+    0 0 0 2px color-mix(in oklch, var(--primary) 65%, transparent),
+    0 2px 6px rgb(0 0 0 / 0.35);
 }
 
-/* 覆盖插件 SVG 内联写死的 #00AEEC 与选中态 #00a1d6（含勾选框、弹幕开关蓝勾、屏蔽与模式选中） */
+div.yozora-player-shell .artplayer-plugin-danmuku .apd-slider .apd-slider-steps,
+div.yozora-player-shell
+  .artplayer-plugin-danmuku
+  .apd-config-slider
+  .apd-value {
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+}
+
+div.yozora-player-shell .artplayer-plugin-danmuku .apd-config-panel .apd-icon,
+div.yozora-player-shell .artplayer-plugin-danmuku .apd-style-panel .apd-icon {
+  fill: var(--popover-foreground);
+}
+
+div.yozora-player-shell
+  .artplayer-plugin-danmuku
+  .apd-config-panel
+  path[fill="#FFFFFF" i],
+div.yozora-player-shell
+  .artplayer-plugin-danmuku
+  .apd-style-panel
+  path[fill="#FFFFFF" i] {
+  fill: var(--popover-foreground);
+}
+
+/* 覆盖插件 SVG 内联写死的 #00AEEC 与选中态 #00a1d6（含勾选框、弹幕开关勾、屏蔽与模式选中） */
 div.yozora-player-shell .artplayer-plugin-danmuku path[fill="#00AEEC" i],
-div.yozora-art-player .artplayer-plugin-danmuku path[fill="#00AEEC" i] {
+div.yozora-art-player.art-video-player
+  .artplayer-plugin-danmuku
+  path[fill="#00AEEC" i] {
   fill: var(--primary);
 }
 
 div.yozora-player-shell [data-danmuku-mode="0"] .apd-style-mode [data-mode="0"],
 div.yozora-player-shell [data-danmuku-mode="1"] .apd-style-mode [data-mode="1"],
 div.yozora-player-shell [data-danmuku-mode="2"] .apd-style-mode [data-mode="2"],
-div.yozora-art-player[data-danmuku-mode="0"] .apd-style-mode [data-mode="0"],
-div.yozora-art-player[data-danmuku-mode="1"] .apd-style-mode [data-mode="1"],
-div.yozora-art-player[data-danmuku-mode="2"] .apd-style-mode [data-mode="2"] {
+div.yozora-art-player.art-video-player[data-danmuku-mode="0"]
+  .apd-style-mode
+  [data-mode="0"],
+div.yozora-art-player.art-video-player[data-danmuku-mode="1"]
+  .apd-style-mode
+  [data-mode="1"],
+div.yozora-art-player.art-video-player[data-danmuku-mode="2"]
+  .apd-style-mode
+  [data-mode="2"] {
   color: var(--primary);
 }
 
@@ -211,15 +364,15 @@ div.yozora-player-shell
   .apd-style-mode
   [data-mode="2"]
   path,
-div.yozora-art-player[data-danmuku-mode="0"]
+div.yozora-art-player.art-video-player[data-danmuku-mode="0"]
   .apd-style-mode
   [data-mode="0"]
   path,
-div.yozora-art-player[data-danmuku-mode="1"]
+div.yozora-art-player.art-video-player[data-danmuku-mode="1"]
   .apd-style-mode
   [data-mode="1"]
   path,
-div.yozora-art-player[data-danmuku-mode="2"]
+div.yozora-art-player.art-video-player[data-danmuku-mode="2"]
   .apd-style-mode
   [data-mode="2"]
   path {
@@ -231,8 +384,11 @@ div.yozora-player-shell
   .artplayer-plugin-danmuku
   .apd-config-other
   .apd-other:hover,
-div.yozora-art-player .artplayer-plugin-danmuku .apd-modes .apd-mode:hover,
-div.yozora-art-player
+div.yozora-art-player.art-video-player
+  .artplayer-plugin-danmuku
+  .apd-modes
+  .apd-mode:hover,
+div.yozora-art-player.art-video-player
   .artplayer-plugin-danmuku
   .apd-config-other
   .apd-other:hover {
@@ -240,7 +396,10 @@ div.yozora-art-player
 }
 
 div.yozora-player-shell .artplayer-plugin-danmuku .apd-colors .apd-color,
-div.yozora-art-player .artplayer-plugin-danmuku .apd-colors .apd-color {
+div.yozora-art-player.art-video-player
+  .artplayer-plugin-danmuku
+  .apd-colors
+  .apd-color {
   border-radius: 9999px;
 }
 
