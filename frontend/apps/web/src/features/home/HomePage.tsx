@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { API_CODES, isApiError } from "@yozora/shared";
 import type { AnimeCardData } from "@/components/AnimeCard";
+import { PageReveal } from "@/components/MotionPrimitives";
 import { webAnimeApi, webRankingApi, webSearchApi } from "@/lib/client";
 import { AnimeShelfSection } from "./components/AnimeShelfSection";
 import { HeroCarousel } from "./components/HeroCarousel";
@@ -61,7 +62,7 @@ export function HomePage() {
   });
 
   return (
-    <div className="space-y-12">
+    <PageReveal className="space-y-12">
       <HeroCarousel
         items={hotQuery.isError ? [] : (hotQuery.data?.items ?? [])}
         isLoading={hotQuery.isLoading}
@@ -104,6 +105,6 @@ export function HomePage() {
         isError={newestQuery.isError}
         onRetry={() => void newestQuery.refetch()}
       />
-    </div>
+    </PageReveal>
   );
 }

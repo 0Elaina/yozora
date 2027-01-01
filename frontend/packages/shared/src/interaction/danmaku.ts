@@ -24,6 +24,56 @@ export const DANMAKU_STATUS_LABELS: Record<DanmakuStatus, string> = {
   DELETED: "已删除",
 };
 
+export const DANMAKU_CONTENT_MAX_LENGTH = 100;
+export const DANMAKU_DEFAULT_COLOR = "#FFFFFF";
+export const DANMAKU_HEX_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
+
+export interface PublicDanmakuItem {
+  id: string;
+  timeMs: number;
+  mode: DanmakuMode;
+  color: string;
+  content: string;
+  mine: boolean;
+  createdAt: string;
+}
+
+export interface SendDanmakuParams {
+  timeMs: number;
+  mode?: DanmakuMode;
+  color?: string;
+  content: string;
+}
+
+/** 创建 C 端分集弹幕拉取、发送与本人弹幕删除接口客户端 */
+export function createWebDanmakuApi(http: HttpClient) {
+  return {
+    listEpisodeDanmakus(episodeId: string): Promise<PublicDanmakuItem[]> {
+      return http.get<PublicDanmakuItem[]>(`/danmakus/episodes/${episodeId}`);
+    },
+
+    sendDanmaku(
+      episodeId: string,
+      params: SendDanmakuParams,
+    ): Promise<PublicDanmakuItem> {
+      const timeMs = Number.isFinite(params.timeMs)
+        ? Math.max(0, Math.round(params.timeMs))
+        : 0;
+      const color = (params.color ?? DANMAKU_DEFAULT_COLOR).toUpperCase();
+      return http.post<PublicDanmakuItem>(`/danmakus/episodes/${episodeId}`, {
+        timeMs,
+        mode: params.mode ?? "SCROLL",
+        color,
+        content: params.content.trim(),
+      });
+    },
+
+    deleteDanmaku(danmakuId: string): Promise<void> {
+      return http.delete<void>(`/danmakus/${danmakuId}`);
+    },
+  };
+}
+
 export interface AdminDanmakuItem {
   id: string;
   animeId: string;

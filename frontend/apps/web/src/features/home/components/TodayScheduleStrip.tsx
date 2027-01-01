@@ -12,6 +12,12 @@ import { motion } from "motion/react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { AnimeCard, AnimeCardSkeleton } from "@/components/AnimeCard";
+import {
+  StaggerGrid,
+  StaggerItem,
+  TabPanelTransition,
+  YOZORA_TAB_SPRING,
+} from "@/components/MotionPrimitives";
 
 const DAY_INDEX_TO_WEEKDAY: readonly BroadcastWeekday[] = [
   "SUNDAY",
@@ -91,11 +97,7 @@ export function TodayScheduleStrip({
                   {active && (
                     <motion.span
                       layoutId="home-schedule-day"
-                      transition={{
-                        type: "spring",
-                        stiffness: 420,
-                        damping: 32,
-                      }}
+                      transition={YOZORA_TAB_SPRING}
                       className="absolute inset-0 rounded-full bg-primary"
                     />
                   )}
@@ -135,11 +137,15 @@ export function TodayScheduleStrip({
           {BROADCAST_WEEKDAY_LABELS[selectedDay]}暂无连载更新
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-          {currentItems.slice(0, 6).map((anime) => (
-            <AnimeCard key={anime.id} anime={anime} />
-          ))}
-        </div>
+        <TabPanelTransition transitionKey={selectedDay}>
+          <StaggerGrid className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            {currentItems.slice(0, 6).map((anime) => (
+              <StaggerItem key={anime.id}>
+                <AnimeCard anime={anime} />
+              </StaggerItem>
+            ))}
+          </StaggerGrid>
+        </TabPanelTransition>
       )}
     </section>
   );

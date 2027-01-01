@@ -3,8 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { createHttpClient } from "../core/http";
 import { API_CODES } from "../core/protocol";
 import { createAdminCommentApi } from "./comment";
-import { createAdminDanmakuApi } from "./danmaku";
+import { createAdminDanmakuApi, createWebDanmakuApi } from "./danmaku";
+import { createWebFavoriteApi } from "./favorite";
 import { createAdminReviewApi } from "./review";
+import { createWebWatchApi } from "./watch";
 
 interface RecordedCall {
   method?: string;
@@ -237,6 +239,172 @@ describe("admin interaction moderation apis", () => {
         url: "/admin/comments/batch-delete",
         params: undefined,
         data: JSON.stringify({ commentIds: ["601", "602"] }),
+      },
+    ]);
+  });
+});
+
+describe("web interaction apis", () => {
+  it("按契约发送收藏、取消收藏、收藏分页与番剧互动概览请求", async () => {
+    const { http, calls } = createMockHttp();
+    const api = createWebFavoriteApi(http);
+
+    await api.addFavorite("101");
+    await api.removeFavorite("101");
+    await api.pageFavorites({ page: 2, size: 12 });
+    await api.getAnimeInteractionOverview("101");
+
+    expect(calls).toEqual([
+      {
+        method: "put",
+        url: "/favorites/101",
+        params: undefined,
+        data: undefined,
+      },
+      {
+        method: "delete",
+        url: "/favorites/101",
+        params: undefined,
+        data: undefined,
+      },
+      {
+        method: "get",
+        url: "/favorites",
+        params: { page: 2, size: 12 },
+        data: undefined,
+      },
+      {
+        method: "get",
+        url: "/interactions/animes/101",
+        params: undefined,
+        data: undefined,
+      },
+    ]);
+  });
+
+  it("按契约发送进度上报、单集/番剧进度查询与观看历史管理请求", async () => {
+    const { http, calls } = createMockHttp();
+    const api = createWebWatchApi(http);
+
+    await api.reportProgress("201", 845.9);
+    await api.reportProgress("201", -12);
+    await api.getEpisodeProgress("201");
+    await api.listAnimeProgresses("101");
+    await api.pageWatchHistories({ page: 1, size: 24 });
+    await api.deleteWatchHistory("101");
+    await api.batchDeleteWatchHistories(["101", "102"]);
+    await api.clearWatchHistories();
+
+    expect(calls).toEqual([
+      {
+        method: "put",
+        url: "/watch-progress/201",
+        params: undefined,
+        data: JSON.stringify({ progressSeconds: 845 }),
+      },
+      {
+        method: "put",
+        url: "/watch-progress/201",
+        params: undefined,
+        data: JSON.stringify({ progressSeconds: 0 }),
+      },
+      {
+        method: "get",
+        url: "/watch-progress/episodes/201",
+        params: undefined,
+        data: undefined,
+      },
+      {
+        method: "get",
+        url: "/watch-progress/animes/101",
+        params: undefined,
+        data: undefined,
+      },
+      {
+        method: "get",
+        url: "/watch-histories",
+        params: { page: 1, size: 24 },
+        data: undefined,
+      },
+      {
+        method: "delete",
+        url: "/watch-histories/101",
+        params: undefined,
+        data: undefined,
+      },
+      {
+        method: "post",
+        url: "/watch-histories/batch-delete",
+        params: undefined,
+        data: JSON.stringify({ animeIds: ["101", "102"] }),
+      },
+      {
+        method: "delete",
+        url: "/watch-histories",
+        params: undefined,
+        data: undefined,
+      },
+    ]);
+  });
+
+  it("未观看过分集且后端省略 data 时 getEpisodeProgress 返回 null", async () => {
+    const http = createHttpClient({
+      getSessionSnapshot: () => ({
+        accessToken: "user-token",
+        accountId: "1",
+        epoch: 1,
+      }),
+      refreshSession: vi.fn(async () => null),
+      onAuthInvalidated: vi.fn(),
+      adapter: async (config) => ({
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        config,
+        data: { code: API_CODES.SUCCESS, message: "响应成功" },
+      }),
+    });
+    const api = createWebWatchApi(http);
+
+    await expect(api.getEpisodeProgress("201")).resolves.toBeNull();
+  });
+
+  it("按契约拉取、发送（规范化颜色/时间/去首尾空白）并删除本人弹幕", async () => {
+    const { http, calls } = createMockHttp();
+    const api = createWebDanmakuApi(http);
+
+    await api.listEpisodeDanmakus("201");
+    await api.sendDanmaku("201", {
+      timeMs: 125400.6,
+      mode: "TOP",
+      color: "#ff66aa",
+      content: "  前方高能！  ",
+    });
+    await api.deleteDanmaku("701");
+
+    expect(calls).toEqual([
+      {
+        method: "get",
+        url: "/danmakus/episodes/201",
+        params: undefined,
+        data: undefined,
+      },
+      {
+        method: "post",
+        url: "/danmakus/episodes/201",
+        params: undefined,
+        data: JSON.stringify({
+          timeMs: 125401,
+          mode: "TOP",
+          color: "#FF66AA",
+          content: "前方高能！",
+        }),
+      },
+      {
+        method: "delete",
+        url: "/danmakus/701",
+        params: undefined,
+        data: undefined,
       },
     ]);
   });
