@@ -85,7 +85,7 @@ export function SearchOpsPage() {
     <div className="space-y-6">
       <AdminPageHeader title="搜索与榜单运维" />
 
-      <div className="grid gap-6 xl:grid-cols-12 xl:items-start">
+      <div className="grid gap-6 xl:grid-cols-12 xl:items-stretch">
         <div className="xl:col-span-7">
           <IndexStatusCard
             statusData={statusData}

@@ -86,7 +86,7 @@ export function ManualSyncCard() {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.24, delay: 0.04, ease: [0.22, 1, 0.36, 1] }}
-      className="admin-card space-y-4 rounded-2xl p-6"
+      className="admin-card flex h-full flex-col space-y-4 rounded-2xl p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-display text-base font-semibold">手动同步索引</h2>
@@ -173,8 +173,8 @@ export function ManualSyncCard() {
         )}
       </AnimatePresence>
 
-      {selectedIds.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+      {selectedIds.length > 0 ? (
+        <div className="flex flex-1 flex-wrap content-start gap-1.5 rounded-xl border border-border/65 bg-muted/20 p-3">
           <AnimatePresence mode="popLayout">
             {selectedIds.map((id) => (
               <motion.div
@@ -207,6 +207,11 @@ export function ManualSyncCard() {
               </motion.div>
             ))}
           </AnimatePresence>
+        </div>
+      ) : (
+        <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border/75 bg-muted/15 px-4 py-8 text-center text-[13px] text-muted-foreground">
+          待同步队列为空，可搜索番剧或点击右上角粘贴 ID（单次最多{" "}
+          {MANUAL_SYNC_BATCH_LIMIT} 部）
         </div>
       )}
 
