@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import {
   ANIME_RANKING_TYPE_LABELS,
   ANIME_RANKING_TYPES,
@@ -18,7 +18,7 @@ import {
 import { Skeleton } from "@yozora/ui/components/skeleton";
 import { cn } from "@yozora/ui/lib/utils";
 import { RefreshCw, Star, Trophy, Tv } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -74,6 +74,7 @@ export function RankingPreviewCard() {
         categoryId,
         limit: 20,
       }),
+    placeholderData: keepPreviousData,
   });
 
   const evictMutation = useMutation({
@@ -193,13 +194,12 @@ export function RankingPreviewCard() {
         </div>
       </div>
 
-      <AnimatePresence mode="wait" initial={false}>
+      <div className="min-h-[320px]">
         <motion.div
           key={`${rankingType}-${categoryId ?? "all"}`}
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
         >
           {rankingQuery.isLoading ? (
             <div className="space-y-2.5">
@@ -224,7 +224,7 @@ export function RankingPreviewCard() {
               </Button>
             </div>
           ) : items.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border/80 py-10 text-center text-sm text-muted-foreground">
+            <div className="rounded-lg border border-dashed border-border/80 py-14 text-center text-sm text-muted-foreground">
               当前维度与分类条件下暂无上榜番剧
             </div>
           ) : (
@@ -291,7 +291,7 @@ export function RankingPreviewCard() {
             </div>
           )}
         </motion.div>
-      </AnimatePresence>
+      </div>
     </motion.section>
   );
 }

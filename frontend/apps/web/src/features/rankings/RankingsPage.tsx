@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ANIME_RANKING_TYPE_LABELS,
   ANIME_RANKING_TYPES,
@@ -157,6 +157,7 @@ export function RankingsPage() {
     queryFn: () =>
       webRankingApi.getAnimeRanking({ type, categoryId, limit: 50 }),
     staleTime: 60_000,
+    placeholderData: keepPreviousData,
   });
 
   const updateParams = (patch: {
