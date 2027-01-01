@@ -45,7 +45,7 @@ export function RowActionsMenu({ primary, items = [] }: RowActionsMenuProps) {
             variant="ghost"
             size="sm"
             asChild
-            className="h-8 px-2.5 text-[13px] font-medium text-foreground/85 hover:text-primary"
+            className="h-8 rounded-lg px-2.5 text-sm font-medium text-foreground/85 hover:bg-primary/10 hover:text-primary"
           >
             <Link to={primary.to}>{primary.label}</Link>
           </Button>
@@ -56,7 +56,7 @@ export function RowActionsMenu({ primary, items = [] }: RowActionsMenuProps) {
             size="sm"
             disabled={primary.disabled}
             onClick={primary.onClick}
-            className="h-8 px-2.5 text-[13px] font-medium text-foreground/85 hover:text-primary"
+            className="h-8 rounded-lg px-2.5 text-sm font-medium text-foreground/85 hover:bg-primary/10 hover:text-primary"
           >
             {primary.label}
           </Button>
@@ -70,7 +70,7 @@ export function RowActionsMenu({ primary, items = [] }: RowActionsMenuProps) {
               variant="ghost"
               size="icon"
               aria-label="更多操作"
-              className="size-8 text-muted-foreground hover:text-foreground"
+              className="size-8 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <MoreHorizontal className="size-4" />
             </Button>

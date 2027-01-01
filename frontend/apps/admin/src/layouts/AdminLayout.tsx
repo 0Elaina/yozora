@@ -99,7 +99,7 @@ function SidebarNav({
                           stiffness: 460,
                           damping: 36,
                         }}
-                        className="absolute inset-0 rounded-xl bg-background shadow-xs ring-1 ring-border/60"
+                        className="absolute inset-0 rounded-xl bg-card shadow-xs ring-1 ring-border/75"
                       />
                     )}
                     <Icon
@@ -158,7 +158,7 @@ export function AdminLayout() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="flex min-h-screen bg-muted/55 text-foreground dark:bg-[oklch(0.1_0.018_266)]">
+      <div className="flex min-h-screen bg-[oklch(0.942_0.011_260)] text-foreground dark:bg-[oklch(0.102_0.02_266)]">
         {/* 左侧无缝融入底壳的侧栏 */}
         <aside
           className={cn(
@@ -182,8 +182,8 @@ export function AdminLayout() {
 
         {/* 右侧圆角内嵌主工作台 */}
         <div className="flex min-w-0 flex-1 flex-col lg:py-2.5 lg:pr-2.5">
-          <div className="flex min-h-screen flex-1 flex-col bg-background lg:min-h-0 lg:overflow-hidden lg:rounded-2xl lg:shadow-sm lg:ring-1 lg:ring-border/65">
-            <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 bg-background/80 px-4 backdrop-blur-md sm:px-6">
+          <div className="admin-canvas flex min-h-screen flex-1 flex-col lg:min-h-0 lg:overflow-hidden lg:rounded-2xl lg:shadow-[0_4px_24px_-12px_rgb(15_23_42/0.12)] lg:ring-1 lg:ring-border/75">
+            <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-border/55 bg-background/72 px-4 backdrop-blur-md sm:px-6">
               <div className="flex items-center gap-2">
                 <Button
                   variant="ghost"
