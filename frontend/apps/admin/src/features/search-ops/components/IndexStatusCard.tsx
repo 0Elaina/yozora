@@ -100,21 +100,16 @@ export function IndexStatusCard({
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-        className="space-y-4 rounded-xl border border-border/80 bg-card p-5"
+        className="space-y-5 rounded-2xl border border-border/65 bg-card p-6"
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <Database className="size-4.5" />
+            <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <Database className="size-4" />
             </div>
-            <div>
-              <h2 className="font-display text-base font-semibold">
-                Elasticsearch 番剧索引
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                别名指向、文档总量与零停机全量重建状态
-              </p>
-            </div>
+            <h2 className="font-display text-base font-semibold">
+              Elasticsearch 索引
+            </h2>
           </div>
 
           <div className="flex items-center gap-2">
