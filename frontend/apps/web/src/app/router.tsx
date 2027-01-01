@@ -1,4 +1,5 @@
 import { createBrowserRouter, Navigate } from "react-router";
+import { AnimeDetailPage } from "@/features/anime/AnimeDetailPage";
 import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { OAuthCallbackPage } from "@/features/auth/OAuthCallbackPage";
@@ -14,6 +15,7 @@ import { RankingsPage } from "@/features/rankings/RankingsPage";
 import { ProfilePage } from "@/features/user/ProfilePage";
 import { SecurityPage } from "@/features/user/SecurityPage";
 import { UserCenterLayout } from "@/features/user/UserCenterLayout";
+import { WatchPage } from "@/features/watch/WatchPage";
 import { MainLayout } from "@/layouts/MainLayout";
 import { GuestOnlyRoute, RequireUserAuth } from "./guards";
 
@@ -35,9 +37,10 @@ export const webRouter = createBrowserRouter([
     children: [
       { index: true, element: <HomePage /> },
       { path: "/animes", element: <CatalogPage /> },
+      { path: "/animes/:animeId", element: <AnimeDetailPage /> },
       {
-        path: "/animes/:animeId",
-        element: <WebModulePlaceholder title="番剧详情" />,
+        path: "/animes/:animeId/watch/:episodeId",
+        element: <WatchPage />,
       },
       { path: "/calendar", element: <CalendarPage /> },
       { path: "/rankings", element: <RankingsPage /> },

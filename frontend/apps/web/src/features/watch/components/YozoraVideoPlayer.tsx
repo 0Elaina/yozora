@@ -48,7 +48,7 @@ export interface YozoraVideoPlayerProps {
   onPause?: (currentTimeSeconds: number) => void;
   onSeeked?: (currentTimeSeconds: number) => void;
   onEnded?: (currentTimeSeconds: number) => void;
-  onDanmakuSent?: (created: PublicDanmakuItem) => void;
+  onDanmakuSent?: (episodeId: string, created: PublicDanmakuItem) => void;
 }
 
 interface HlsLevelLike {
@@ -203,8 +203,11 @@ export const YozoraVideoPlayer = forwardRef<
             color: normalizeDanmakuColor(danmu.color),
             content: validation.text,
           });
+          callbacksRef.current.onDanmakuSent?.(episodeId, created);
+          if (!art || art.isDestroy || artRef.current !== art) {
+            return false;
+          }
           locallyEmittedIdsRef.current.add(created.id);
-          callbacksRef.current.onDanmakuSent?.(created);
           return true;
         } catch (error) {
           toast.error(getErrorMessage(error));
