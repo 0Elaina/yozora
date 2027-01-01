@@ -4,12 +4,17 @@ div.yozora-art-player.art-video-player {
   --art-theme: var(--primary);
   --art-border-radius: 14px;
   --art-transition-duration: 0.2s;
-  --art-progress-height: 6px;
+  --art-control-height: 40px;
+  --art-bottom-height: 108px;
+  --art-progress-top-gap: 10px;
+  --art-bottom-gap: 2px;
+  --art-progress-height: 5px;
   --art-progress-color: rgb(255 255 255 / 0.22);
   --art-loaded-color: rgb(255 255 255 / 0.36);
   --art-hover-color: rgb(255 255 255 / 0.45);
-  --art-indicator-size: 14px;
-  --art-control-icon-scale: 1.06;
+  --art-indicator-size: 13px;
+  --art-control-icon-size: 20px;
+  --art-control-icon-scale: 1.05;
   --art-widget-background: color-mix(
     in oklch,
     oklch(0.175 0.032 264) 78%,
@@ -99,27 +104,17 @@ div.yozora-art-player.art-video-player
   font-family: var(--font-mono);
 }
 
-/* 播控按钮圆润微亮悬停态 */
+/* 播控按钮保持干净通透（去除笨重大方块底纹，仅做柔和提亮） */
 div.yozora-art-player.art-video-player .art-controls .art-control {
-  border-radius: 10px;
   transition:
-    background-color 180ms ease,
-    opacity 180ms ease,
-    transform 160ms ease;
-}
-
-div.yozora-art-player.art-video-player .art-controls .art-control:hover {
-  background-color: rgb(255 255 255 / 0.1);
+    opacity 160ms ease,
+    color 160ms ease;
 }
 
 div.yozora-art-player.art-video-player .art-controls .art-control-time {
   font-family: var(--font-mono);
   font-size: 12px;
   color: rgb(255 255 255 / 0.86);
-}
-
-div.yozora-art-player.art-video-player .art-controls .art-control-time:hover {
-  background-color: transparent;
 }
 
 /* 中央暂停播放键保持极简无外框风格，仅带柔和阴影与轻盈悬停缩放 */
@@ -154,12 +149,17 @@ div.yozora-art-player.art-video-player .art-notice .art-notice-inner {
     0 20px 44px -14px rgb(0 0 0 / 0.65);
 }
 
-div.yozora-art-player.art-video-player .art-settings,
+div.yozora-art-player.art-video-player .art-settings {
+  padding: 6px;
+  bottom: calc(var(--art-control-height) + 8px);
+}
+
+/* 清晰度等 hover 触发列表与控制栏零缝隙贴合，避免鼠标上移穿过间隙导致列表关闭 */
 div.yozora-art-player.art-video-player
   .art-control-selector
   .art-selector-list {
   padding: 6px;
-  bottom: calc(var(--art-control-height) + 8px);
+  bottom: var(--art-control-height);
 }
 
 div.yozora-art-player.art-video-player
