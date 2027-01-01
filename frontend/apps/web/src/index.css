@@ -1,1 +1,85 @@
 @import "@yozora/ui/globals.css";
+
+/* 统一 ArtPlayer 弹幕发射栏外观（高于插件动态注入的 3 类选择器权重，兼容浅色/深色与全屏态） */
+div.yozora-player-shell .artplayer-plugin-danmuku {
+  height: 36px;
+  gap: 12px;
+  justify-content: flex-start;
+}
+
+div.yozora-player-shell .artplayer-plugin-danmuku .apd-emitter {
+  border-radius: 9999px;
+  background-color: color-mix(in oklch, var(--foreground) 6%, transparent);
+  border: 1px solid color-mix(in oklch, var(--border) 72%, transparent);
+}
+
+div.yozora-player-shell .artplayer-plugin-danmuku .apd-style {
+  padding: 0 2px 0 8px;
+}
+
+div.yozora-player-shell .artplayer-plugin-danmuku .apd-input {
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--foreground);
+}
+
+div.yozora-player-shell .artplayer-plugin-danmuku .apd-input::placeholder {
+  color: var(--muted-foreground);
+}
+
+div.yozora-player-shell .artplayer-plugin-danmuku .apd-send {
+  width: auto;
+  min-width: 64px;
+  padding: 0 18px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  border-top-right-radius: 9999px;
+  border-bottom-right-radius: 9999px;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  transition: opacity 160ms ease;
+}
+
+div.yozora-player-shell .artplayer-plugin-danmuku .apd-send:hover {
+  opacity: 0.9;
+}
+
+div.yozora-player-shell .artplayer-plugin-danmuku .apd-send.apd-lock {
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+}
+
+/* 全屏与网页全屏下弹幕条移入视频深色控制栏，保持高对比通透玻璃质感 */
+div.yozora-player-shell .art-fullscreen .artplayer-plugin-danmuku,
+div.yozora-player-shell .art-fullscreen-web .artplayer-plugin-danmuku {
+  justify-content: center;
+}
+
+div.yozora-player-shell .art-fullscreen .artplayer-plugin-danmuku .apd-emitter,
+div.yozora-player-shell
+  .art-fullscreen-web
+  .artplayer-plugin-danmuku
+  .apd-emitter {
+  background-color: rgb(255 255 255 / 0.14);
+  border-color: rgb(255 255 255 / 0.2);
+}
+
+div.yozora-player-shell .art-fullscreen .artplayer-plugin-danmuku .apd-input,
+div.yozora-player-shell
+  .art-fullscreen-web
+  .artplayer-plugin-danmuku
+  .apd-input {
+  color: #fff;
+}
+
+div.yozora-player-shell
+  .art-fullscreen
+  .artplayer-plugin-danmuku
+  .apd-input::placeholder,
+div.yozora-player-shell
+  .art-fullscreen-web
+  .artplayer-plugin-danmuku
+  .apd-input::placeholder {
+  color: rgb(255 255 255 / 0.6);
+}

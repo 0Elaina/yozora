@@ -6,7 +6,6 @@ import {
   type PublicEpisodePlaySource,
 } from "@yozora/shared";
 import { Alert, AlertDescription } from "@yozora/ui/components/alert";
-import { Button } from "@yozora/ui/components/button";
 import { useTheme } from "@yozora/ui/components/theme-provider";
 import Artplayer from "artplayer";
 import artplayerPluginDanmuku, {
@@ -15,7 +14,7 @@ import artplayerPluginDanmuku, {
 } from "artplayer-plugin-danmuku";
 import artplayerPluginHlsControl from "artplayer-plugin-hls-control";
 import Hls from "hls.js";
-import { AlertCircle, LogIn } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import {
   forwardRef,
   useEffect,
@@ -23,7 +22,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { webAuthStore, webDanmakuApi } from "@/lib/client";
 import {
@@ -515,7 +514,7 @@ export const YozoraVideoPlayer = forwardRef<
   }, [danmakus]);
 
   return (
-    <div className="yozora-liquid-glass rounded-3xl shadow-lg">
+    <div className="yozora-player-shell yozora-liquid-glass rounded-3xl shadow-lg">
       {/* 仅对视频画面层裁剪圆角，避免弹幕设置与样式弹出层被外层 overflow-hidden 裁切 */}
       <div className="relative aspect-video w-full overflow-hidden rounded-t-3xl bg-black">
         <div ref={containerRef} className="size-full" />
@@ -530,30 +529,13 @@ export const YozoraVideoPlayer = forwardRef<
         )}
       </div>
 
-      {/* 统一完整的底部弹幕控制与发送栏（普通态、网页全屏与真全屏均保留完整输入框） */}
-      <div className="flex flex-wrap items-center gap-3 rounded-b-3xl border-t border-border/55 bg-background/70 px-4 py-2.5 sm:flex-nowrap">
+      {/* 统一完整的底部弹幕控制与发送栏（样式由 .yozora-player-shell 统一接管，兼容普通/全屏态） */}
+      <div className="flex items-center gap-4 rounded-b-3xl border-t border-border/55 bg-background/70 px-4 py-2.5">
         <span className="hidden shrink-0 font-mono text-xs text-muted-foreground sm:inline">
           已装填 {danmakus.length} 条弹幕
         </span>
 
-        <div
-          ref={danmakuMountRef}
-          className="min-w-0 flex-1 [&_.artplayer-plugin-danmuku]:h-9 [&_.artplayer-plugin-danmuku]:justify-start [&_.artplayer-plugin-danmuku]:gap-2.5 [&_.apd-emitter]:rounded-full [&_.apd-emitter]:border [&_.apd-emitter]:border-border/65 [&_.apd-emitter]:bg-foreground/[0.06] [&_.apd-input]:px-3 [&_.apd-input]:text-xs [&_.apd-send]:rounded-r-full [&_.apd-send]:bg-primary [&_.apd-send]:px-4 [&_.apd-send]:font-medium [&_.apd-send]:text-primary-foreground dark:[&_.apd-emitter]:bg-white/[0.07]"
-        />
-
-        {!isAuthenticated && (
-          <Button
-            asChild
-            size="sm"
-            variant="outline"
-            className="h-8 shrink-0 rounded-full px-3 text-xs"
-          >
-            <Link to={loginHref}>
-              <LogIn className="size-3.5" />
-              去登录
-            </Link>
-          </Button>
-        )}
+        <div ref={danmakuMountRef} className="min-w-0 flex-1" />
       </div>
     </div>
   );
