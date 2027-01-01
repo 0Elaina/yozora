@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  type AdminCommentItem,
   COMMENT_STATUS_LABELS,
   COMMENT_TARGET_TYPE_LABELS,
   COMMENT_TARGET_TYPES,
@@ -18,7 +17,7 @@ import {
 } from "@yozora/ui/components/select";
 import { CornerDownRight, RefreshCw, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataTable } from "@/components/DataTable";
 import { adminCommentApi } from "@/lib/client";
@@ -49,9 +48,7 @@ export function CommentsPage() {
     base.searchParams.get("status"),
     MODERABLE_COMMENT_STATUSES,
   );
-  const [detailComment, setDetailComment] = useState<AdminCommentItem | null>(
-    null,
-  );
+  const [detailCommentId, setDetailCommentId] = useState<string | null>(null);
 
   const commentsQuery = useQuery({
     queryKey: [
@@ -89,6 +86,20 @@ export function CommentsPage() {
   });
 
   const items = commentsQuery.data?.items ?? [];
+  const detailComment = useMemo(
+    () =>
+      detailCommentId
+        ? (items.find((item) => item.id === detailCommentId) ?? null)
+        : null,
+    [detailCommentId, items],
+  );
+
+  useEffect(() => {
+    if (!commentsQuery.isFetching && detailCommentId && !detailComment) {
+      setDetailCommentId(null);
+    }
+  }, [commentsQuery.isFetching, detailComment, detailCommentId]);
+
   const actions = useModerationActions({
     queryKeyPrefix: ["admin", "comments"],
     items,
@@ -105,32 +116,43 @@ export function CommentsPage() {
       item.rootId === null
         ? "已删除该主楼并级联清理其下回复"
         : "已逻辑删除该评论",
-    onItemStatusChanged: (ids, nextStatus) =>
-      setDetailComment((prev) =>
-        prev && ids.includes(prev.id) ? { ...prev, status: nextStatus } : prev,
-      ),
-    onItemsDeleted: (ids) =>
-      setDetailComment((prev) => (prev && ids.includes(prev.id) ? null : prev)),
   });
 
-  const hasFilters = Boolean(
+  const openRootReplies = useCallback(
+    (id: string) =>
+      base.updateQuery({
+        rootId: id,
+        animeId: null,
+        targetType: null,
+        targetId: null,
+        userId: null,
+        status: null,
+        keyword: null,
+        dateFrom: null,
+        dateTo: null,
+        page: 1,
+      }),
+    [base.updateQuery],
+  );
+
+  const hasSecondaryFilters = Boolean(
     base.keyword ||
       status ||
       targetType ||
       base.animeId ||
       targetId ||
-      rootId ||
       base.userId ||
       base.dateFrom ||
       base.dateTo,
   );
+  const hasFilters = Boolean(hasSecondaryFilters || rootId);
 
   const columns = useMemo(
     () =>
       createCommentColumns({
         isBusy: actions.isBusy,
-        onViewDetail: setDetailComment,
-        onFilterRoot: (id) => base.updateQuery({ rootId: id, page: 1 }),
+        onViewDetail: (item) => setDetailCommentId(item.id),
+        onFilterRoot: openRootReplies,
         onFilterAnime: (id) =>
           base.updateQuery({
             animeId: id,
@@ -155,6 +177,7 @@ export function CommentsPage() {
       actions.requestSingleDelete,
       actions.toggleSingleStatus,
       base.updateQuery,
+      openRootReplies,
     ],
   );
 
@@ -196,7 +219,7 @@ export function CommentsPage() {
                 ? pendingRootCount > 0
                   ? `所选包含 ${pendingRootCount} 条主楼评论。主楼屏蔽后整楼对外隐藏，恢复后子回复无损可见。`
                   : "屏蔽后评论将对外隐藏并禁止用户自删，后续可随时恢复。"
-                : "恢复后评论将重新对外展示并同步回复/主楼统计。",
+                : "恢复后正常主楼及其可见子回复将重新对外展示并同步统计（若所属主楼仍被屏蔽，子回复暂不公开）。",
             confirmLabel:
               pending.status === "BLOCKED" ? "确认屏蔽" : "确认恢复",
             variant: "default" as const,
@@ -313,7 +336,10 @@ export function CommentsPage() {
               <span className="font-mono font-semibold text-primary">
                 #{rootId}
               </span>{" "}
-              下的全部楼中楼子回复（不含主楼本身）
+              下的楼中楼子回复
+              {hasSecondaryFilters
+                ? "（已叠加其他筛选条件）"
+                : "（不含主楼本身）"}
             </span>
             <Button
               type="button"
@@ -351,7 +377,9 @@ export function CommentsPage() {
           isFetching={commentsQuery.isFetching}
           emptyText={
             rootId
-              ? "该主楼下暂无未删除的子回复"
+              ? hasSecondaryFilters
+                ? "该主楼在当前筛选条件下暂无子回复"
+                : "该主楼下暂无未删除的子回复"
               : hasFilters
                 ? "当前筛选条件下暂无评论"
                 : "暂无评论记录"
@@ -382,8 +410,8 @@ export function CommentsPage() {
       <CommentDetailSheet
         comment={detailComment}
         mutating={actions.isBusy}
-        onClose={() => setDetailComment(null)}
-        onFilterRoot={(id) => base.updateQuery({ rootId: id, page: 1 })}
+        onClose={() => setDetailCommentId(null)}
+        onFilterRoot={openRootReplies}
         onFilterAnime={(id) =>
           base.updateQuery({
             animeId: id,

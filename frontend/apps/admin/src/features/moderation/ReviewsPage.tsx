@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  type AdminReviewItem,
   getErrorMessage,
   MODERABLE_REVIEW_STATUSES,
   type ModerableReviewStatus,
@@ -15,7 +14,7 @@ import {
   SelectValue,
 } from "@yozora/ui/components/select";
 import { RefreshCw } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataTable } from "@/components/DataTable";
 import { adminReviewApi } from "@/lib/client";
@@ -46,9 +45,7 @@ export function ReviewsPage() {
       : rawHasContent === "false"
         ? false
         : undefined;
-  const [detailReview, setDetailReview] = useState<AdminReviewItem | null>(
-    null,
-  );
+  const [detailReviewId, setDetailReviewId] = useState<string | null>(null);
 
   const reviewsQuery = useQuery({
     queryKey: [
@@ -82,6 +79,20 @@ export function ReviewsPage() {
   });
 
   const items = reviewsQuery.data?.items ?? [];
+  const detailReview = useMemo(
+    () =>
+      detailReviewId
+        ? (items.find((item) => item.id === detailReviewId) ?? null)
+        : null,
+    [detailReviewId, items],
+  );
+
+  useEffect(() => {
+    if (!reviewsQuery.isFetching && detailReviewId && !detailReview) {
+      setDetailReviewId(null);
+    }
+  }, [detailReview, detailReviewId, reviewsQuery.isFetching]);
+
   const actions = useModerationActions({
     queryKeyPrefix: ["admin", "reviews"],
     items,
@@ -94,12 +105,6 @@ export function ReviewsPage() {
     batchUpdateStatus: adminReviewApi.batchUpdateStatus,
     deleteOne: adminReviewApi.deleteReview,
     batchDelete: adminReviewApi.batchDeleteReviews,
-    onItemStatusChanged: (ids, nextStatus) =>
-      setDetailReview((prev) =>
-        prev && ids.includes(prev.id) ? { ...prev, status: nextStatus } : prev,
-      ),
-    onItemsDeleted: (ids) =>
-      setDetailReview((prev) => (prev && ids.includes(prev.id) ? null : prev)),
   });
 
   const hasFilters = Boolean(
@@ -116,7 +121,7 @@ export function ReviewsPage() {
     () =>
       createReviewColumns({
         isBusy: actions.isBusy,
-        onViewDetail: setDetailReview,
+        onViewDetail: (item) => setDetailReviewId(item.id),
         onFilterAnime: (id) => base.updateQuery({ animeId: id, page: 1 }),
         onFilterUser: (id) => base.updateQuery({ userId: id, page: 1 }),
         onToggleStatus: actions.toggleSingleStatus,
@@ -280,7 +285,7 @@ export function ReviewsPage() {
       <ReviewDetailSheet
         review={detailReview}
         mutating={actions.isBusy}
-        onClose={() => setDetailReview(null)}
+        onClose={() => setDetailReviewId(null)}
         onFilterAnime={(id) => base.updateQuery({ animeId: id, page: 1 })}
         onFilterUser={(id) => base.updateQuery({ userId: id, page: 1 })}
         onToggleStatus={actions.toggleSingleStatus}

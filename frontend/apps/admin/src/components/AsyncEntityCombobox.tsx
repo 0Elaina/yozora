@@ -93,9 +93,12 @@ export function AsyncEntityCombobox<T extends { id: string }>({
 
   const items = listQuery.data ?? [];
   const trimmedSearch = search.trim();
+  const isDebouncing = trimmedSearch !== debouncedSearch;
+  const isSearching = isDebouncing || listQuery.isFetching;
+  const visibleItems = isDebouncing ? [] : items;
   const canUseDirectId =
     POSITIVE_ID_PATTERN.test(trimmedSearch) &&
-    !items.some((item) => item.id === trimmedSearch);
+    !visibleItems.some((item) => item.id === trimmedSearch);
 
   const displayLabel = value
     ? localLabel || detailQuery.data || `${fallbackPrefix} #${value}`
@@ -140,16 +143,16 @@ export function AsyncEntityCombobox<T extends { id: string }>({
               placeholder={searchPlaceholder}
             />
             <CommandList>
-              {listQuery.isFetching && (
+              {isSearching && (
                 <div className="flex items-center justify-center gap-2 py-4 text-xs text-muted-foreground">
                   <Loader2 className="size-3.5 animate-spin" />
                   搜索中...
                 </div>
               )}
 
-              {!listQuery.isFetching &&
-                items.length === 0 &&
-                !canUseDirectId && <CommandEmpty>{emptyText}</CommandEmpty>}
+              {!isSearching && visibleItems.length === 0 && !canUseDirectId && (
+                <CommandEmpty>{emptyText}</CommandEmpty>
+              )}
 
               {canUseDirectId && (
                 <CommandGroup heading="按 ID 定位">
@@ -165,9 +168,9 @@ export function AsyncEntityCombobox<T extends { id: string }>({
                 </CommandGroup>
               )}
 
-              {items.length > 0 && (
+              {visibleItems.length > 0 && (
                 <CommandGroup heading={groupHeading}>
-                  {items.map((item) => {
+                  {visibleItems.map((item) => {
                     const selected = value === item.id;
                     return (
                       <CommandItem

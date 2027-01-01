@@ -26,8 +26,6 @@ export interface UseModerationActionsOptions<
   deleteOne: (id: string) => Promise<void>;
   batchDelete: (ids: string[]) => Promise<void>;
   getSingleDeleteToast?: (item: T) => string;
-  onItemStatusChanged?: (ids: string[], status: S) => void;
-  onItemsDeleted?: (ids: string[]) => void;
 }
 
 /** 社区治理通用的单条/批量状态切换与逻辑删除 Mutation 状态机 */
@@ -47,8 +45,6 @@ export function useModerationActions<
   deleteOne,
   batchDelete,
   getSingleDeleteToast,
-  onItemStatusChanged,
-  onItemsDeleted,
 }: UseModerationActionsOptions<T, S>) {
   const [pendingConfirm, setPendingConfirm] = useState<ModerationConfirmAction<
     T,
@@ -60,9 +56,8 @@ export function useModerationActions<
     [items, rowSelection],
   );
 
-  const invalidate = () => {
-    void adminQueryClient.invalidateQueries({ queryKey: queryKeyPrefix });
-  };
+  const invalidate = () =>
+    adminQueryClient.invalidateQueries({ queryKey: queryKeyPrefix });
 
   const singleStatusMutation = useMutation({
     mutationFn: ({ id, targetStatus }: { id: string; targetStatus: S }) =>
@@ -73,8 +68,7 @@ export function useModerationActions<
           ? `已${restrictVerb}该${entityName}`
           : `已恢复${entityName}正常`,
       );
-      onItemStatusChanged?.([vars.id], vars.targetStatus);
-      invalidate();
+      return invalidate();
     },
   });
 
@@ -92,22 +86,19 @@ export function useModerationActions<
       setPendingConfirm(null);
       clearSelection();
       if (action.type === "delete-single") {
-        onItemsDeleted?.([action.item.id]);
         toast.success(
           getSingleDeleteToast?.(action.item) ?? `已逻辑删除该${entityName}`,
         );
       } else if (action.type === "delete-batch") {
-        onItemsDeleted?.(action.ids);
-        toast.success(`已批量删除 ${action.ids.length} 条${entityName}`);
+        toast.success(`已提交批量删除（共 ${action.ids.length} 条）`);
       } else {
-        onItemStatusChanged?.(action.ids, action.status);
         toast.success(
           action.status === restrictStatus
-            ? `已批量${restrictVerb} ${action.ids.length} 条${entityName}`
-            : `已批量恢复 ${action.ids.length} 条${entityName}`,
+            ? `已提交批量${restrictVerb}（共 ${action.ids.length} 条）`
+            : `已提交批量恢复（共 ${action.ids.length} 条）`,
         );
       }
-      invalidate();
+      return invalidate();
     },
   });
 
