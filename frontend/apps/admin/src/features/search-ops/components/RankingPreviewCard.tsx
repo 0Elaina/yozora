@@ -190,7 +190,7 @@ export function RankingPreviewCard() {
           </Select>
 
           {isSwitching ? (
-            <span className="hidden text-xs text-muted-foreground sm:inline">
+            <span className="text-xs text-muted-foreground">
               正在切换榜单...
             </span>
           ) : (
