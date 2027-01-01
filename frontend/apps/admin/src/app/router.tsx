@@ -8,6 +8,7 @@ import { AdminLoginPage } from "@/features/auth/AdminLoginPage";
 import { CategoriesPage } from "@/features/categories/CategoriesPage";
 import { AnimeEpisodesPage } from "@/features/episodes/AnimeEpisodesPage";
 import { DanmakusPage } from "@/features/moderation/DanmakusPage";
+import { ReviewsPage } from "@/features/moderation/ReviewsPage";
 import {
   AdminDashboardPlaceholder,
   AdminModulePlaceholder,
@@ -29,6 +30,7 @@ const IMPLEMENTED_PATHS = new Set([
   "/tags",
   "/videos",
   "/danmakus",
+  "/reviews",
 ]);
 
 const modulePlaceholderRoutes = ADMIN_NAV_ITEMS.filter(
@@ -66,6 +68,7 @@ export const adminRouter = createBrowserRouter([
           { path: "/videos", element: <VideosPage /> },
           { path: "/anime-sync", element: <AnimeSyncPage /> },
           { path: "/danmakus", element: <DanmakusPage /> },
+          { path: "/reviews", element: <ReviewsPage /> },
           { path: "/users", element: <UsersPage /> },
           ...modulePlaceholderRoutes,
           { path: "*", element: <AdminNotFoundPage /> },
