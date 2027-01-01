@@ -516,79 +516,89 @@ export function AnimeEpisodesPage() {
             </Alert>
           )}
 
-          {selectedIds.length > 0 && (
-            <div className="admin-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <span>
-                  已选{" "}
-                  <strong className="font-mono">{selectedIds.length}</strong> 集
-                </span>
-                {selectedHasPublished && (
-                  <span className="text-xs text-muted-foreground">
-                    （含已上架分集，需先下架才可批量删除）
+          <AnimatePresence initial={false}>
+            {selectedIds.length > 0 && (
+              <motion.div
+                key="episodes-batch-bar"
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                className="admin-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-sm"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>
+                    已选{" "}
+                    <strong className="font-mono">{selectedIds.length}</strong>{" "}
+                    集
                   </span>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={episodesQuery.isFetching}
-                  onClick={() =>
-                    setPendingAction({
-                      kind: "publish",
-                      ids: selectedIds,
-                      targetStatus: "PUBLISHED",
-                      label: `所选 ${selectedIds.length} 集`,
-                    })
-                  }
-                >
-                  <ArrowUpFromLine className="mr-1 size-3.5" />
-                  批量上架
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={episodesQuery.isFetching}
-                  onClick={() =>
-                    setPendingAction({
-                      kind: "publish",
-                      ids: selectedIds,
-                      targetStatus: "OFFLINE",
-                      label: `所选 ${selectedIds.length} 集`,
-                    })
-                  }
-                >
-                  <ArrowDownToLine className="mr-1 size-3.5" />
-                  批量下架
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={selectedHasPublished || episodesQuery.isFetching}
-                  title={
-                    selectedHasPublished
-                      ? "所选项包含已上架分集，请先下架后再删除"
-                      : undefined
-                  }
-                  className="text-destructive hover:text-destructive"
-                  onClick={() =>
-                    setPendingAction({
-                      kind: "delete",
-                      ids: selectedIds,
-                      label: `所选 ${selectedIds.length} 集`,
-                    })
-                  }
-                >
-                  <Trash2 className="mr-1 size-3.5" />
-                  批量删除
-                </Button>
-              </div>
-            </div>
-          )}
+                  {selectedHasPublished && (
+                    <span className="text-xs text-muted-foreground">
+                      （含已上架分集，需先下架才可批量删除）
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={episodesQuery.isFetching}
+                    onClick={() =>
+                      setPendingAction({
+                        kind: "publish",
+                        ids: selectedIds,
+                        targetStatus: "PUBLISHED",
+                        label: `所选 ${selectedIds.length} 集`,
+                      })
+                    }
+                  >
+                    <ArrowUpFromLine className="mr-1 size-3.5" />
+                    批量上架
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={episodesQuery.isFetching}
+                    onClick={() =>
+                      setPendingAction({
+                        kind: "publish",
+                        ids: selectedIds,
+                        targetStatus: "OFFLINE",
+                        label: `所选 ${selectedIds.length} 集`,
+                      })
+                    }
+                  >
+                    <ArrowDownToLine className="mr-1 size-3.5" />
+                    批量下架
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={selectedHasPublished || episodesQuery.isFetching}
+                    title={
+                      selectedHasPublished
+                        ? "所选项包含已上架分集，请先下架后再删除"
+                        : undefined
+                    }
+                    className="text-destructive hover:text-destructive"
+                    onClick={() =>
+                      setPendingAction({
+                        kind: "delete",
+                        ids: selectedIds,
+                        label: `所选 ${selectedIds.length} 集`,
+                      })
+                    }
+                  >
+                    <Trash2 className="mr-1 size-3.5" />
+                    批量删除
+                  </Button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           <DataTable
             columns={columns}

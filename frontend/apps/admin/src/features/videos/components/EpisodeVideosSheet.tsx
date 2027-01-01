@@ -16,6 +16,7 @@ import {
 } from "@yozora/ui/components/sheet";
 import { Skeleton } from "@yozora/ui/components/skeleton";
 import { AlertCircle, Film, RefreshCw } from "lucide-react";
+import { motion } from "motion/react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -173,7 +174,13 @@ export function EpisodeVideosSheet({
           </SheetHeader>
 
           {target && (
-            <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+            <motion.div
+              key={target.episodeId}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="flex-1 space-y-6 overflow-y-auto px-6 py-5"
+            >
               <EpisodeVideoUploader
                 key={`${accountId ?? "anon"}:${target.episodeId}`}
                 episodeId={target.episodeId}
@@ -277,7 +284,7 @@ export function EpisodeVideosSheet({
                   </div>
                 )}
               </div>
-            </div>
+            </motion.div>
           )}
         </SheetContent>
       </Sheet>

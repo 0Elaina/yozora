@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@yozora/ui/components/select";
 import { Search, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { type FormEvent, useEffect, useState } from "react";
 
 const ALL_STATUS_VALUE = "ALL";
@@ -111,50 +112,61 @@ export function CategoriesToolbar({
         )}
       </div>
 
-      {selectedCount > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/80 bg-muted/50 px-3 py-1.5 text-sm">
-          <span className="text-muted-foreground">已选 {selectedCount} 项</span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 px-2.5 text-xs"
-            disabled={submitting}
-            onClick={() => onBatchStatus("ENABLED")}
+      <AnimatePresence initial={false}>
+        {selectedCount > 0 && (
+          <motion.div
+            key="categories-batch"
+            initial={{ opacity: 0, scale: 0.97 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.97 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className="admin-card flex flex-wrap items-center gap-2 rounded-xl px-3 py-1.5 text-sm"
           >
-            批量启用
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 px-2.5 text-xs"
-            disabled={submitting}
-            onClick={() => onBatchStatus("DISABLED")}
-          >
-            批量停用
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            className="h-7 px-2.5 text-xs"
-            disabled={submitting}
-            onClick={onBatchDelete}
-          >
-            批量删除
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-xs text-muted-foreground"
-            onClick={onClearSelection}
-          >
-            取消
-          </Button>
-        </div>
-      )}
+            <span className="text-muted-foreground">
+              已选 {selectedCount} 项
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 px-2.5 text-xs"
+              disabled={submitting}
+              onClick={() => onBatchStatus("ENABLED")}
+            >
+              批量启用
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 px-2.5 text-xs"
+              disabled={submitting}
+              onClick={() => onBatchStatus("DISABLED")}
+            >
+              批量停用
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              className="h-7 px-2.5 text-xs"
+              disabled={submitting}
+              onClick={onBatchDelete}
+            >
+              批量删除
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs text-muted-foreground"
+              onClick={onClearSelection}
+            >
+              取消
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -18,7 +18,7 @@ import {
 import { Skeleton } from "@yozora/ui/components/skeleton";
 import { cn } from "@yozora/ui/lib/utils";
 import { RefreshCw, Star, Trophy, Tv } from "lucide-react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -144,7 +144,7 @@ export function RankingPreviewCard() {
                 type="button"
                 onClick={() => setRankingType(type)}
                 className={cn(
-                  "relative rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                  "relative rounded-md px-3.5 py-1.5 text-[13px] font-medium transition-colors",
                   active
                     ? "text-foreground"
                     : "text-muted-foreground hover:text-foreground",
@@ -193,93 +193,105 @@ export function RankingPreviewCard() {
         </div>
       </div>
 
-      {rankingQuery.isLoading ? (
-        <div className="space-y-2.5">
-          {Array.from({ length: 5 }, (_, idx) => `rank-sk-${idx}`).map(
-            (key) => (
-              <Skeleton key={key} className="h-14 rounded-lg" />
-            ),
-          )}
-        </div>
-      ) : rankingQuery.isError ? (
-        <div className="flex items-center justify-between rounded-lg border border-border/70 p-4 text-sm text-muted-foreground">
-          <span>{getErrorMessage(rankingQuery.error, "加载排行榜失败")}</span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void rankingQuery.refetch()}
-          >
-            重试
-          </Button>
-        </div>
-      ) : items.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border/80 py-10 text-center text-sm text-muted-foreground">
-          当前维度与分类条件下暂无上榜番剧
-        </div>
-      ) : (
-        <div
-          className={cn(
-            "divide-y divide-border/60 rounded-lg border border-border/75",
-            rankingQuery.isFetching && "opacity-65 transition-opacity",
-          )}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={`${rankingType}-${categoryId ?? "all"}`}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
         >
-          {items.map((item) => (
-            <Link
-              key={item.id}
-              to={`/animes/${item.id}`}
-              className="flex items-center gap-3 px-3.5 py-2.5 transition-colors hover:bg-muted/40"
-            >
-              <span
-                className={cn(
-                  "flex size-7 shrink-0 items-center justify-center rounded-md border font-mono text-xs font-semibold",
-                  getRankBadgeClass(item.rank),
-                )}
-              >
-                {item.rank}
-              </span>
-
-              {item.coverUrl ? (
-                <img
-                  src={item.coverUrl}
-                  alt={item.title}
-                  className="h-11 w-8 shrink-0 rounded object-cover ring-1 ring-border/60"
-                />
-              ) : (
-                <div className="flex h-11 w-8 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground">
-                  <Tv className="size-3.5" />
-                </div>
+          {rankingQuery.isLoading ? (
+            <div className="space-y-2.5">
+              {Array.from({ length: 5 }, (_, idx) => `rank-sk-${idx}`).map(
+                (key) => (
+                  <Skeleton key={key} className="h-14 rounded-lg" />
+                ),
               )}
-
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-foreground">
-                  {item.title}
-                </p>
-                <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                  {[
-                    item.category?.name ?? null,
-                    `${item.publishedEpisodeCount}${item.totalEpisodes ? `/${item.totalEpisodes}` : ""} 集`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-4 font-mono text-[13px]">
-                {item.averageScore !== null && rankingType !== "SCORE" && (
-                  <span className="hidden items-center gap-1 text-amber-600 sm:inline-flex dark:text-amber-400">
-                    <Star className="size-3.5 fill-current" />
-                    {item.averageScore.toFixed(1)}
+            </div>
+          ) : rankingQuery.isError ? (
+            <div className="flex items-center justify-between rounded-lg border border-border/70 p-4 text-sm text-muted-foreground">
+              <span>
+                {getErrorMessage(rankingQuery.error, "加载排行榜失败")}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void rankingQuery.refetch()}
+              >
+                重试
+              </Button>
+            </div>
+          ) : items.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border/80 py-10 text-center text-sm text-muted-foreground">
+              当前维度与分类条件下暂无上榜番剧
+            </div>
+          ) : (
+            <div
+              className={cn(
+                "divide-y divide-border/60 rounded-xl border border-border/75",
+                rankingQuery.isFetching && "opacity-65 transition-opacity",
+              )}
+            >
+              {items.map((item) => (
+                <Link
+                  key={item.id}
+                  to={`/animes/${item.id}`}
+                  className="flex items-center gap-3.5 px-4 py-2.5 transition-colors hover:bg-primary/[0.03] dark:hover:bg-primary/[0.06]"
+                >
+                  <span
+                    className={cn(
+                      "flex size-7 shrink-0 items-center justify-center rounded-md border font-mono text-xs font-semibold",
+                      getRankBadgeClass(item.rank),
+                    )}
+                  >
+                    {item.rank}
                   </span>
-                )}
-                <span className="font-medium text-foreground">
-                  {formatRankingMetric(item, rankingType)}
-                </span>
-              </div>
-            </Link>
-          ))}
-        </div>
-      )}
+
+                  {item.coverUrl ? (
+                    <img
+                      src={item.coverUrl}
+                      alt={item.title}
+                      className="h-11 w-8 shrink-0 rounded object-cover ring-1 ring-border/60"
+                    />
+                  ) : (
+                    <div className="flex h-11 w-8 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground">
+                      <Tv className="size-3.5" />
+                    </div>
+                  )}
+
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
+                      {[
+                        item.category?.name ?? null,
+                        `${item.publishedEpisodeCount}${item.totalEpisodes ? `/${item.totalEpisodes}` : ""} 集`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-4 font-mono text-sm">
+                    {item.averageScore !== null && rankingType !== "SCORE" && (
+                      <span className="hidden items-center gap-1 text-amber-600 sm:inline-flex dark:text-amber-400">
+                        <Star className="size-3.5 fill-current" />
+                        {item.averageScore.toFixed(1)}
+                      </span>
+                    )}
+                    <span className="font-medium text-foreground">
+                      {formatRankingMetric(item, rankingType)}
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </motion.div>
+      </AnimatePresence>
     </motion.section>
   );
 }

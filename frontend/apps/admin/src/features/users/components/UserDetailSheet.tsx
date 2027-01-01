@@ -33,6 +33,7 @@ import {
   MessagesSquare,
   Star,
 } from "lucide-react";
+import { motion } from "motion/react";
 import { Link } from "react-router";
 import { adminUserApi } from "@/lib/client";
 
@@ -120,7 +121,13 @@ export function UserDetailSheet({
           )}
 
           {user && (
-            <>
+            <motion.div
+              key={user.id}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-6"
+            >
               <div className="flex items-center gap-4">
                 <Avatar className="size-14 ring-1 ring-border/70">
                   <AvatarImage
@@ -254,7 +261,7 @@ export function UserDetailSheet({
                   </Button>
                 </div>
               </div>
-            </>
+            </motion.div>
           )}
         </div>
 
