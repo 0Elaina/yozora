@@ -334,7 +334,7 @@ export function MainLayout() {
                     <BrandLogo />
                   </SheetTitle>
                 </SheetHeader>
-                <div className="mt-6 flex flex-col gap-5 px-4">
+                <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-5">
                   <form
                     onSubmit={handleSearch}
                     className="yozora-liquid-glass flex h-11 items-center rounded-full px-4"

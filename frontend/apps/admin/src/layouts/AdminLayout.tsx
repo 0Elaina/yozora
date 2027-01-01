@@ -209,16 +209,18 @@ export function AdminLayout() {
                     <Menu className="size-5" />
                   </Button>
                 </SheetTrigger>
-                <SheetContent side="left" className="flex w-64 flex-col p-0">
-                  <SheetHeader className="px-5 py-4 text-left">
+                <SheetContent side="left" className="w-68 max-w-[82vw] p-0">
+                  <SheetHeader className="px-5 py-4 pr-14">
                     <SheetTitle>
                       <BrandLogo badge="Admin" />
                     </SheetTitle>
                   </SheetHeader>
-                  <SidebarNav
-                    collapsed={false}
-                    onNavigate={() => setMobileOpen(false)}
-                  />
+                  <div className="flex-1 overflow-y-auto">
+                    <SidebarNav
+                      collapsed={false}
+                      onNavigate={() => setMobileOpen(false)}
+                    />
+                  </div>
                 </SheetContent>
               </Sheet>
 
