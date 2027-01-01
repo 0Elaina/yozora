@@ -8,7 +8,6 @@ import {
 import { Alert, AlertDescription } from "@yozora/ui/components/alert";
 import { Button } from "@yozora/ui/components/button";
 import { useTheme } from "@yozora/ui/components/theme-provider";
-import { cn } from "@yozora/ui/lib/utils";
 import Artplayer from "artplayer";
 import artplayerPluginDanmuku, {
   type Option as DanmukuOption,
@@ -24,7 +23,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { webAuthStore, webDanmakuApi } from "@/lib/client";
 import {
@@ -107,6 +106,13 @@ export const YozoraVideoPlayer = forwardRef<
 ) {
   const { resolvedTheme } = useTheme();
   const location = useLocation();
+  const navigate = useNavigate();
+
+  const loginHref = `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
+  const loginHrefRef = useRef(loginHref);
+  loginHrefRef.current = loginHref;
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const danmakuMountRef = useRef<HTMLDivElement | null>(null);
@@ -135,9 +141,6 @@ export const YozoraVideoPlayer = forwardRef<
     onDanmakuSent,
     onDanmakuSessionMismatch,
   };
-
-  const isAuthenticatedRef = useRef(isAuthenticated);
-  isAuthenticatedRef.current = isAuthenticated;
 
   const resolvedThemeRef = useRef(resolvedTheme);
   resolvedThemeRef.current = resolvedTheme;
@@ -233,7 +236,7 @@ export const YozoraVideoPlayer = forwardRef<
     const danmukuPlugin = artplayerPluginDanmuku({
       danmuku: danmakusRef.current.map(toArtDanmu),
       mount: mountEl,
-      emitter: isAuthenticatedRef.current,
+      emitter: true,
       theme: resolvedThemeRef.current,
       maxLength: DANMAKU_CONTENT_MAX_LENGTH,
       lockTime: 2,
@@ -251,7 +254,12 @@ export const YozoraVideoPlayer = forwardRef<
         const senderEpoch = sessionAtSend.sessionEpoch;
 
         if (sessionAtSend.status !== "authenticated" || !senderAccountId) {
-          toast.info("请先登录后再发送弹幕");
+          toast.info("请先登录后再发送弹幕", {
+            action: {
+              label: "去登录",
+              onClick: () => navigateRef.current(loginHrefRef.current),
+            },
+          });
           return false;
         }
 
@@ -450,15 +458,28 @@ export const YozoraVideoPlayer = forwardRef<
     }
   }, [isResumeResolved, initialResumeSeconds]);
 
-  // 仅向插件传入原始变更键，避免展开 plugin.option 时序列化 mount DOM 节点触发循环引用异常
+  // 仅向插件传入主题变更键，避免展开 plugin.option 时序列化 mount DOM 节点触发循环引用异常
   useEffect(() => {
     const plugin = danmukuPluginRef.current;
     if (!plugin) return;
     plugin.config({
-      emitter: isAuthenticated,
       theme: resolvedTheme,
     } as DanmukuOption);
-  }, [isAuthenticated, resolvedTheme]);
+  }, [resolvedTheme]);
+
+  // 同步弹幕输入框提示文案（普通态、网页全屏与真全屏均保留完整输入框）
+  useEffect(() => {
+    if (!playSource.episodeId || !playSource.masterPlaylistUrl) return;
+    const art = artRef.current;
+    const inputEl =
+      danmakuMountRef.current?.querySelector<HTMLInputElement>(".apd-input") ??
+      art?.template.$player.querySelector<HTMLInputElement>(".apd-input");
+    if (inputEl) {
+      inputEl.placeholder = isAuthenticated
+        ? "发一条弹幕..."
+        : "登录后可发送弹幕...";
+    }
+  }, [isAuthenticated, playSource.episodeId, playSource.masterPlaylistUrl]);
 
   // 按最新查询结果全量替换弹幕池（config({ danmuku }) + 无参 load() 才会清空旧队列）
   useEffect(() => {
@@ -493,8 +514,6 @@ export const YozoraVideoPlayer = forwardRef<
     void plugin.load();
   }, [danmakus]);
 
-  const loginHref = `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
-
   return (
     <div className="yozora-liquid-glass rounded-3xl shadow-lg">
       {/* 仅对视频画面层裁剪圆角，避免弹幕设置与样式弹出层被外层 overflow-hidden 裁切 */}
@@ -511,7 +530,7 @@ export const YozoraVideoPlayer = forwardRef<
         )}
       </div>
 
-      {/* 统一完整的底部弹幕控制与发送栏（左对齐控制 + 统计，右侧始终呈现完整胶囊发送框） */}
+      {/* 统一完整的底部弹幕控制与发送栏（普通态、网页全屏与真全屏均保留完整输入框） */}
       <div className="flex flex-wrap items-center gap-3 rounded-b-3xl border-t border-border/55 bg-background/70 px-4 py-2.5 sm:flex-nowrap">
         <span className="hidden shrink-0 font-mono text-xs text-muted-foreground sm:inline">
           已装填 {danmakus.length} 条弹幕
@@ -519,30 +538,21 @@ export const YozoraVideoPlayer = forwardRef<
 
         <div
           ref={danmakuMountRef}
-          className={cn(
-            "min-w-0 [&_.artplayer-plugin-danmuku]:h-9 [&_.artplayer-plugin-danmuku]:justify-start [&_.artplayer-plugin-danmuku]:gap-2.5 [&_.apd-emitter]:rounded-full [&_.apd-emitter]:border [&_.apd-emitter]:border-border/65 [&_.apd-emitter]:bg-foreground/[0.06] [&_.apd-input]:px-3 [&_.apd-input]:text-xs [&_.apd-send]:rounded-r-full [&_.apd-send]:bg-primary [&_.apd-send]:px-4 [&_.apd-send]:font-medium [&_.apd-send]:text-primary-foreground dark:[&_.apd-emitter]:bg-white/[0.07]",
-            isAuthenticated
-              ? "flex-1"
-              : "shrink-0 [&_.artplayer-plugin-danmuku]:w-auto",
-          )}
+          className="min-w-0 flex-1 [&_.artplayer-plugin-danmuku]:h-9 [&_.artplayer-plugin-danmuku]:justify-start [&_.artplayer-plugin-danmuku]:gap-2.5 [&_.apd-emitter]:rounded-full [&_.apd-emitter]:border [&_.apd-emitter]:border-border/65 [&_.apd-emitter]:bg-foreground/[0.06] [&_.apd-input]:px-3 [&_.apd-input]:text-xs [&_.apd-send]:rounded-r-full [&_.apd-send]:bg-primary [&_.apd-send]:px-4 [&_.apd-send]:font-medium [&_.apd-send]:text-primary-foreground dark:[&_.apd-emitter]:bg-white/[0.07]"
         />
 
         {!isAuthenticated && (
-          <div className="flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-full border border-border/65 bg-foreground/[0.04] pr-1 pl-4 dark:bg-white/[0.05]">
-            <span className="truncate text-xs text-muted-foreground">
-              登录后即可发送弹幕
-            </span>
-            <Button
-              asChild
-              size="sm"
-              className="h-7 shrink-0 rounded-full px-3.5 text-xs"
-            >
-              <Link to={loginHref}>
-                <LogIn className="size-3.5" />
-                去登录
-              </Link>
-            </Button>
-          </div>
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="h-8 shrink-0 rounded-full px-3 text-xs"
+          >
+            <Link to={loginHref}>
+              <LogIn className="size-3.5" />
+              去登录
+            </Link>
+          </Button>
         )}
       </div>
     </div>
