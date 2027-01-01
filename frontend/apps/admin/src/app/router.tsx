@@ -7,6 +7,7 @@ import { AnimeWorkspaceLayout } from "@/features/animes/AnimeWorkspaceLayout";
 import { AdminLoginPage } from "@/features/auth/AdminLoginPage";
 import { CategoriesPage } from "@/features/categories/CategoriesPage";
 import { AnimeEpisodesPage } from "@/features/episodes/AnimeEpisodesPage";
+import { CommentsPage } from "@/features/moderation/CommentsPage";
 import { DanmakusPage } from "@/features/moderation/DanmakusPage";
 import { ReviewsPage } from "@/features/moderation/ReviewsPage";
 import {
@@ -31,6 +32,7 @@ const IMPLEMENTED_PATHS = new Set([
   "/videos",
   "/danmakus",
   "/reviews",
+  "/comments",
 ]);
 
 const modulePlaceholderRoutes = ADMIN_NAV_ITEMS.filter(
@@ -69,6 +71,7 @@ export const adminRouter = createBrowserRouter([
           { path: "/anime-sync", element: <AnimeSyncPage /> },
           { path: "/danmakus", element: <DanmakusPage /> },
           { path: "/reviews", element: <ReviewsPage /> },
+          { path: "/comments", element: <CommentsPage /> },
           { path: "/users", element: <UsersPage /> },
           ...modulePlaceholderRoutes,
           { path: "*", element: <AdminNotFoundPage /> },

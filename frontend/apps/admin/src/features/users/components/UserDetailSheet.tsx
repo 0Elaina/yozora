@@ -25,7 +25,14 @@ import {
   SheetTitle,
 } from "@yozora/ui/components/sheet";
 import { Skeleton } from "@yozora/ui/components/skeleton";
-import { Ban, CheckCircle2 } from "lucide-react";
+import {
+  Ban,
+  CheckCircle2,
+  MessageSquareMore,
+  MessagesSquare,
+  Star,
+} from "lucide-react";
+import { Link } from "react-router";
 import { adminUserApi } from "@/lib/client";
 
 export function UserStatusBadge({ status }: { status: AccountStatus }) {
@@ -230,6 +237,49 @@ export function UserDetailSheet({
                   </dd>
                 </div>
               </dl>
+
+              <Separator />
+
+              <div className="space-y-2.5">
+                <p className="text-xs font-medium text-muted-foreground">
+                  社区发言核查
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    className="h-9 justify-center text-xs"
+                  >
+                    <Link to={`/danmakus?userId=${user.id}`} onClick={onClose}>
+                      <MessagesSquare className="mr-1.5 size-3.5" />
+                      弹幕
+                    </Link>
+                  </Button>
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    className="h-9 justify-center text-xs"
+                  >
+                    <Link to={`/reviews?userId=${user.id}`} onClick={onClose}>
+                      <Star className="mr-1.5 size-3.5" />
+                      评价
+                    </Link>
+                  </Button>
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    className="h-9 justify-center text-xs"
+                  >
+                    <Link to={`/comments?userId=${user.id}`} onClick={onClose}>
+                      <MessageSquareMore className="mr-1.5 size-3.5" />
+                      评论
+                    </Link>
+                  </Button>
+                </div>
+              </div>
             </>
           )}
         </div>
