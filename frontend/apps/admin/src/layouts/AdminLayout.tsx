@@ -30,6 +30,8 @@ import {
 } from "@yozora/ui/components/tooltip";
 import { cn } from "@yozora/ui/lib/utils";
 import {
+  Check,
+  ChevronDown,
   ChevronRight,
   KeyRound,
   LogOut,
@@ -60,17 +62,23 @@ function SidebarNav({
   return (
     <nav
       aria-label="管理端导航"
-      className="flex-1 space-y-5 overflow-y-auto px-3 py-3"
+      className={cn(
+        "flex-1 overflow-y-auto py-3",
+        collapsed ? "space-y-1 px-2" : "space-y-5 px-3",
+      )}
     >
-      {ADMIN_NAV_GROUPS.map((group) => (
-        <div key={group.id} className="space-y-0.5">
+      {ADMIN_NAV_GROUPS.map((group, groupIndex) => (
+        <div
+          key={group.id}
+          className={cn(collapsed ? "space-y-1" : "space-y-0.5")}
+        >
           {!collapsed ? (
-            <div className="px-2.5 pb-1.5 text-[11px] font-medium text-muted-foreground/80">
+            <div className="px-2.5 pb-1.5 text-xs font-medium text-muted-foreground/80">
               {group.label}
             </div>
-          ) : (
-            <div className="mx-auto my-2 h-px w-5 bg-border/60" />
-          )}
+          ) : groupIndex > 0 ? (
+            <div className="mx-auto my-2.5 h-px w-6 bg-border/75" />
+          ) : null}
 
           {group.items.map(({ path, label, icon: Icon, end }) => {
             const navLink = (
@@ -79,13 +87,16 @@ function SidebarNav({
                 to={path}
                 end={end}
                 onClick={onNavigate}
+                aria-label={collapsed ? label : undefined}
                 className={({ isActive }) =>
                   cn(
-                    "relative flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm font-medium transition-colors",
-                    collapsed && "justify-center px-0",
+                    "relative flex items-center text-sm font-medium transition-colors",
+                    collapsed
+                      ? "mx-auto size-10 justify-center rounded-xl"
+                      : "gap-2.5 rounded-xl px-2.5 py-2",
                     isActive
                       ? "text-foreground"
-                      : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
+                      : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
                   )
                 }
               >
@@ -99,12 +110,13 @@ function SidebarNav({
                           stiffness: 460,
                           damping: 36,
                         }}
-                        className="absolute inset-0 rounded-xl bg-card shadow-xs ring-1 ring-border/75"
+                        className="absolute inset-0 rounded-xl bg-card shadow-xs ring-1 ring-border/80"
                       />
                     )}
                     <Icon
                       className={cn(
-                        "relative size-4 shrink-0",
+                        "relative shrink-0 transition-colors",
+                        collapsed ? "size-[18px]" : "size-4",
                         isActive && "text-primary",
                       )}
                     />
@@ -121,9 +133,11 @@ function SidebarNav({
             }
 
             return (
-              <Tooltip key={path} delayDuration={120}>
+              <Tooltip key={path} delayDuration={100}>
                 <TooltipTrigger asChild>{navLink}</TooltipTrigger>
-                <TooltipContent side="right">{label}</TooltipContent>
+                <TooltipContent side="right" sideOffset={10}>
+                  {label}
+                </TooltipContent>
               </Tooltip>
             );
           })}
@@ -159,20 +173,24 @@ export function AdminLayout() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="flex min-h-screen bg-[oklch(0.942_0.011_260)] text-foreground dark:bg-[oklch(0.102_0.02_266)]">
-        {/* 左侧无缝融入底壳的侧栏 */}
+        {/* 左侧无缝融入底壳的固定侧栏 */}
         <aside
           className={cn(
-            "hidden shrink-0 flex-col transition-[width] duration-200 lg:flex",
-            collapsed ? "w-[68px]" : "w-58",
+            "sticky top-0 hidden h-screen shrink-0 flex-col transition-[width] duration-200 lg:flex",
+            collapsed ? "w-[72px]" : "w-58",
           )}
         >
           <div
             className={cn(
-              "flex h-15 items-center px-5",
+              "flex h-15 shrink-0 items-center px-5",
               collapsed && "justify-center px-0",
             )}
           >
-            <Link to="/" className="transition-opacity hover:opacity-80">
+            <Link
+              to="/"
+              aria-label="返回管理端首页"
+              className="flex items-center justify-center rounded-xl p-1.5 transition-opacity hover:opacity-80"
+            >
               <BrandLogo badge="Admin" compact={collapsed} />
             </Link>
           </div>
@@ -228,15 +246,77 @@ export function AdminLayout() {
                 {match && (
                   <nav
                     aria-label="面包屑"
-                    className="flex items-center gap-1.5 text-sm"
+                    className="flex items-center gap-0.5 text-sm"
                   >
-                    <span className="hidden text-muted-foreground sm:inline">
-                      {match.group.label}
-                    </span>
-                    <ChevronRight className="hidden size-3.5 text-muted-foreground/60 sm:inline" />
-                    <span className="font-medium text-foreground">
-                      {match.item.label}
-                    </span>
+                    {match.group.items.length > 1 ? (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            className="hidden items-center gap-1 rounded-lg px-2 py-1 text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground sm:inline-flex"
+                          >
+                            <span>{match.group.label}</span>
+                            <ChevronDown className="size-3.5 opacity-60" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start" className="w-44">
+                          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                            {match.group.label}
+                          </DropdownMenuLabel>
+                          {match.group.items.map((navItem) => {
+                            const NavIcon = navItem.icon;
+                            const isCurrent = navItem.path === match.item.path;
+                            return (
+                              <DropdownMenuItem key={navItem.path} asChild>
+                                <Link
+                                  to={navItem.path}
+                                  className="flex items-center justify-between gap-2"
+                                >
+                                  <span className="flex items-center gap-2">
+                                    <NavIcon className="size-4 text-muted-foreground" />
+                                    <span>{navItem.label}</span>
+                                  </span>
+                                  {isCurrent && (
+                                    <Check className="size-3.5 text-primary" />
+                                  )}
+                                </Link>
+                              </DropdownMenuItem>
+                            );
+                          })}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    ) : (
+                      <Link
+                        to={match.item.path}
+                        className="hidden rounded-lg px-2 py-1 text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground sm:inline-flex"
+                      >
+                        {match.group.label}
+                      </Link>
+                    )}
+
+                    <ChevronRight className="hidden size-3.5 text-muted-foreground/55 sm:inline" />
+
+                    {match.subLabel ? (
+                      <>
+                        <Link
+                          to={match.item.path}
+                          className="rounded-lg px-2 py-1 text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground"
+                        >
+                          {match.item.label}
+                        </Link>
+                        <ChevronRight className="size-3.5 text-muted-foreground/55" />
+                        <span className="px-1.5 font-medium text-foreground">
+                          {match.subLabel}
+                        </span>
+                      </>
+                    ) : (
+                      <Link
+                        to={match.item.path}
+                        className="rounded-lg px-2 py-1 font-medium text-foreground transition-colors hover:bg-muted/70"
+                      >
+                        {match.item.label}
+                      </Link>
+                    )}
                   </nav>
                 )}
               </div>

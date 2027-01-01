@@ -72,18 +72,37 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
 export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] =
   ADMIN_NAV_GROUPS.flatMap((group) => group.items);
 
-/** 按当前路由路径匹配导航分组与条目 */
-export function findAdminNavMatch(pathname: string): {
+export interface AdminBreadcrumbMatch {
   group: AdminNavGroup;
   item: AdminNavItem;
-} | null {
+  subLabel?: string;
+}
+
+/** 按当前路由路径匹配导航分组、主条目与二级子页标签 */
+export function findAdminNavMatch(
+  pathname: string,
+): AdminBreadcrumbMatch | null {
   for (const group of ADMIN_NAV_GROUPS) {
     for (const item of group.items) {
-      if (
-        item.path === "/" ? pathname === "/" : pathname.startsWith(item.path)
-      ) {
-        return { group, item };
+      const matched =
+        item.path === "/"
+          ? pathname === "/"
+          : pathname === item.path || pathname.startsWith(`${item.path}/`);
+      if (!matched) continue;
+
+      let subLabel: string | undefined;
+      if (item.path === "/animes" && pathname !== "/animes") {
+        if (pathname === "/animes/new") {
+          subLabel = "新增番剧";
+        } else if (pathname.endsWith("/episodes")) {
+          subLabel = "分集管理";
+        } else if (pathname.endsWith("/sync")) {
+          subLabel = "外源同步";
+        } else {
+          subLabel = "基础资料";
+        }
       }
+      return { group, item, subLabel };
     }
   }
   return null;
