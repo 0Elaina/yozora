@@ -8,6 +8,7 @@ import {
 import { Button } from "@yozora/ui/components/button";
 import { RefreshCw } from "lucide-react";
 import { useMemo } from "react";
+import { AdminPageHeader } from "@/components/AdminPageHeader";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataTable } from "@/components/DataTable";
 import { adminDanmakuApi } from "@/lib/client";
@@ -138,29 +139,24 @@ export function DanmakusPage() {
           };
 
   return (
-    <div className="space-y-5 pb-16">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="font-display text-2xl font-semibold tracking-tight">
-            弹幕治理
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            多维度检索全站分集点播弹幕，支持快速隐藏/恢复、批量治理与下钻追查
-          </p>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={danmakusQuery.isFetching}
-          onClick={() => void danmakusQuery.refetch()}
-        >
-          <RefreshCw
-            className={`mr-1.5 size-3.5 ${danmakusQuery.isFetching ? "animate-spin" : ""}`}
-          />
-          刷新
-        </Button>
-      </div>
+    <div className="space-y-6 pb-16">
+      <AdminPageHeader
+        title="弹幕治理"
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={danmakusQuery.isFetching}
+            onClick={() => void danmakusQuery.refetch()}
+          >
+            <RefreshCw
+              className={`mr-1.5 size-3.5 ${danmakusQuery.isFetching ? "animate-spin" : ""}`}
+            />
+            刷新
+          </Button>
+        }
+      />
 
       <ModerationFilterCard
         layoutScope="danmakus"
@@ -173,6 +169,18 @@ export function DanmakusPage() {
         dateFrom={base.dateFrom}
         dateTo={base.dateTo}
         hasFilters={hasFilters}
+        extraChips={
+          episodeId
+            ? [
+                {
+                  key: `episode-${episodeId}`,
+                  label: `分集 #${episodeId}`,
+                  onRemove: () =>
+                    base.updateQuery({ episodeId: null, page: 1 }),
+                },
+              ]
+            : undefined
+        }
         extraFilters={
           <EpisodeSelect
             animeId={base.animeId}

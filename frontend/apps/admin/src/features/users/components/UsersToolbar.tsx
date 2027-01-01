@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from "@yozora/ui/components/select";
 import { Search, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { type FormEvent, useEffect, useState } from "react";
 
 const ALL_STATUS_VALUE = "ALL";
@@ -110,40 +111,51 @@ export function UsersToolbar({
         )}
       </div>
 
-      {selectedCount > 0 && (
-        <div className="flex items-center gap-2 rounded-lg border border-border/80 bg-muted/50 px-3 py-1.5 text-sm">
-          <span className="text-muted-foreground">已选 {selectedCount} 项</span>
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            className="h-7 px-2.5 text-xs"
-            disabled={submitting}
-            onClick={() => onBatchStatus("BANNED")}
+      <AnimatePresence initial={false}>
+        {selectedCount > 0 && (
+          <motion.div
+            key="users-batch"
+            initial={{ opacity: 0, scale: 0.97 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.97 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className="admin-card flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm"
           >
-            批量封禁
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 px-2.5 text-xs"
-            disabled={submitting}
-            onClick={() => onBatchStatus("ACTIVE")}
-          >
-            批量解封
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-xs text-muted-foreground"
-            onClick={onClearSelection}
-          >
-            取消
-          </Button>
-        </div>
-      )}
+            <span className="text-muted-foreground">
+              已选 {selectedCount} 项
+            </span>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              className="h-7 px-2.5 text-xs"
+              disabled={submitting}
+              onClick={() => onBatchStatus("BANNED")}
+            >
+              批量封禁
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 px-2.5 text-xs"
+              disabled={submitting}
+              onClick={() => onBatchStatus("ACTIVE")}
+            >
+              批量解封
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs text-muted-foreground"
+              onClick={onClearSelection}
+            >
+              取消
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

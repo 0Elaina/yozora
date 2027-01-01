@@ -86,11 +86,9 @@ export function ActiveSessionsCard() {
           </div>
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-display text-lg font-semibold tracking-tight">
-                登录设备
-              </h2>
+              <h2 className="font-display text-lg font-semibold">登录设备</h2>
               {sessionsQuery.data && (
-                <Badge variant="secondary" className="font-mono text-[11px]">
+                <Badge variant="secondary" className="font-mono text-xs">
                   {sessionsQuery.data.length} 台活跃
                 </Badge>
               )}
@@ -152,7 +150,7 @@ export function ActiveSessionsCard() {
                       )}
                     </Tooltip>
                     {session.current && (
-                      <Badge variant="secondary" className="text-[11px]">
+                      <Badge variant="secondary" className="text-xs">
                         当前设备
                       </Badge>
                     )}

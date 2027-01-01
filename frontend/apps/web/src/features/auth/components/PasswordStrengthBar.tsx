@@ -44,7 +44,7 @@ export function PasswordStrengthBar({ password }: PasswordStrengthBarProps) {
           />
         ))}
       </div>
-      <span className={cn("text-[11px] font-medium", meta.text)}>
+      <span className={cn("text-xs font-medium", meta.text)}>
         强度：{meta.label}
       </span>
     </div>

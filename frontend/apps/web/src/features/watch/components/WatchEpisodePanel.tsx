@@ -57,13 +57,13 @@ export function WatchEpisodePanel({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-3">
-        <span className="text-xs text-muted-foreground">
+        <span className="text-[13px] text-muted-foreground">
           共 {episodes.length} 集
         </span>
         <div className="flex items-center gap-2">
           <Label
             htmlFor="watch-auto-next"
-            className="cursor-pointer text-xs font-normal text-muted-foreground"
+            className="cursor-pointer text-[13px] font-normal text-muted-foreground"
           >
             自动连播
           </Label>
@@ -85,7 +85,7 @@ export function WatchEpisodePanel({
                 type="button"
                 onClick={() => setSelectedType(group.type)}
                 className={cn(
-                  "rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
+                  "rounded-full px-3 py-1 text-[13px] font-medium transition-colors",
                   isActive
                     ? "bg-primary text-primary-foreground"
                     : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -129,29 +129,29 @@ export function WatchEpisodePanel({
                       <div className="flex items-center gap-1.5">
                         <span
                           className={cn(
-                            "truncate text-xs font-medium",
+                            "truncate text-sm font-medium",
                             isCurrent ? "text-primary" : "text-foreground",
                           )}
                         >
                           {label}
                         </span>
                         {progress?.completed && (
-                          <CheckCircle2 className="size-3 shrink-0 text-emerald-500" />
+                          <CheckCircle2 className="size-3.5 shrink-0 text-emerald-500" />
                         )}
                       </div>
                       {episode.title && (
-                        <p className="truncate text-[11px] text-muted-foreground">
+                        <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
                           {episode.title}
                         </p>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 flex-col items-end gap-0.5 text-[11px]">
+                  <div className="flex shrink-0 flex-col items-end gap-0.5 text-[13px]">
                     {!episode.playable ? (
                       <Badge
                         variant="secondary"
-                        className="h-5 px-1.5 text-[10px] text-muted-foreground"
+                        className="h-5 px-1.5 text-xs text-muted-foreground"
                       >
                         暂不可播
                       </Badge>

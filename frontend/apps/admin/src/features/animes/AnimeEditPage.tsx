@@ -81,9 +81,7 @@ export function AnimeEditPage() {
               返回
             </Link>
           </Button>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">
-            新增番剧
-          </h1>
+          <h1 className="font-display text-2xl font-semibold">新增番剧</h1>
         </div>
       )}
 

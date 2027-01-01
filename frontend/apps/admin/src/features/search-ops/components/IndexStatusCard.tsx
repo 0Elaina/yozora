@@ -100,21 +100,16 @@ export function IndexStatusCard({
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-        className="space-y-4 rounded-xl border border-border/80 bg-card p-5"
+        className="admin-card flex h-full flex-col space-y-5 rounded-2xl p-6"
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <Database className="size-4.5" />
+            <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <Database className="size-4" />
             </div>
-            <div>
-              <h2 className="font-display text-base font-semibold">
-                Elasticsearch 番剧索引
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                别名指向、文档总量与零停机全量重建状态
-              </p>
-            </div>
+            <h2 className="font-display text-base font-semibold">
+              Elasticsearch 索引
+            </h2>
           </div>
 
           <div className="flex items-center gap-2">
@@ -168,84 +163,89 @@ export function IndexStatusCard({
         ) : (
           statusData && (
             <div className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-lg border border-border/70 bg-muted/35 p-3.5">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-border/70 bg-muted/30 px-4 py-3">
                   <p className="text-xs text-muted-foreground">统一别名</p>
-                  <p className="mt-1.5 font-mono text-sm font-semibold">
+                  <p className="mt-1 font-mono text-sm font-semibold text-foreground">
                     {statusData.alias}
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-border/70 bg-muted/35 p-3.5">
+                <div className="rounded-xl border border-border/70 bg-muted/30 px-4 py-3">
                   <p className="text-xs text-muted-foreground">已索引文档数</p>
-                  <p className="mt-1.5 font-mono text-xl font-semibold">
+                  <p className="mt-1 font-mono text-xl font-semibold text-foreground">
                     {statusData.documentCount.toLocaleString()}
                   </p>
                 </div>
+              </div>
 
-                <div className="rounded-lg border border-border/70 bg-muted/35 p-3.5">
-                  <p className="text-xs text-muted-foreground">活跃物理索引</p>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {statusData.activeIndices.length > 0 ? (
-                      statusData.activeIndices.map((idx) => (
-                        <Badge
-                          key={idx}
-                          variant="secondary"
-                          className="max-w-full truncate font-mono text-[11px]"
-                        >
-                          {idx}
-                        </Badge>
-                      ))
-                    ) : (
-                      <span className="text-xs text-muted-foreground">
-                        暂无活跃索引
+              <div className="rounded-xl border border-border/70 bg-muted/30 px-4 py-3">
+                <p className="text-xs text-muted-foreground">活跃物理索引</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {statusData.activeIndices.length > 0 ? (
+                    statusData.activeIndices.map((idx) => (
+                      <span
+                        key={idx}
+                        className="inline-block max-w-full break-all rounded-md border border-border/75 bg-card px-2.5 py-1 font-mono text-xs text-foreground"
+                      >
+                        {idx}
                       </span>
-                    )}
-                  </div>
+                    ))
+                  ) : (
+                    <span className="text-sm text-muted-foreground">
+                      暂无活跃索引
+                    </span>
+                  )}
                 </div>
               </div>
 
               {lastReindex && (
-                <div className="space-y-2.5 rounded-lg border border-border/70 bg-muted/25 p-4">
+                <div className="space-y-3 rounded-xl border border-border/70 bg-muted/20 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-muted-foreground">
+                    <span className="text-[13px] font-medium text-foreground">
                       最近全量重建任务
                     </span>
                     <ReindexStatusBadge status={lastReindex.status} />
                   </div>
 
                   {lastReindex.status !== "IDLE" ? (
-                    <dl className="grid gap-x-4 gap-y-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
-                      <div>
-                        <dt className="text-muted-foreground">目标索引</dt>
-                        <dd className="mt-0.5 truncate font-mono text-foreground">
+                    <dl className="grid gap-x-5 gap-y-3 text-sm sm:grid-cols-3">
+                      <div className="sm:col-span-3">
+                        <dt className="text-xs text-muted-foreground">
+                          目标索引
+                        </dt>
+                        <dd className="mt-0.5 break-all font-mono text-[13px] text-foreground">
                           {lastReindex.targetIndex || "-"}
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-muted-foreground">
+                        <dt className="text-xs text-muted-foreground">
                           灌数 / 窗口补刷
                         </dt>
-                        <dd className="mt-0.5 font-mono text-foreground">
+                        <dd className="mt-0.5 font-mono text-[13px] text-foreground">
                           {lastReindex.indexedCount} /{" "}
                           {lastReindex.windowReplayedCount}
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-muted-foreground">开始时间</dt>
-                        <dd className="mt-0.5 font-mono text-foreground">
+                        <dt className="text-xs text-muted-foreground">
+                          开始时间
+                        </dt>
+                        <dd className="mt-0.5 font-mono text-[13px] text-foreground">
                           {formatDateTime(lastReindex.startedAt)}
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-muted-foreground">结束时间</dt>
-                        <dd className="mt-0.5 font-mono text-foreground">
+                        <dt className="text-xs text-muted-foreground">
+                          结束时间
+                        </dt>
+                        <dd className="mt-0.5 font-mono text-[13px] text-foreground">
                           {formatDateTime(lastReindex.finishedAt)}
                         </dd>
                       </div>
                     </dl>
                   ) : (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                       当前尚未执行过全量重建任务
                     </p>
                   )}

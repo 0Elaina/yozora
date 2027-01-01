@@ -61,7 +61,7 @@ export function WatchDanmakuPanel({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-3">
-        <span className="text-xs text-muted-foreground">
+        <span className="text-[13px] text-muted-foreground">
           已加载 {danmakus.length} 条弹幕
         </span>
         {isAuthenticated && (
@@ -69,7 +69,7 @@ export function WatchDanmakuPanel({
             type="button"
             onClick={() => setMineOnly((prev) => !prev)}
             className={cn(
-              "rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
+              "rounded-full px-3 py-1 text-[13px] font-medium transition-colors",
               mineOnly
                 ? "bg-primary text-primary-foreground"
                 : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -113,14 +113,14 @@ export function WatchDanmakuPanel({
                   title={`跳转至 ${formatDuration(item.timeMs / 1000)}（${DANMAKU_MODE_LABELS[item.mode]}）`}
                   className="flex min-w-0 flex-1 items-start gap-2 text-left"
                 >
-                  <span className="mt-0.5 shrink-0 font-mono text-[11px] text-muted-foreground transition-colors group-hover:text-primary">
+                  <span className="mt-0.5 shrink-0 font-mono text-xs text-muted-foreground transition-colors group-hover:text-primary">
                     {formatDuration(item.timeMs / 1000)}
                   </span>
                   <span
                     className="mt-1.5 size-2 shrink-0 rounded-full border border-border/70"
                     style={{ backgroundColor: item.color }}
                   />
-                  <span className="min-w-0 flex-1 break-words text-xs leading-relaxed text-foreground/90">
+                  <span className="min-w-0 flex-1 break-words text-[13px] leading-relaxed text-foreground/92">
                     {item.content}
                   </span>
                 </button>
@@ -129,7 +129,7 @@ export function WatchDanmakuPanel({
                   <div className="flex shrink-0 items-center gap-1">
                     <Badge
                       variant="outline"
-                      className="h-5 border-primary/35 bg-primary/10 px-1.5 text-[10px] text-primary"
+                      className="h-5 border-primary/35 bg-primary/10 px-1.5 text-xs text-primary"
                     >
                       我
                     </Badge>

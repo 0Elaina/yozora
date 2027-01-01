@@ -16,10 +16,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@yozora/ui/components/select";
-import { RefreshCw, RotateCcw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
+import { AdminFilterBar } from "@/components/AdminFilterBar";
+import { AdminPageHeader } from "@/components/AdminPageHeader";
 import { AnimeCombobox } from "@/components/AnimeCombobox";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataTable } from "@/components/DataTable";
@@ -183,42 +185,36 @@ export function VideosPage() {
   );
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-display text-2xl font-semibold tracking-tight">
-              视频转码
-            </h1>
-            {hasProcessing && (
-              <Badge
-                variant="outline"
-                className="border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-              >
-                转码中 · 5s 自动刷新
-              </Badge>
-            )}
-          </div>
-          <p className="text-sm text-muted-foreground">
-            查看全站分集视频转码任务状态，处理失败重试、废弃清理或直接打开分集版本抽屉上传与验片
-          </p>
-        </div>
+    <div className="space-y-6">
+      <AdminPageHeader
+        title="视频转码"
+        badge={
+          hasProcessing ? (
+            <Badge
+              variant="outline"
+              className="border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+            >
+              转码中 · 5s 自动刷新
+            </Badge>
+          ) : undefined
+        }
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={videosQuery.isFetching}
+            onClick={() => void videosQuery.refetch()}
+          >
+            <RefreshCw
+              className={`mr-1.5 size-3.5 ${videosQuery.isFetching ? "animate-spin" : ""}`}
+            />
+            刷新
+          </Button>
+        }
+      />
 
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={videosQuery.isFetching}
-          onClick={() => void videosQuery.refetch()}
-        >
-          <RefreshCw
-            className={`mr-1.5 size-4 ${videosQuery.isFetching ? "animate-spin" : ""}`}
-          />
-          刷新
-        </Button>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2.5">
+      <AdminFilterBar hasFilters={hasFilters} onReset={handleResetFilters}>
         <Select
           value={status ?? ALL_VALUE}
           onValueChange={(value) =>
@@ -229,7 +225,7 @@ export function VideosPage() {
             })
           }
         >
-          <SelectTrigger className="w-36">
+          <SelectTrigger className="h-9 w-36">
             <SelectValue placeholder="全部状态" />
           </SelectTrigger>
           <SelectContent>
@@ -249,19 +245,7 @@ export function VideosPage() {
           }
           className="w-64"
         />
-
-        {hasFilters && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={handleResetFilters}
-          >
-            <RotateCcw className="mr-1.5 size-3.5" />
-            重置筛选
-          </Button>
-        )}
-      </div>
+      </AdminFilterBar>
 
       {videosQuery.isError ? (
         <div className="flex items-center justify-between rounded-xl border border-border/80 bg-card p-6 text-sm text-muted-foreground">

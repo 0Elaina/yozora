@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, type Transition } from "motion/react";
+import { motion, type Transition } from "motion/react";
 import type { ReactNode } from "react";
 
 /** 全站统一的丝滑缓动曲线与灵动弹簧参数 */
@@ -104,24 +104,21 @@ export interface TabPanelTransitionProps {
   className?: string;
 }
 
-/** Tab / 分组 / 星期切换时的丝滑淡入微位移容器 */
+/** Tab / 分组 / 星期切换时的丝滑淡入微位移容器（避免卸载空窗导致滚动位置跳动） */
 export function TabPanelTransition({
   transitionKey,
   children,
   className,
 }: TabPanelTransitionProps) {
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div
-        key={transitionKey}
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -6 }}
-        transition={{ duration: 0.22, ease: YOZORA_EASE }}
-        className={className}
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <motion.div
+      key={transitionKey}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22, ease: YOZORA_EASE }}
+      className={className}
+    >
+      {children}
+    </motion.div>
   );
 }

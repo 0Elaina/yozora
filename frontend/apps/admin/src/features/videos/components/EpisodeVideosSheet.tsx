@@ -16,6 +16,7 @@ import {
 } from "@yozora/ui/components/sheet";
 import { Skeleton } from "@yozora/ui/components/skeleton";
 import { AlertCircle, Film, RefreshCw } from "lucide-react";
+import { motion } from "motion/react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -173,7 +174,13 @@ export function EpisodeVideosSheet({
           </SheetHeader>
 
           {target && (
-            <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+            <motion.div
+              key={target.episodeId}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="flex-1 space-y-6 overflow-y-auto px-6 py-5"
+            >
               <EpisodeVideoUploader
                 key={`${accountId ?? "anon"}:${target.episodeId}`}
                 episodeId={target.episodeId}
@@ -189,20 +196,17 @@ export function EpisodeVideosSheet({
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-medium text-foreground">
-                      视频版本记录
+                    <h3 className="text-sm font-semibold text-foreground">
+                      转码版本
                     </h3>
                     {versionsQuery.isSuccess && (
-                      <Badge
-                        variant="secondary"
-                        className="font-mono text-[11px]"
-                      >
+                      <span className="font-mono text-xs text-muted-foreground">
                         {versions.length} 条
-                      </Badge>
+                      </span>
                     )}
                     {hasProcessingVideo && (
-                      <span className="text-xs text-muted-foreground">
-                        每 5 秒自动刷新
+                      <span className="text-xs text-amber-600 dark:text-amber-400">
+                        · 转码中（每 5 秒刷新）
                       </span>
                     )}
                   </div>
@@ -210,12 +214,12 @@ export function EpisodeVideosSheet({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-7 px-2 text-xs"
+                    className="h-8 px-2.5 text-[13px] text-muted-foreground hover:text-foreground"
                     disabled={versionsQuery.isFetching}
                     onClick={() => void versionsQuery.refetch()}
                   >
                     <RefreshCw
-                      className={`mr-1 size-3.5 ${versionsQuery.isFetching ? "animate-spin" : ""}`}
+                      className={`mr-1.5 size-3.5 ${versionsQuery.isFetching ? "animate-spin" : ""}`}
                     />
                     刷新
                   </Button>
@@ -280,7 +284,7 @@ export function EpisodeVideosSheet({
                   </div>
                 )}
               </div>
-            </div>
+            </motion.div>
           )}
         </SheetContent>
       </Sheet>
@@ -305,7 +309,9 @@ export function EpisodeVideosSheet({
         description={
           pendingConfirm?.kind === "clearActive"
             ? "解绑后 C 端将暂时无法播放该分集；原生效版本会保留在冷却期内，可随时重新设为生效。"
-            : "废弃后将触发后台异步清理该版本的原片与公开桶 HLS 文件，操作不可撤销。"
+            : pendingConfirm?.kind === "delete"
+              ? `确认废弃视频版本 #${pendingConfirm.videoId}？操作后将触发后台异步清理该版本的原片与公开桶 HLS 文件，不可撤销。`
+              : undefined
         }
         confirmLabel={
           pendingConfirm?.kind === "clearActive" ? "确认解绑" : "确认废弃"

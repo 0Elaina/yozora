@@ -73,25 +73,25 @@ export function ReviewDetailSheet({
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               className="flex-1 space-y-6 overflow-y-auto px-6 py-5"
             >
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-amber-700 dark:text-amber-300">
-                  <Star className="size-4 fill-current" />
-                  <span className="font-mono text-lg font-semibold leading-none">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-muted/25 px-4 py-3">
+                <div className="inline-flex items-baseline gap-1.5 text-amber-700 dark:text-amber-300">
+                  <Star className="size-4 self-center fill-current" />
+                  <span className="font-mono text-2xl font-semibold leading-none">
                     {review.score}
                   </span>
-                  <span className="text-xs opacity-75">/ 10</span>
+                  <span className="text-xs text-muted-foreground">/ 10</span>
                 </div>
-                <Badge variant="secondary" className="gap-1.5 px-2.5 py-1">
-                  <ThumbsUp className="size-3.5" />
-                  <span className="font-mono text-xs">
+                <div className="flex items-center gap-3 text-[13px] text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5 font-mono">
+                    <ThumbsUp className="size-3.5" />
                     {review.likeCount} 赞
                   </span>
-                </Badge>
-                {!review.content && (
-                  <Badge variant="outline" className="text-xs">
-                    纯打分（无正文）
-                  </Badge>
-                )}
+                  {!review.content && (
+                    <Badge variant="secondary" className="text-xs font-normal">
+                      纯打分
+                    </Badge>
+                  )}
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -143,13 +143,13 @@ export function ReviewDetailSheet({
 
                 <div>
                   <dt className="text-xs text-muted-foreground">创建时间</dt>
-                  <dd className="mt-1 font-mono text-xs">
+                  <dd className="mt-1 font-mono text-[13px]">
                     {formatDateTime(review.createdAt)}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">最近更新</dt>
-                  <dd className="mt-1 font-mono text-xs">
+                  <dd className="mt-1 font-mono text-[13px]">
                     {formatDateTime(review.updatedAt)}
                   </dd>
                 </div>

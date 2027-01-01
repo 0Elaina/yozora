@@ -3,18 +3,12 @@ import type {
   AdminEpisodeListItem,
   ManageablePublishStatus,
 } from "@yozora/shared";
-import { Button } from "@yozora/ui/components/button";
-import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  Clapperboard,
-  Pencil,
-  Trash2,
-} from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Pencil, Trash2 } from "lucide-react";
 import {
   type AdminTableFeatures,
   createSelectionColumn,
 } from "@/components/DataTable";
+import { RowActionsMenu } from "@/components/RowActionsMenu";
 import { PublishStatusBadge } from "@/features/animes/components/AnimeBadges";
 import { EpisodeTypeBadge, EpisodeVideoStatusBadge } from "./EpisodeBadges";
 
@@ -76,7 +70,7 @@ export function createEpisodeColumns({
       accessorKey: "airDate",
       header: "首播日期",
       cell: ({ row }) => (
-        <span className="font-mono text-xs text-muted-foreground">
+        <span className="whitespace-nowrap font-mono text-sm text-muted-foreground">
           {row.original.airDate ?? "-"}
         </span>
       ),
@@ -87,11 +81,19 @@ export function createEpisodeColumns({
       cell: ({ row }) => {
         const ep = row.original;
         return (
-          <EpisodeVideoStatusBadge
-            activeVideoId={ep.activeVideoId}
-            durationSeconds={ep.durationSeconds}
-            hasProcessingVideo={ep.hasProcessingVideo}
-          />
+          <button
+            type="button"
+            disabled={isRefreshing}
+            onClick={() => onManageVideos(ep)}
+            title="点击打开分集视频与转码版本抽屉"
+            className="whitespace-nowrap rounded-lg transition-opacity hover:opacity-80 disabled:pointer-events-none disabled:opacity-50"
+          >
+            <EpisodeVideoStatusBadge
+              activeVideoId={ep.activeVideoId}
+              durationSeconds={ep.durationSeconds}
+              hasProcessingVideo={ep.hasProcessingVideo}
+            />
+          </button>
         );
       },
     },
@@ -99,7 +101,7 @@ export function createEpisodeColumns({
       accessorKey: "sortOrder",
       header: "排序",
       cell: ({ row }) => (
-        <span className="font-mono text-xs text-muted-foreground">
+        <span className="whitespace-nowrap font-mono text-sm text-foreground/80">
           {row.original.sortOrder}
         </span>
       ),
@@ -108,7 +110,9 @@ export function createEpisodeColumns({
       accessorKey: "publishStatus",
       header: "状态",
       cell: ({ row }) => (
-        <PublishStatusBadge status={row.original.publishStatus} />
+        <div className="whitespace-nowrap">
+          <PublishStatusBadge status={row.original.publishStatus} />
+        </div>
       ),
     },
     {
@@ -118,65 +122,45 @@ export function createEpisodeColumns({
         const ep = row.original;
         const isPublished = ep.publishStatus === "PUBLISHED";
         return (
-          <div className="flex items-center justify-end gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={isRefreshing}
-              onClick={() => onManageVideos(ep)}
-            >
-              <Clapperboard className="mr-1 size-3.5" />
-              视频
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={isRefreshing}
-              onClick={() => onEdit(ep)}
-            >
-              <Pencil className="mr-1 size-3.5" />
-              编辑
-            </Button>
-            {isPublished ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={isRefreshing}
-                onClick={() => onRequestPublishStatus(ep, "OFFLINE")}
-              >
-                <ArrowDownToLine className="mr-1 size-3.5" />
-                下架
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={isRefreshing}
-                onClick={() => onRequestPublishStatus(ep, "PUBLISHED")}
-              >
-                <ArrowUpFromLine className="mr-1 size-3.5" />
-                上架
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={isPublished || isRefreshing}
-              title={
-                isPublished ? "已上架分集不可直接删除，请先下架" : undefined
-              }
-              className="text-destructive hover:text-destructive"
-              onClick={() => onRequestDelete(ep)}
-            >
-              <Trash2 className="mr-1 size-3.5" />
-              删除
-            </Button>
-          </div>
+          <RowActionsMenu
+            primary={{
+              label: "视频",
+              disabled: isRefreshing,
+              onClick: () => onManageVideos(ep),
+            }}
+            items={[
+              {
+                key: "edit",
+                label: "编辑分集",
+                icon: Pencil,
+                disabled: isRefreshing,
+                onClick: () => onEdit(ep),
+              },
+              {
+                key: "publish",
+                label: isPublished ? "下架" : "上架",
+                icon: isPublished ? ArrowDownToLine : ArrowUpFromLine,
+                disabled: isRefreshing,
+                onClick: () =>
+                  onRequestPublishStatus(
+                    ep,
+                    isPublished ? "OFFLINE" : "PUBLISHED",
+                  ),
+              },
+              {
+                key: "delete",
+                label: "删除分集",
+                icon: Trash2,
+                destructive: true,
+                separatorBefore: true,
+                disabled: isPublished || isRefreshing,
+                title: isPublished
+                  ? "已上架分集不可直接删除，请先下架"
+                  : undefined,
+                onClick: () => onRequestDelete(ep),
+              },
+            ]}
+          />
         );
       },
     },

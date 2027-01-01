@@ -15,6 +15,7 @@ import {
 } from "@yozora/ui/components/select";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { AdminPageHeader } from "@/components/AdminPageHeader";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataTable } from "@/components/DataTable";
 import { adminReviewApi } from "@/lib/client";
@@ -166,29 +167,24 @@ export function ReviewsPage() {
           };
 
   return (
-    <div className="space-y-5 pb-16">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="font-display text-2xl font-semibold tracking-tight">
-            评价治理
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            检索与治理番剧评分与短评，屏蔽记录将自动移出公开展示与评分统计
-          </p>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={reviewsQuery.isFetching}
-          onClick={() => void reviewsQuery.refetch()}
-        >
-          <RefreshCw
-            className={`mr-1.5 size-3.5 ${reviewsQuery.isFetching ? "animate-spin" : ""}`}
-          />
-          刷新
-        </Button>
-      </div>
+    <div className="space-y-6 pb-16">
+      <AdminPageHeader
+        title="评价治理"
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={reviewsQuery.isFetching}
+            onClick={() => void reviewsQuery.refetch()}
+          >
+            <RefreshCw
+              className={`mr-1.5 size-3.5 ${reviewsQuery.isFetching ? "animate-spin" : ""}`}
+            />
+            刷新
+          </Button>
+        }
+      />
 
       <ModerationFilterCard
         layoutScope="reviews"
@@ -201,6 +197,18 @@ export function ReviewsPage() {
         dateFrom={base.dateFrom}
         dateTo={base.dateTo}
         hasFilters={hasFilters}
+        extraChips={
+          hasContent !== undefined
+            ? [
+                {
+                  key: `content-${String(hasContent)}`,
+                  label: hasContent ? "仅看短评" : "仅看纯打分",
+                  onRemove: () =>
+                    base.updateQuery({ hasContent: null, page: 1 }),
+                },
+              ]
+            : undefined
+        }
         extraFilters={
           <Select
             value={hasContent === undefined ? "__ALL__" : String(hasContent)}

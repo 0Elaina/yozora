@@ -11,6 +11,7 @@ import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
+import { AdminPageHeader } from "@/components/AdminPageHeader";
 import { DataTable } from "@/components/DataTable";
 import { adminQueryClient, adminUserApi } from "@/lib/client";
 import { UserDetailSheet } from "./components/UserDetailSheet";
@@ -172,24 +173,24 @@ export function UsersPage() {
   const hasFilters = Boolean(status || keyword);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-2xl font-semibold tracking-tight">
-          用户管理
-        </h1>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={usersQuery.isFetching}
-          onClick={() => void usersQuery.refetch()}
-        >
-          <RefreshCw
-            className={`mr-1.5 size-3.5 ${usersQuery.isFetching ? "animate-spin" : ""}`}
-          />
-          刷新
-        </Button>
-      </div>
+    <div className="space-y-6">
+      <AdminPageHeader
+        title="用户管理"
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={usersQuery.isFetching}
+            onClick={() => void usersQuery.refetch()}
+          >
+            <RefreshCw
+              className={`mr-1.5 size-3.5 ${usersQuery.isFetching ? "animate-spin" : ""}`}
+            />
+            刷新
+          </Button>
+        }
+      />
 
       <UsersToolbar
         keyword={keyword}

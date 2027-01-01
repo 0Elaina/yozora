@@ -344,9 +344,7 @@ export function ChangePasswordCard() {
           </div>
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-display text-lg font-semibold tracking-tight">
-                登录密码
-              </h2>
+              <h2 className="font-display text-lg font-semibold">登录密码</h2>
               {hasPassword ? (
                 <Badge
                   variant="outline"

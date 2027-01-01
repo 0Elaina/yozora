@@ -113,8 +113,8 @@ export function DataTable<TData extends RowData>({
     : 1;
 
   return (
-    <div className="space-y-3">
-      <div className="overflow-hidden rounded-xl border border-border/80 bg-card">
+    <div className="space-y-4">
+      <div className="admin-card overflow-hidden rounded-2xl">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
@@ -176,14 +176,14 @@ export function DataTable<TData extends RowData>({
       </div>
 
       {pagination && (
-        <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-1 text-sm text-muted-foreground">
+          <div className="flex items-center gap-2.5">
             <span>共 {pagination.total} 条</span>
             <Select
               value={String(pagination.size)}
               onValueChange={(value) => pagination.onSizeChange(Number(value))}
             >
-              <SelectTrigger className="h-8 w-24">
+              <SelectTrigger className="h-8 w-26 bg-card">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -197,14 +197,14 @@ export function DataTable<TData extends RowData>({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="font-mono text-xs">
+            <span className="font-mono text-[13px]">
               {pagination.page} / {totalPages}
             </span>
             <Button
               type="button"
               variant="outline"
               size="icon"
-              className="size-8"
+              className="size-8 bg-card"
               disabled={pagination.page <= 1 || isFetching}
               aria-label="上一页"
               onClick={() => pagination.onPageChange(pagination.page - 1)}
@@ -215,7 +215,7 @@ export function DataTable<TData extends RowData>({
               type="button"
               variant="outline"
               size="icon"
-              className="size-8"
+              className="size-8 bg-card"
               disabled={pagination.page >= totalPages || isFetching}
               aria-label="下一页"
               onClick={() => pagination.onPageChange(pagination.page + 1)}

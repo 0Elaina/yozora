@@ -34,7 +34,7 @@ export function WatchEpisodeInfoCard({
   return (
     <section className="yozora-liquid-glass rounded-3xl px-6 py-5">
       <div className="space-y-1.5">
-        <h1 className="font-display text-lg font-semibold tracking-tight text-foreground sm:text-xl">
+        <h1 className="font-display text-lg font-semibold text-foreground sm:text-xl">
           {currentLabel}
           {episode?.title ? ` · ${episode.title}` : ""}
         </h1>

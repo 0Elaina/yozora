@@ -261,9 +261,7 @@ export function EmailBindingCard() {
           </div>
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-display text-lg font-semibold tracking-tight">
-                绑定邮箱
-              </h2>
+              <h2 className="font-display text-lg font-semibold">绑定邮箱</h2>
               {currentEmail ? (
                 <Badge
                   variant="outline"

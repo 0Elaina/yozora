@@ -6,7 +6,6 @@ import {
   type InteractionStats,
   type UserStats,
 } from "@yozora/shared";
-import { Badge } from "@yozora/ui/components/badge";
 import { Button } from "@yozora/ui/components/button";
 import { Skeleton } from "@yozora/ui/components/skeleton";
 import {
@@ -46,23 +45,23 @@ function KpiCardShell({
 }: KpiCardShellProps) {
   return (
     <motion.article
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{
         duration: 0.24,
         delay: index * 0.04,
         ease: [0.22, 1, 0.36, 1],
       }}
-      className="flex flex-col justify-between rounded-xl border border-border/80 bg-card p-5 transition-colors hover:border-primary/35"
+      className="admin-card admin-card-interactive flex flex-col justify-between rounded-2xl p-6"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <div
-            className={`flex size-8.5 items-center justify-center rounded-lg ${iconClass}`}
+            className={`flex size-8 items-center justify-center rounded-lg ${iconClass}`}
           >
             <Icon className="size-4" />
           </div>
-          <span className="text-sm font-medium text-muted-foreground">
+          <span className="text-[13px] font-medium text-muted-foreground">
             {title}
           </span>
         </div>
@@ -75,15 +74,15 @@ function KpiCardShell({
         </Link>
       </div>
 
-      <div className="mt-4">
+      <div className="mt-5">
         {isLoading ? (
           <div className="space-y-2.5">
             <Skeleton className="h-8 w-28" />
-            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-3/4" />
           </div>
         ) : isError ? (
-          <div className="flex items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
-            <span>统计加载失败</span>
+          <div className="flex items-center justify-between gap-2 pt-1 text-[13px] text-muted-foreground">
+            <span>加载失败</span>
             <Button type="button" variant="outline" size="sm" onClick={onRetry}>
               重试
             </Button>
@@ -103,7 +102,7 @@ export interface DashboardKpiGridProps {
   interactionQuery: UseQueryResult<InteractionStats>;
 }
 
-/** 后台概览四领域核心 KPI 指标卡网格（单域独立降级可重试） */
+/** 后台概览四领域核心 KPI 指标卡网格（聚焦主指标与单行精简副文） */
 export function DashboardKpiGrid({
   userQuery,
   animeQuery,
@@ -123,39 +122,31 @@ export function DashboardKpiGrid({
   const visibleInteractions = inter
     ? inter.normalDanmakus + inter.normalReviews + inter.normalComments
     : 0;
-  const restrictedInteractions = inter
-    ? inter.hiddenDanmakus + inter.blockedReviews + inter.blockedComments
-    : 0;
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
       <KpiCardShell
         index={0}
-        title="普通用户"
+        title="用户总量"
         to="/users"
         icon={Users}
-        iconClass="bg-primary/12 text-primary"
+        iconClass="bg-primary/10 text-primary"
         isLoading={userQuery.isLoading}
         isError={userQuery.isError}
         onRetry={() => void userQuery.refetch()}
       >
         {u && (
-          <div className="space-y-2.5">
-            <div className="flex items-baseline gap-2">
-              <span className="font-mono text-2xl font-semibold tracking-tight">
+          <div className="space-y-2">
+            <div className="flex items-baseline gap-2.5">
+              <span className="font-mono text-2xl font-semibold text-foreground">
                 {u.totalUsers.toLocaleString()}
               </span>
-              <Badge
-                variant="outline"
-                className="border-emerald-500/35 bg-emerald-500/10 font-mono text-[11px] text-emerald-700 dark:text-emerald-400"
-              >
+              <span className="font-mono text-xs font-medium text-emerald-600 dark:text-emerald-400">
                 今日 +{u.todayNewUsers}
-              </Badge>
+              </span>
             </div>
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <span>正常 {u.activeUsers}</span>
-              <span>封禁 {u.bannedUsers}</span>
-              <span>停用 {u.disabledUsers}</span>
+            <p className="text-[13px] text-muted-foreground">
+              正常 {u.activeUsers} · 封禁 {u.bannedUsers}
             </p>
           </div>
         )}
@@ -163,30 +154,26 @@ export function DashboardKpiGrid({
 
       <KpiCardShell
         index={1}
-        title="番剧与播放"
+        title="已上架番剧"
         to="/animes"
         icon={Tv}
-        iconClass="bg-sky-500/12 text-sky-600 dark:text-sky-400"
+        iconClass="bg-sky-500/10 text-sky-600 dark:text-sky-400"
         isLoading={animeQuery.isLoading}
         isError={animeQuery.isError}
         onRetry={() => void animeQuery.refetch()}
       >
         {a && (
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             <div className="flex items-baseline gap-2">
-              <span className="font-mono text-2xl font-semibold tracking-tight">
+              <span className="font-mono text-2xl font-semibold text-foreground">
                 {a.publishedAnimes.toLocaleString()}
               </span>
               <span className="font-mono text-xs text-muted-foreground">
-                / {a.totalAnimes} 部上架
+                / {a.totalAnimes} 部
               </span>
             </div>
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <span>连载 {a.airingAnimes}</span>
-              <span>
-                可播分集 {a.playableEpisodes}/{a.publishedEpisodes} (
-                {playablePercent}%)
-              </span>
+            <p className="text-[13px] text-muted-foreground">
+              连载 {a.airingAnimes} · 可播率 {playablePercent}%
             </p>
           </div>
         )}
@@ -194,27 +181,21 @@ export function DashboardKpiGrid({
 
       <KpiCardShell
         index={2}
-        title="文件与存储"
+        title="存储占用"
         to="/videos"
         icon={HardDrive}
-        iconClass="bg-violet-500/12 text-violet-600 dark:text-violet-400"
+        iconClass="bg-violet-500/10 text-violet-600 dark:text-violet-400"
         isLoading={fileQuery.isLoading}
         isError={fileQuery.isError}
         onRetry={() => void fileQuery.refetch()}
       >
         {f && (
-          <div className="space-y-2.5">
-            <div className="flex items-baseline gap-2">
-              <span className="font-mono text-2xl font-semibold tracking-tight">
-                {formatFileSize(f.totalAvailableBytes)}
-              </span>
-            </div>
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <span>
-                已绑 {f.boundFiles}/{f.availableFiles} 文件
-              </span>
-              <span>图 {f.imageFiles}</span>
-              <span>视 {f.videoFiles}</span>
+          <div className="space-y-2">
+            <span className="block font-mono text-2xl font-semibold text-foreground">
+              {formatFileSize(f.totalAvailableBytes)}
+            </span>
+            <p className="text-[13px] text-muted-foreground">
+              已绑 {f.boundFiles} / {f.availableFiles} 个文件
             </p>
           </div>
         )}
@@ -222,34 +203,22 @@ export function DashboardKpiGrid({
 
       <KpiCardShell
         index={3}
-        title="社区互动"
+        title="可见互动"
         to="/comments"
         icon={MessagesSquare}
-        iconClass="bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+        iconClass="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
         isLoading={interactionQuery.isLoading}
         isError={interactionQuery.isError}
         onRetry={() => void interactionQuery.refetch()}
       >
         {inter && (
-          <div className="space-y-2.5">
-            <div className="flex items-baseline gap-2">
-              <span className="font-mono text-2xl font-semibold tracking-tight">
-                {visibleInteractions.toLocaleString()}
-              </span>
-              {restrictedInteractions > 0 && (
-                <Badge
-                  variant="secondary"
-                  className="font-mono text-[11px] font-normal"
-                >
-                  已治理 {restrictedInteractions}
-                </Badge>
-              )}
-            </div>
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <span>收藏 {inter.totalFavorites}</span>
-              <span>弹幕 {inter.normalDanmakus}</span>
-              <span>评价 {inter.normalReviews}</span>
-              <span>评论 {inter.normalComments}</span>
+          <div className="space-y-2">
+            <span className="block font-mono text-2xl font-semibold text-foreground">
+              {visibleInteractions.toLocaleString()}
+            </span>
+            <p className="text-[13px] text-muted-foreground">
+              弹幕 {inter.normalDanmakus} · 评论 {inter.normalComments} · 评价{" "}
+              {inter.normalReviews}
             </p>
           </div>
         )}

@@ -11,6 +11,7 @@ import { Layers, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
+import { AdminPageHeader } from "@/components/AdminPageHeader";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataTable } from "@/components/DataTable";
 import { adminQueryClient, adminTagApi } from "@/lib/client";
@@ -361,46 +362,46 @@ export function TagsPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-2xl font-semibold tracking-tight">
-          标签管理
-        </h1>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={tagsQuery.isFetching}
-            onClick={() => void tagsQuery.refetch()}
-          >
-            <RefreshCw
-              className={`mr-1.5 size-3.5 ${tagsQuery.isFetching ? "animate-spin" : ""}`}
-            />
-            刷新
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setBatchOpen(true)}
-          >
-            <Layers className="mr-1.5 size-3.5" />
-            批量新增
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setEditingTag(null);
-              setFormOpen(true);
-            }}
-          >
-            <Plus className="mr-1.5 size-4" />
-            新增标签
-          </Button>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <AdminPageHeader
+        title="标签管理"
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={tagsQuery.isFetching}
+              onClick={() => void tagsQuery.refetch()}
+            >
+              <RefreshCw
+                className={`mr-1.5 size-3.5 ${tagsQuery.isFetching ? "animate-spin" : ""}`}
+              />
+              刷新
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setBatchOpen(true)}
+            >
+              <Layers className="mr-1.5 size-3.5" />
+              批量新增
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setEditingTag(null);
+                setFormOpen(true);
+              }}
+            >
+              <Plus className="mr-1.5 size-4" />
+              新增标签
+            </Button>
+          </>
+        }
+      />
 
       <TagsToolbar
         keyword={keyword}

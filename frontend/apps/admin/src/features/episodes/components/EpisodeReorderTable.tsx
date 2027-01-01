@@ -124,9 +124,9 @@ function SortableEpisodeRow({
           </div>
         </div>
       </TableCell>
-      <TableCell className="w-40 font-mono text-xs">
+      <TableCell className="w-40 font-mono text-sm">
         {changed ? (
-          <span className="text-primary">
+          <span className="font-medium text-primary">
             {episode.sortOrder} → {targetSortOrder}
           </span>
         ) : (
@@ -240,15 +240,15 @@ export function EpisodeReorderTable({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/[0.04] px-4 py-3">
+      <div className="admin-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border-primary/25 px-5 py-3.5">
         <div className="text-sm">
           <p className="font-medium text-foreground">
             正在调整全量分集顺序（共 {draft.length} 集）
           </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-0.5 text-[13px] text-muted-foreground">
             {reorderDiff.length > 0
-              ? `已有 ${reorderDiff.length} 项排序权重待保存（沿用原位置权重，仅局部调整必要项）`
-              : "拖拽左侧手柄或点击右侧上下箭头调整顺序，完成后统一保存"}
+              ? `已有 ${reorderDiff.length} 项待保存`
+              : "拖拽左侧手柄或点击右侧上下箭头调整顺序"}
           </p>
         </div>
 
@@ -288,7 +288,7 @@ export function EpisodeReorderTable({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-border/80 bg-card">
+      <div className="admin-card overflow-hidden rounded-2xl">
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}

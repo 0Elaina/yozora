@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReindexTaskStatus } from "@yozora/shared";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AdminPageHeader } from "@/components/AdminPageHeader";
 import { adminQueryClient, adminSearchApi } from "@/lib/client";
 import { IndexStatusCard } from "./components/IndexStatusCard";
 import { ManualSyncCard } from "./components/ManualSyncCard";
@@ -81,29 +82,26 @@ export function SearchOpsPage() {
   }, [lastReindex, trackedTaskId]);
 
   return (
-    <div className="space-y-5">
-      <div className="space-y-1">
-        <h1 className="font-display text-2xl font-semibold tracking-tight">
-          搜索与榜单运维
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          监控番剧 Elasticsearch
-          索引状态、执行零停机全量重建与手动同步，并管理全站排行榜缓存
-        </p>
+    <div className="space-y-6">
+      <AdminPageHeader title="搜索与榜单运维" />
+
+      <div className="grid gap-6 xl:grid-cols-12 xl:items-stretch">
+        <div className="xl:col-span-7">
+          <IndexStatusCard
+            statusData={statusData}
+            isTrackingReindex={Boolean(trackedTaskId)}
+            isLoading={statusQuery.isLoading}
+            isError={statusQuery.isError}
+            error={statusQuery.error}
+            isFetching={statusQuery.isFetching}
+            onReindexTriggered={setTrackedTaskId}
+            onRefetch={() => void statusQuery.refetch()}
+          />
+        </div>
+        <div className="xl:col-span-5">
+          <ManualSyncCard />
+        </div>
       </div>
-
-      <IndexStatusCard
-        statusData={statusData}
-        isTrackingReindex={Boolean(trackedTaskId)}
-        isLoading={statusQuery.isLoading}
-        isError={statusQuery.isError}
-        error={statusQuery.error}
-        isFetching={statusQuery.isFetching}
-        onReindexTriggered={setTrackedTaskId}
-        onRefetch={() => void statusQuery.refetch()}
-      />
-
-      <ManualSyncCard />
 
       <RankingPreviewCard />
     </div>

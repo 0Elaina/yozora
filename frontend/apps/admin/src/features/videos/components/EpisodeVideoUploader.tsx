@@ -355,23 +355,11 @@ export function EpisodeVideoUploader({
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-border/80 bg-muted/20 p-4">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-medium text-foreground">
-            上传新视频并转码
-          </h3>
-          <p className="text-xs text-muted-foreground">
-            支持 MP4 / M4V / MKV / WebM / MOV，最大 5GB，分片直传并支持断点续传
-            {hasActiveVideo ? "；上传新版本不会中断当前生效播放源" : ""}
-          </p>
-        </div>
-      </div>
-
+    <div className="space-y-3">
       {hasProcessingVideo && (
         <Alert className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200">
           <Loader2 className="size-4 animate-spin" />
-          <AlertDescription className="text-xs">
+          <AlertDescription className="text-[13px]">
             检测到该分集已有其他转码任务正在进行，请等待其完成后再启动新的上传或提交转码；当前进行中的本地上传仍可随时暂停或取消。
           </AlertDescription>
         </Alert>
@@ -398,28 +386,29 @@ export function EpisodeVideoUploader({
           onDragLeave={() => setIsDragging(false)}
           onDrop={handleDrop}
           className={cn(
-            "flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-7 text-center transition-colors",
+            "flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed px-5 py-6 text-center transition-colors",
             isDragging
               ? "border-primary bg-primary/8"
-              : "border-border/80 bg-background/60 hover:border-primary/50",
+              : "border-border/80 bg-muted/25 hover:border-primary/45 hover:bg-muted/35",
           )}
         >
-          <div className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <Upload className="size-5" />
           </div>
-          <div className="space-y-0.5">
+          <div className="space-y-1">
             <p className="text-sm font-medium text-foreground">
-              拖拽视频文件到此处，或点击选择本地文件
+              拖拽视频到此处，或选择本地文件上传转码
             </p>
             <p className="text-xs text-muted-foreground">
-              直传至私有原片桶后自动交由 FFmpeg 生成多清晰度 HLS
+              MP4 / M4V / MKV / WebM / MOV · 最大 5GB · 支持断点续传
+              {hasActiveVideo ? " · 不中断当前播放源" : ""}
             </p>
           </div>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            className="mt-1"
+            className="h-9 bg-card px-4"
             disabled={startDisabled}
             onClick={() => inputRef.current?.click()}
           >
@@ -427,7 +416,7 @@ export function EpisodeVideoUploader({
           </Button>
         </section>
       ) : (
-        <div className="space-y-3 rounded-lg border border-border/75 bg-background/90 p-3.5">
+        <div className="space-y-3 rounded-2xl border border-border/75 bg-card p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">

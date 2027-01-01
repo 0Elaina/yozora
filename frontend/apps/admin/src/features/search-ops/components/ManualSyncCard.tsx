@@ -86,19 +86,10 @@ export function ManualSyncCard() {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.24, delay: 0.04, ease: [0.22, 1, 0.36, 1] }}
-      className="space-y-4 rounded-xl border border-border/80 bg-card p-5"
+      className="admin-card flex h-full flex-col space-y-4 rounded-2xl p-6"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="font-display text-base font-semibold">
-            手动批量同步番剧索引
-          </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            已上架番剧反查权威数据
-            Upsert，未上架或已删除番剧自动从索引移除（单次上限{" "}
-            {MANUAL_SYNC_BATCH_LIMIT} 部）
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-base font-semibold">手动同步索引</h2>
 
         <Button
           type="button"
@@ -108,18 +99,18 @@ export function ManualSyncCard() {
           onClick={() => setPasteOpen((prev) => !prev)}
         >
           <ClipboardPaste className="mr-1.5 size-3.5" />
-          {pasteOpen ? "收起批量粘贴" : "批量粘贴 ID"}
+          {pasteOpen ? "收起粘贴" : "粘贴 ID"}
         </Button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">
         <AnimeCombobox
-          placeholder="搜索番剧并加入同步队列..."
+          placeholder="搜索番剧加入队列..."
           disabled={syncMutation.isPending}
           onChange={(animeId) => {
             if (animeId) appendIds([animeId]);
           }}
-          className="w-72"
+          className="min-w-52 flex-1"
         />
 
         <Button
@@ -182,8 +173,8 @@ export function ManualSyncCard() {
         )}
       </AnimatePresence>
 
-      {selectedIds.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+      {selectedIds.length > 0 ? (
+        <div className="flex flex-1 flex-wrap content-start gap-1.5 rounded-xl border border-border/65 bg-muted/20 p-3">
           <AnimatePresence mode="popLayout">
             {selectedIds.map((id) => (
               <motion.div
@@ -216,6 +207,11 @@ export function ManualSyncCard() {
               </motion.div>
             ))}
           </AnimatePresence>
+        </div>
+      ) : (
+        <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border/75 bg-muted/15 px-4 py-8 text-center text-[13px] text-muted-foreground">
+          待同步队列为空，可搜索番剧或点击右上角粘贴 ID（单次最多{" "}
+          {MANUAL_SYNC_BATCH_LIMIT} 部）
         </div>
       )}
 

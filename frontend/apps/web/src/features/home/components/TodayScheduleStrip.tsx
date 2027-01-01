@@ -75,9 +75,7 @@ export function TodayScheduleStrip({
     <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-4">
-          <h2 className="font-display text-xl font-semibold tracking-tight">
-            新番放送
-          </h2>
+          <h2 className="font-display text-xl font-semibold">新番放送</h2>
 
           <div className="yozora-surface inline-flex flex-wrap items-center rounded-full p-1">
             {BROADCAST_WEEKDAYS.map((day) => {
@@ -88,7 +86,7 @@ export function TodayScheduleStrip({
                   type="button"
                   onClick={() => setPickedDay(day)}
                   className={cn(
-                    "relative rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                    "relative rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors",
                     active
                       ? "text-primary-foreground"
                       : "text-muted-foreground hover:text-foreground",

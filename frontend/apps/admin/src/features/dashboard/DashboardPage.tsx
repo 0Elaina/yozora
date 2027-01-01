@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@yozora/ui/components/button";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
+import { AdminPageHeader } from "@/components/AdminPageHeader";
 import { adminSearchApi, adminStatsApi, publicRankingApi } from "@/lib/client";
 import { DashboardAlertStrip } from "./components/DashboardAlertStrip";
 import { DashboardBottomPanels } from "./components/DashboardBottomPanels";
@@ -65,30 +66,24 @@ export function DashboardPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="font-display text-2xl font-semibold tracking-tight">
-            概览
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            全站用户、番剧播放、存储占用、社区互动与搜索索引实时总览
-          </p>
-        </div>
-
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={isAnyFetching}
-          onClick={handleRefreshAll}
-        >
-          <RefreshCw
-            className={`mr-1.5 size-3.5 ${isAnyFetching ? "animate-spin" : ""}`}
-          />
-          刷新全部
-        </Button>
-      </div>
+    <div className="space-y-8">
+      <AdminPageHeader
+        title="概览"
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isAnyFetching}
+            onClick={handleRefreshAll}
+          >
+            <RefreshCw
+              className={`mr-1.5 size-3.5 ${isAnyFetching ? "animate-spin" : ""}`}
+            />
+            刷新
+          </Button>
+        }
+      />
 
       <DashboardAlertStrip
         animeStats={animeQuery.isError ? undefined : animeQuery.data}

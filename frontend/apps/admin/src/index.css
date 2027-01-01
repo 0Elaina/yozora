@@ -1,1 +1,84 @@
 @import "@yozora/ui/globals.css";
+
+@layer utilities {
+  /* 管理端工作台底布：微冷灰画布 + 顶部极克制 Yozora 星光微晕，拉出与纯白卡片的明度分层 */
+  .admin-canvas {
+    background-color: oklch(0.966 0.007 258);
+    background-image:
+      radial-gradient(
+        56% 28% at 18% -4%,
+        color-mix(in oklch, var(--primary) 8%, transparent),
+        transparent 72%
+      ),
+      radial-gradient(
+        44% 24% at 88% -2%,
+        color-mix(in oklch, var(--starlight) 7%, transparent),
+        transparent 70%
+      );
+  }
+
+  .dark .admin-canvas {
+    background-color: oklch(0.132 0.022 264);
+    background-image:
+      radial-gradient(
+        56% 28% at 18% -4%,
+        color-mix(in oklch, var(--primary) 13%, transparent),
+        transparent 72%
+      ),
+      radial-gradient(
+        44% 24% at 88% -2%,
+        color-mix(in oklch, var(--starlight) 10%, transparent),
+        transparent 70%
+      );
+  }
+
+  /* 管理端浮起卡片与表格容器：纯白高对比面 + 精细边线 + 轻盈柔和层次投影 */
+  .admin-card {
+    background-color: oklch(1 0 0);
+    border: 1px solid color-mix(in oklch, var(--border) 82%, transparent);
+    box-shadow:
+      0 1px 2px rgb(15 23 42 / 0.04),
+      0 8px 20px -12px rgb(15 23 42 / 0.07);
+  }
+
+  .dark .admin-card {
+    background-color: oklch(0.175 0.025 264);
+    border: 1px solid color-mix(in oklch, var(--border) 78%, transparent);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.04),
+      0 10px 26px -14px rgb(0 0 0 / 0.45);
+  }
+
+  .admin-card-interactive {
+    transition:
+      border-color 180ms ease,
+      box-shadow 220ms ease,
+      transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .admin-card-interactive:hover {
+    border-color: color-mix(in oklch, var(--primary) 34%, var(--border));
+    box-shadow:
+      0 2px 6px rgb(15 23 42 / 0.05),
+      0 12px 26px -12px
+      color-mix(in oklch, var(--primary) 16%, rgb(15 23 42 / 0.1));
+  }
+
+  .dark .admin-card-interactive:hover {
+    border-color: color-mix(in oklch, var(--primary) 42%, var(--border));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.06),
+      0 12px 28px -12px rgb(0 0 0 / 0.55);
+  }
+
+  /* 管理端画布上的输入框与下拉控件默认呈纯白/高对比浮面，避免灰底上发闷 */
+  .admin-canvas [data-slot="input"],
+  .admin-canvas [data-slot="select-trigger"] {
+    background-color: oklch(1 0 0);
+  }
+
+  .dark .admin-canvas [data-slot="input"],
+  .dark .admin-canvas [data-slot="select-trigger"] {
+    background-color: oklch(0.19 0.025 264);
+  }
+}

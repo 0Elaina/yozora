@@ -7,9 +7,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@yozora/ui/components/select";
-import { RotateCcw, Search } from "lucide-react";
-import { motion } from "motion/react";
+import { Search } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import {
+  AdminFilterBar,
+  type FilterSummaryChip,
+} from "@/components/AdminFilterBar";
 import { AnimeCombobox } from "@/components/AnimeCombobox";
 import { UserCombobox } from "@/components/UserCombobox";
 import { ModerationDateRangeFilter } from "./ModerationDateRangeFilter";
@@ -28,6 +31,7 @@ export interface ModerationFilterCardProps {
   dateTo?: string;
   hasFilters: boolean;
   extraFilters?: ReactNode;
+  extraChips?: readonly FilterSummaryChip[];
   onSearch: (keyword: string) => void;
   onStatusChange: (status: string | null) => void;
   onAnimeChange: (animeId: string | null) => void;
@@ -39,7 +43,7 @@ export interface ModerationFilterCardProps {
   onReset: () => void;
 }
 
-/** 社区治理通用多维筛选卡片（承载三页共有的关键词/状态/番剧/用户/日期筛选，差异项经 extraFilters 插入） */
+/** 社区治理通用折叠筛选栏（首行留搜索与状态，番剧/用户/日期与专属条件收进抽屉） */
 export function ModerationFilterCard({
   layoutScope,
   keyword,
@@ -52,6 +56,7 @@ export function ModerationFilterCard({
   dateTo,
   hasFilters,
   extraFilters,
+  extraChips = [],
   onSearch,
   onStatusChange,
   onAnimeChange,
@@ -70,83 +75,106 @@ export function ModerationFilterCard({
     onSearch(keywordInput);
   };
 
+  const activeChips: FilterSummaryChip[] = [
+    ...(animeId
+      ? [
+          {
+            key: `anime-${animeId}`,
+            label: `番剧 #${animeId}`,
+            onRemove: () => onAnimeChange(null),
+          },
+        ]
+      : []),
+    ...(userId
+      ? [
+          {
+            key: `user-${userId}`,
+            label: `用户 #${userId}`,
+            onRemove: () => onUserChange(null),
+          },
+        ]
+      : []),
+    ...(dateFrom || dateTo
+      ? [
+          {
+            key: `date-${dateFrom ?? ""}-${dateTo ?? ""}`,
+            label: `日期：${dateFrom ?? "起"} ~ ${dateTo ?? "止"}`,
+            onRemove: () => onDateChange({ dateFrom: null, dateTo: null }),
+          },
+        ]
+      : []),
+    ...extraChips,
+  ];
+
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-      className="space-y-3 rounded-xl border border-border/80 bg-card p-4"
-    >
-      <div className="flex flex-wrap items-center gap-2.5">
-        <form
-          onSubmit={handleSubmit}
-          className="flex min-w-60 flex-1 items-center gap-2 sm:max-w-sm"
-        >
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={keywordInput}
-              onChange={(event) => setKeywordInput(event.target.value)}
-              placeholder={searchPlaceholder}
-              maxLength={100}
-              className="h-9 pl-9"
+    <AdminFilterBar
+      hasFilters={hasFilters}
+      advancedCount={activeChips.length}
+      activeChips={activeChips}
+      onReset={onReset}
+      advancedFilters={
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <AnimeCombobox
+              value={animeId}
+              onChange={onAnimeChange}
+              className="w-56 bg-background"
+            />
+            <UserCombobox
+              value={userId}
+              onChange={onUserChange}
+              className="w-56 bg-background"
+            />
+            {extraFilters}
+          </div>
+          <div className="border-t border-border/55 pt-3">
+            <ModerationDateRangeFilter
+              dateFrom={dateFrom}
+              dateTo={dateTo}
+              layoutScope={layoutScope}
+              onChange={onDateChange}
             />
           </div>
-          <Button type="submit" variant="secondary" size="sm" className="h-9">
-            搜索
-          </Button>
-        </form>
+        </div>
+      }
+    >
+      <form
+        onSubmit={handleSubmit}
+        className="flex min-w-60 flex-1 items-center gap-2 sm:max-w-sm"
+      >
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={keywordInput}
+            onChange={(event) => setKeywordInput(event.target.value)}
+            placeholder={searchPlaceholder}
+            maxLength={100}
+            className="h-9 pl-9"
+          />
+        </div>
+        <Button type="submit" variant="secondary" size="sm" className="h-9">
+          搜索
+        </Button>
+      </form>
 
-        <Select
-          value={status ?? ALL_VALUE}
-          onValueChange={(value) =>
-            onStatusChange(value === ALL_VALUE ? null : value)
-          }
-        >
-          <SelectTrigger className="h-9 w-32">
-            <SelectValue placeholder="全部状态" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_VALUE}>全部状态</SelectItem>
-            {statusOptions.map((opt) => (
-              <SelectItem key={opt.value} value={opt.value}>
-                {opt.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <AnimeCombobox
-          value={animeId}
-          onChange={onAnimeChange}
-          className="w-56"
-        />
-
-        {extraFilters}
-
-        {hasFilters && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-9 text-muted-foreground hover:text-foreground"
-            onClick={onReset}
-          >
-            <RotateCcw className="mr-1.5 size-3.5" />
-            重置筛选
-          </Button>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-border/60 pt-3">
-        <UserCombobox value={userId} onChange={onUserChange} className="w-56" />
-        <ModerationDateRangeFilter
-          dateFrom={dateFrom}
-          dateTo={dateTo}
-          layoutScope={layoutScope}
-          onChange={onDateChange}
-        />
-      </div>
-    </motion.section>
+      <Select
+        value={status ?? ALL_VALUE}
+        onValueChange={(value) =>
+          onStatusChange(value === ALL_VALUE ? null : value)
+        }
+      >
+        <SelectTrigger className="h-9 w-32">
+          <SelectValue placeholder="全部状态" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL_VALUE}>全部状态</SelectItem>
+          {statusOptions.map((opt) => (
+            <SelectItem key={opt.value} value={opt.value}>
+              {opt.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </AdminFilterBar>
   );
 }

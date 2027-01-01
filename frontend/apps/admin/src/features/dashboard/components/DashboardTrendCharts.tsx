@@ -81,16 +81,13 @@ export function DashboardTrendCharts({
   interactionQuery,
 }: DashboardTrendChartsProps) {
   return (
-    <section className="space-y-3">
+    <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-display text-base font-semibold">近期趋势</h2>
-          <p className="text-xs text-muted-foreground">
-            按 UTC 自然日分桶统计新增用户与未删除社区互动走势
-          </p>
-        </div>
+        <h2 className="font-display text-base font-semibold text-foreground">
+          近期趋势
+        </h2>
 
-        <div className="inline-flex items-center rounded-lg border border-border/80 bg-muted/45 p-0.5">
+        <div className="inline-flex items-center rounded-lg border border-border/70 bg-muted/45 p-0.5">
           {TREND_DAY_OPTIONS.map((opt) => {
             const active = days === opt;
             return (
@@ -99,7 +96,7 @@ export function DashboardTrendCharts({
                 type="button"
                 onClick={() => onDaysChange(opt)}
                 className={cn(
-                  "relative rounded-md px-3 py-1 text-xs font-medium transition-colors",
+                  "relative rounded-md px-3 py-1 text-[13px] font-medium transition-colors",
                   active
                     ? "text-foreground"
                     : "text-muted-foreground hover:text-foreground",
@@ -119,18 +116,18 @@ export function DashboardTrendCharts({
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.26, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-          className="rounded-xl border border-border/80 bg-card p-5"
+          className="admin-card rounded-2xl p-6"
         >
-          <div className="mb-4 flex items-baseline justify-between gap-2">
+          <div className="mb-5 flex items-baseline justify-between gap-2">
             <h3 className="text-sm font-semibold">每日新增用户</h3>
             {userQuery.data && (
-              <span className="font-mono text-xs text-muted-foreground">
-                近 {days} 天合计 +{userQuery.data.rangeNewUsers}
+              <span className="font-mono text-[13px] text-muted-foreground">
+                合计 +{userQuery.data.rangeNewUsers}
               </span>
             )}
           </div>
@@ -185,13 +182,13 @@ export function DashboardTrendCharts({
                   <XAxis
                     dataKey="date"
                     tickFormatter={formatShortDate}
-                    tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                    tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
                     allowDecimals={false}
-                    tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                    tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
                     axisLine={false}
                     tickLine={false}
                   />
@@ -215,11 +212,11 @@ export function DashboardTrendCharts({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.26, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-          className="rounded-xl border border-border/80 bg-card p-5"
+          className="admin-card rounded-2xl p-6"
         >
-          <div className="mb-4 flex items-baseline justify-between gap-2">
+          <div className="mb-5 flex items-baseline justify-between gap-2">
             <h3 className="text-sm font-semibold">每日社区互动</h3>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-[13px] text-muted-foreground">
               弹幕 · 评价 · 评论
             </span>
           </div>
@@ -254,13 +251,13 @@ export function DashboardTrendCharts({
                   <XAxis
                     dataKey="date"
                     tickFormatter={formatShortDate}
-                    tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                    tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
                     allowDecimals={false}
-                    tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+                    tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
                     axisLine={false}
                     tickLine={false}
                   />
