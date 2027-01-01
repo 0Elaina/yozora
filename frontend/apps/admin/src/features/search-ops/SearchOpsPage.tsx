@@ -19,6 +19,7 @@ export function SearchOpsPage() {
   const statusQuery = useQuery({
     queryKey: ["admin", "search", "status"],
     queryFn: () => adminSearchApi.getIndexStatus(),
+    refetchOnMount: "always",
     refetchInterval(query) {
       const last = query.state.data?.lastReindex;
       if (last?.status === "RUNNING") {
