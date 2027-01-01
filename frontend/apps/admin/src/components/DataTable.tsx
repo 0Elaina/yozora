@@ -113,8 +113,8 @@ export function DataTable<TData extends RowData>({
     : 1;
 
   return (
-    <div className="space-y-3">
-      <div className="overflow-hidden rounded-xl border border-border/80 bg-card">
+    <div className="space-y-4">
+      <div className="overflow-hidden rounded-2xl border border-border/65 bg-card">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
@@ -176,7 +176,7 @@ export function DataTable<TData extends RowData>({
       </div>
 
       {pagination && (
-        <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-1 text-[13px] text-muted-foreground">
           <div className="flex items-center gap-2">
             <span>共 {pagination.total} 条</span>
             <Select

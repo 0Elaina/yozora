@@ -37,7 +37,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
-import { motion } from "motion/react";
+import { MotionConfig, motion } from "motion/react";
 import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { toast } from "sonner";
@@ -157,168 +157,170 @@ export function AdminLayout() {
   });
 
   return (
-    <div className="flex min-h-screen bg-muted/55 text-foreground dark:bg-[oklch(0.1_0.018_266)]">
-      {/* 左侧无缝融入底壳的侧栏 */}
-      <aside
-        className={cn(
-          "hidden shrink-0 flex-col transition-[width] duration-200 lg:flex",
-          collapsed ? "w-[68px]" : "w-58",
-        )}
-      >
-        <div
+    <MotionConfig reducedMotion="user">
+      <div className="flex min-h-screen bg-muted/55 text-foreground dark:bg-[oklch(0.1_0.018_266)]">
+        {/* 左侧无缝融入底壳的侧栏 */}
+        <aside
           className={cn(
-            "flex h-15 items-center px-5",
-            collapsed && "justify-center px-0",
+            "hidden shrink-0 flex-col transition-[width] duration-200 lg:flex",
+            collapsed ? "w-[68px]" : "w-58",
           )}
         >
-          <Link to="/" className="transition-opacity hover:opacity-80">
-            <BrandLogo badge="Admin" compact={collapsed} />
-          </Link>
-        </div>
+          <div
+            className={cn(
+              "flex h-15 items-center px-5",
+              collapsed && "justify-center px-0",
+            )}
+          >
+            <Link to="/" className="transition-opacity hover:opacity-80">
+              <BrandLogo badge="Admin" compact={collapsed} />
+            </Link>
+          </div>
 
-        <SidebarNav collapsed={collapsed} />
-      </aside>
+          <SidebarNav collapsed={collapsed} />
+        </aside>
 
-      {/* 右侧圆角内嵌主工作台 */}
-      <div className="flex min-w-0 flex-1 flex-col lg:py-2.5 lg:pr-2.5">
-        <div className="flex min-h-screen flex-1 flex-col bg-background lg:min-h-0 lg:overflow-hidden lg:rounded-2xl lg:shadow-sm lg:ring-1 lg:ring-border/65">
-          <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 bg-background/80 px-4 backdrop-blur-md sm:px-6">
-            <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={collapsed ? "展开侧边栏" : "收起侧边栏"}
-                onClick={() => setCollapsed((prev) => !prev)}
-                className="hidden text-muted-foreground hover:text-foreground lg:inline-flex"
-              >
-                {collapsed ? (
-                  <PanelLeftOpen className="size-4" />
-                ) : (
-                  <PanelLeftClose className="size-4" />
-                )}
-              </Button>
-
-              <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-                <SheetTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="打开菜单"
-                    className="lg:hidden"
-                  >
-                    <Menu className="size-5" />
-                  </Button>
-                </SheetTrigger>
-                <SheetContent side="left" className="w-68 max-w-[82vw] p-0">
-                  <SheetHeader className="px-5 py-4 pr-14">
-                    <SheetTitle>
-                      <BrandLogo badge="Admin" />
-                    </SheetTitle>
-                  </SheetHeader>
-                  <div className="flex-1 overflow-y-auto">
-                    <SidebarNav
-                      collapsed={false}
-                      onNavigate={() => setMobileOpen(false)}
-                    />
-                  </div>
-                </SheetContent>
-              </Sheet>
-
-              {match && (
-                <nav
-                  aria-label="面包屑"
-                  className="flex items-center gap-1.5 text-sm"
+        {/* 右侧圆角内嵌主工作台 */}
+        <div className="flex min-w-0 flex-1 flex-col lg:py-2.5 lg:pr-2.5">
+          <div className="flex min-h-screen flex-1 flex-col bg-background lg:min-h-0 lg:overflow-hidden lg:rounded-2xl lg:shadow-sm lg:ring-1 lg:ring-border/65">
+            <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 bg-background/80 px-4 backdrop-blur-md sm:px-6">
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={collapsed ? "展开侧边栏" : "收起侧边栏"}
+                  onClick={() => setCollapsed((prev) => !prev)}
+                  className="hidden text-muted-foreground hover:text-foreground lg:inline-flex"
                 >
-                  <span className="hidden text-muted-foreground sm:inline">
-                    {match.group.label}
-                  </span>
-                  <ChevronRight className="hidden size-3.5 text-muted-foreground/60 sm:inline" />
-                  <span className="font-medium text-foreground">
-                    {match.item.label}
-                  </span>
-                </nav>
-              )}
-            </div>
+                  {collapsed ? (
+                    <PanelLeftOpen className="size-4" />
+                  ) : (
+                    <PanelLeftClose className="size-4" />
+                  )}
+                </Button>
 
-            <div className="flex items-center gap-1.5">
-              <ThemeToggle className="rounded-full text-muted-foreground hover:text-foreground" />
-
-              {account && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
+                <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+                  <SheetTrigger asChild>
                     <Button
                       variant="ghost"
-                      className="h-9 gap-2 rounded-full pr-3 pl-1.5 hover:bg-muted/70"
+                      size="icon"
+                      aria-label="打开菜单"
+                      className="lg:hidden"
                     >
-                      <Avatar className="size-6">
-                        <AvatarImage
-                          src={account.avatarUrl ?? undefined}
-                          alt={account.nickname}
-                        />
-                        <AvatarFallback className="bg-primary/12 text-[11px] font-semibold text-primary">
-                          {getAvatarFallback(account.nickname)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="hidden max-w-28 truncate text-sm font-medium sm:inline">
-                        {account.nickname}
-                      </span>
+                      <Menu className="size-5" />
                     </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-56">
-                    <DropdownMenuLabel className="font-normal">
-                      <div className="flex items-center gap-2.5">
-                        <Avatar className="size-8 shrink-0">
+                  </SheetTrigger>
+                  <SheetContent side="left" className="w-68 max-w-[82vw] p-0">
+                    <SheetHeader className="px-5 py-4 pr-14">
+                      <SheetTitle>
+                        <BrandLogo badge="Admin" />
+                      </SheetTitle>
+                    </SheetHeader>
+                    <div className="flex-1 overflow-y-auto">
+                      <SidebarNav
+                        collapsed={false}
+                        onNavigate={() => setMobileOpen(false)}
+                      />
+                    </div>
+                  </SheetContent>
+                </Sheet>
+
+                {match && (
+                  <nav
+                    aria-label="面包屑"
+                    className="flex items-center gap-1.5 text-sm"
+                  >
+                    <span className="hidden text-muted-foreground sm:inline">
+                      {match.group.label}
+                    </span>
+                    <ChevronRight className="hidden size-3.5 text-muted-foreground/60 sm:inline" />
+                    <span className="font-medium text-foreground">
+                      {match.item.label}
+                    </span>
+                  </nav>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <ThemeToggle className="rounded-full text-muted-foreground hover:text-foreground" />
+
+                {account && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        className="h-9 gap-2 rounded-full pr-3 pl-1.5 hover:bg-muted/70"
+                      >
+                        <Avatar className="size-6">
                           <AvatarImage
                             src={account.avatarUrl ?? undefined}
                             alt={account.nickname}
                           />
-                          <AvatarFallback className="bg-primary/12 text-xs font-semibold text-primary">
+                          <AvatarFallback className="bg-primary/12 text-[11px] font-semibold text-primary">
                             {getAvatarFallback(account.nickname)}
                           </AvatarFallback>
                         </Avatar>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium leading-tight">
-                            {account.nickname}
-                          </p>
-                          <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
-                            @{account.username}
-                          </p>
+                        <span className="hidden max-w-28 truncate text-sm font-medium sm:inline">
+                          {account.nickname}
+                        </span>
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-56">
+                      <DropdownMenuLabel className="font-normal">
+                        <div className="flex items-center gap-2.5">
+                          <Avatar className="size-8 shrink-0">
+                            <AvatarImage
+                              src={account.avatarUrl ?? undefined}
+                              alt={account.nickname}
+                            />
+                            <AvatarFallback className="bg-primary/12 text-xs font-semibold text-primary">
+                              {getAvatarFallback(account.nickname)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium leading-tight">
+                              {account.nickname}
+                            </p>
+                            <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+                              @{account.username}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      onClick={() => setPasswordDialogOpen(true)}
-                    >
-                      <KeyRound className="size-4" />
-                      修改密码
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      variant="destructive"
-                      disabled={logoutMutation.isPending}
-                      onClick={() => logoutMutation.mutate()}
-                    >
-                      <LogOut className="size-4" />
-                      退出登录
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-            </div>
-          </header>
+                      </DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        onClick={() => setPasswordDialogOpen(true)}
+                      >
+                        <KeyRound className="size-4" />
+                        修改密码
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        variant="destructive"
+                        disabled={logoutMutation.isPending}
+                        onClick={() => logoutMutation.mutate()}
+                      >
+                        <LogOut className="size-4" />
+                        退出登录
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </div>
+            </header>
 
-          <main className="flex-1 px-5 pt-4 pb-10 sm:px-8">
-            <div className="mx-auto w-full max-w-6xl">
-              <Outlet />
-            </div>
-          </main>
+            <main className="flex-1 px-6 pt-6 pb-12 sm:px-8">
+              <div className="mx-auto w-full max-w-7xl">
+                <Outlet />
+              </div>
+            </main>
+          </div>
         </div>
-      </div>
 
-      <ChangePasswordDialog
-        open={passwordDialogOpen}
-        onOpenChange={setPasswordDialogOpen}
-      />
-    </div>
+        <ChangePasswordDialog
+          open={passwordDialogOpen}
+          onOpenChange={setPasswordDialogOpen}
+        />
+      </div>
+    </MotionConfig>
   );
 }
