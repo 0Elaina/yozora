@@ -28,13 +28,9 @@ export interface WatchProgressReporter {
   markUserActivity: (currentTimeSeconds: number) => void;
 }
 
-interface PendingReport {
-  seconds: number;
-  force: boolean;
-}
-
-/** 每次分集播放独享的状态包，避免上一集迟到响应干扰下一集队列 */
+/** 每次分集播放独享的状态包 */
 interface EpisodeProgressTracker {
+  readonly visitKey: string;
   readonly episodeId: string;
   readonly accountId: string;
   readonly sessionEpoch: number;
@@ -42,8 +38,12 @@ interface EpisodeProgressTracker {
   latestSeconds: number;
   lastConfirmedSeconds: number | null;
   lastAttemptAt: number;
-  inFlight: boolean;
-  pending: PendingReport | null;
+}
+
+interface QueuedReportTask {
+  tracker: EpisodeProgressTracker;
+  seconds: number;
+  force: boolean;
 }
 
 function isMatchingActiveSession(
@@ -58,7 +58,7 @@ function isMatchingActiveSession(
   );
 }
 
-/** 分集观看进度节流上报与收尾落库 Hook（按分集隔离队列、会话纪元围栏与时间戳防回退） */
+/** 分集观看进度上报 Hook（按会话串行保序 + 按分集合并最新断点，避免切集乱序覆盖最近观看） */
 export function useWatchProgressReporter({
   episodeId,
   accountId,
@@ -67,6 +67,9 @@ export function useWatchProgressReporter({
 }: UseWatchProgressReporterOptions): WatchProgressReporter {
   const queryClient = useQueryClient();
   const trackerRef = useRef<EpisodeProgressTracker | null>(null);
+  const visitSeqRef = useRef(0);
+  const queueRef = useRef<Map<string, QueuedReportTask>>(new Map());
+  const drainingRef = useRef(false);
 
   const syncProgressCaches = useCallback(
     (
@@ -127,7 +130,49 @@ export function useWatchProgressReporter({
     [queryClient],
   );
 
-  const dispatchOnTracker = useCallback(
+  // 按插入顺序（FIFO）单飞串行发送，保证上一集的收尾上报严格先于下一集到达后端
+  const drainQueue = useCallback(() => {
+    if (drainingRef.current) return;
+
+    while (queueRef.current.size > 0) {
+      const nextEntry = queueRef.current.entries().next();
+      if (nextEntry.done) return;
+      const [key, task] = nextEntry.value;
+      queueRef.current.delete(key);
+
+      const { tracker, seconds, force } = task;
+      if (!isMatchingActiveSession(tracker.accountId, tracker.sessionEpoch)) {
+        continue;
+      }
+      if (
+        !force &&
+        tracker.lastConfirmedSeconds !== null &&
+        seconds === tracker.lastConfirmedSeconds
+      ) {
+        continue;
+      }
+
+      drainingRef.current = true;
+      tracker.lastAttemptAt = Date.now();
+
+      void webWatchApi
+        .reportProgress(tracker.episodeId, seconds)
+        .then((saved) => {
+          tracker.lastConfirmedSeconds = saved.progressSeconds;
+          syncProgressCaches(saved, tracker.accountId, tracker.sessionEpoch);
+        })
+        .catch(() => {
+          // 失败时不写入已确认秒数，后续心跳或切集收尾会自动重试
+        })
+        .finally(() => {
+          drainingRef.current = false;
+          drainQueue();
+        });
+      return;
+    }
+  }, [syncProgressCaches]);
+
+  const enqueueOnTracker = useCallback(
     (tracker: EpisodeProgressTracker, seconds: number, force: boolean) => {
       if (!isMatchingActiveSession(tracker.accountId, tracker.sessionEpoch)) {
         return;
@@ -142,39 +187,17 @@ export function useWatchProgressReporter({
         return;
       }
 
-      if (tracker.inFlight) {
-        tracker.pending = {
-          seconds: normalized,
-          force: force || Boolean(tracker.pending?.force),
-        };
-        return;
-      }
+      // 同一次分集访问只保留最新待发断点，且维持其在 FIFO 队列中的先后位置
+      const existing = queueRef.current.get(tracker.visitKey);
+      queueRef.current.set(tracker.visitKey, {
+        tracker,
+        seconds: normalized,
+        force: force || Boolean(existing?.force),
+      });
 
-      tracker.lastAttemptAt = Date.now();
-      tracker.inFlight = true;
-
-      void webWatchApi
-        .reportProgress(tracker.episodeId, normalized)
-        .then((saved) => {
-          tracker.lastConfirmedSeconds = saved.progressSeconds;
-          syncProgressCaches(saved, tracker.accountId, tracker.sessionEpoch);
-        })
-        .catch(() => {
-          // 失败时不写入已确认秒数，后续心跳或切集收尾会自动重试
-        })
-        .finally(() => {
-          tracker.inFlight = false;
-          const queued = tracker.pending;
-          tracker.pending = null;
-          if (
-            queued &&
-            isMatchingActiveSession(tracker.accountId, tracker.sessionEpoch)
-          ) {
-            dispatchOnTracker(tracker, queued.seconds, queued.force);
-          }
-        });
+      drainQueue();
     },
-    [syncProgressCaches],
+    [drainQueue],
   );
 
   const markUserActivity = useCallback((currentTimeSeconds: number) => {
@@ -202,10 +225,10 @@ export function useWatchProgressReporter({
           : Math.abs(sec - tracker.lastConfirmedSeconds);
 
       if (elapsed >= HEARTBEAT_INTERVAL_MS && delta >= MIN_DELTA_SECONDS) {
-        dispatchOnTracker(tracker, sec, false);
+        enqueueOnTracker(tracker, sec, false);
       }
     },
-    [dispatchOnTracker],
+    [enqueueOnTracker],
   );
 
   const flush = useCallback(
@@ -232,43 +255,44 @@ export function useWatchProgressReporter({
       }
       if (!tracker.hasActivity) return;
 
-      dispatchOnTracker(
+      enqueueOnTracker(
         tracker,
         targetSeconds,
         Boolean(options?.force || options?.markCompleted),
       );
     },
-    [dispatchOnTracker, durationSeconds],
+    [durationSeconds, enqueueOnTracker],
   );
 
-  // 为当前分集与会话建立独立追踪器；切集或卸载时串行排入原追踪器收尾，跨账号切换直接丢弃
+  // 为当前分集与会话建立独立追踪器；切集或卸载时把上一集收尾排在下一集之前，跨账号切换直接丢弃
   useEffect(() => {
     if (!enabled || !episodeId || !accountId) {
       trackerRef.current = null;
       return;
     }
 
+    visitSeqRef.current += 1;
+    const sessionEpoch = webAuthStore.getState().sessionEpoch;
     const tracker: EpisodeProgressTracker = {
+      visitKey: `${sessionEpoch}:${visitSeqRef.current}`,
       episodeId,
       accountId,
-      sessionEpoch: webAuthStore.getState().sessionEpoch,
+      sessionEpoch,
       hasActivity: false,
       latestSeconds: 0,
       lastConfirmedSeconds: null,
       lastAttemptAt: 0,
-      inFlight: false,
-      pending: null,
     };
     trackerRef.current = tracker;
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === "hidden" && tracker.hasActivity) {
-        dispatchOnTracker(tracker, tracker.latestSeconds, true);
+        enqueueOnTracker(tracker, tracker.latestSeconds, true);
       }
     };
     const handlePageHide = () => {
       if (tracker.hasActivity) {
-        dispatchOnTracker(tracker, tracker.latestSeconds, true);
+        enqueueOnTracker(tracker, tracker.latestSeconds, true);
       }
     };
 
@@ -288,10 +312,10 @@ export function useWatchProgressReporter({
         tracker.latestSeconds !== tracker.lastConfirmedSeconds &&
         isMatchingActiveSession(tracker.accountId, tracker.sessionEpoch)
       ) {
-        dispatchOnTracker(tracker, tracker.latestSeconds, true);
+        enqueueOnTracker(tracker, tracker.latestSeconds, true);
       }
     };
-  }, [accountId, dispatchOnTracker, enabled, episodeId]);
+  }, [accountId, enabled, enqueueOnTracker, episodeId]);
 
   return {
     reportTick,

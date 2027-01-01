@@ -1,6 +1,6 @@
 @import "@yozora/ui/globals.css";
 
-/* 统一 ArtPlayer 弹幕发射栏外观（高于插件动态注入的 3 类选择器权重，兼容浅色/深色与全屏态） */
+/* 统一 ArtPlayer 弹幕发射栏外观（高于插件动态注入的 3 类选择器权重，兼容浅色/深色） */
 div.yozora-player-shell .artplayer-plugin-danmuku {
   height: 36px;
   gap: 12px;
@@ -50,36 +50,62 @@ div.yozora-player-shell .artplayer-plugin-danmuku .apd-send.apd-lock {
   color: var(--muted-foreground);
 }
 
-/* 全屏与网页全屏下弹幕条移入视频深色控制栏，保持高对比通透玻璃质感 */
-div.yozora-player-shell .art-fullscreen .artplayer-plugin-danmuku,
-div.yozora-player-shell .art-fullscreen-web .artplayer-plugin-danmuku {
+/* 全屏与网页全屏下 $player 会被移至 document.body，样式作用域挂在随播放器移动的 .yozora-art-player 节点上 */
+div.yozora-art-player.art-fullscreen .artplayer-plugin-danmuku,
+div.yozora-art-player.art-fullscreen-web .artplayer-plugin-danmuku {
   justify-content: center;
 }
 
-div.yozora-player-shell .art-fullscreen .artplayer-plugin-danmuku .apd-emitter,
-div.yozora-player-shell
-  .art-fullscreen-web
+div.yozora-art-player.art-fullscreen .artplayer-plugin-danmuku .apd-emitter,
+div.yozora-art-player.art-fullscreen-web
   .artplayer-plugin-danmuku
   .apd-emitter {
+  border-radius: 9999px;
   background-color: rgb(255 255 255 / 0.14);
-  border-color: rgb(255 255 255 / 0.2);
+  border: 1px solid rgb(255 255 255 / 0.22);
 }
 
-div.yozora-player-shell .art-fullscreen .artplayer-plugin-danmuku .apd-input,
-div.yozora-player-shell
-  .art-fullscreen-web
-  .artplayer-plugin-danmuku
-  .apd-input {
+div.yozora-art-player.art-fullscreen .artplayer-plugin-danmuku .apd-style,
+div.yozora-art-player.art-fullscreen-web .artplayer-plugin-danmuku .apd-style {
+  padding: 0 2px 0 8px;
+}
+
+div.yozora-art-player.art-fullscreen .artplayer-plugin-danmuku .apd-input,
+div.yozora-art-player.art-fullscreen-web .artplayer-plugin-danmuku .apd-input {
+  padding: 0 10px;
+  font-size: 13px;
   color: #fff;
 }
 
-div.yozora-player-shell
-  .art-fullscreen
+div.yozora-art-player.art-fullscreen
   .artplayer-plugin-danmuku
   .apd-input::placeholder,
-div.yozora-player-shell
-  .art-fullscreen-web
+div.yozora-art-player.art-fullscreen-web
   .artplayer-plugin-danmuku
   .apd-input::placeholder {
   color: rgb(255 255 255 / 0.6);
+}
+
+div.yozora-art-player.art-fullscreen .artplayer-plugin-danmuku .apd-send,
+div.yozora-art-player.art-fullscreen-web .artplayer-plugin-danmuku .apd-send {
+  width: auto;
+  min-width: 64px;
+  padding: 0 18px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  border-top-right-radius: 9999px;
+  border-bottom-right-radius: 9999px;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+div.yozora-art-player.art-fullscreen
+  .artplayer-plugin-danmuku
+  .apd-send.apd-lock,
+div.yozora-art-player.art-fullscreen-web
+  .artplayer-plugin-danmuku
+  .apd-send.apd-lock {
+  background-color: var(--muted);
+  color: var(--muted-foreground);
 }

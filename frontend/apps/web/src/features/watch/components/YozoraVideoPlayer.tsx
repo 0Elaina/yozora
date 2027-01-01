@@ -406,6 +406,7 @@ export const YozoraVideoPlayer = forwardRef<
       },
     });
 
+    art.template.$player.classList.add("yozora-art-player");
     artRef.current = art;
     danmukuPluginRef.current =
       (art.plugins.artplayerPluginDanmuku as DanmukuPluginResult | undefined) ??
@@ -417,8 +418,9 @@ export const YozoraVideoPlayer = forwardRef<
     });
 
     art.on("video:play", () => {
-      // 用户开始真实播放后立即关闭初始断点定位，防止本次播放心跳触发回跳
+      // 用户开始真实播放后立即关闭初始断点定位并消费自动连播意图，防止回跳或覆盖手动暂停
       resumeClosedRef.current = true;
+      autoPlayAttemptedRef.current = true;
       callbacksRef.current.onPlayStart?.();
       callbacksRef.current.onActivity?.(art.currentTime);
     });
@@ -445,7 +447,11 @@ export const YozoraVideoPlayer = forwardRef<
       artRef.current = null;
       danmukuPluginRef.current = null;
       isReadyRef.current = false;
-      art.destroy(false);
+      // 网页全屏时 Artplayer 会把 $player 移到 document.body，销毁前须先退出归位再清理节点
+      if (art.fullscreenWeb) {
+        art.fullscreenWeb = false;
+      }
+      art.destroy(true);
       mountEl.replaceChildren();
     };
   }, [playSource.episodeId, playSource.masterPlaylistUrl]);
