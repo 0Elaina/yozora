@@ -8,8 +8,10 @@ import {
 import { Skeleton } from "@yozora/ui/components/skeleton";
 import { cn } from "@yozora/ui/lib/utils";
 import { Tv } from "lucide-react";
+import { motion } from "motion/react";
 import { Link } from "react-router";
 import { HighlightText } from "./HighlightText";
+import { YOZORA_SPRING } from "./MotionPrimitives";
 
 export interface AnimeCardData {
   id: string;
@@ -72,77 +74,81 @@ export function AnimeCard({ anime, rank, className }: AnimeCardProps) {
     null;
 
   return (
-    <Link
-      to={`/animes/${anime.id}`}
-      className={cn(
-        "group block rounded-2xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
-        className,
-      )}
+    <motion.div
+      whileHover={{ y: -5 }}
+      whileTap={{ scale: 0.98 }}
+      transition={YOZORA_SPRING}
+      className={className}
     >
-      <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border border-border/55 bg-muted/40 shadow-sm transition-all duration-300 ease-out group-hover:-translate-y-1 group-hover:border-primary/40 group-hover:shadow-[0_18px_36px_-18px_var(--canvas-glow-primary)]">
-        {anime.coverUrl ? (
-          <img
-            src={anime.coverUrl}
-            alt={anime.title}
-            loading="lazy"
-            className="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.045]"
-          />
-        ) : (
-          <div className="flex size-full items-center justify-center text-muted-foreground/50">
-            <Tv className="size-9" />
-          </div>
-        )}
+      <Link
+        to={`/animes/${anime.id}`}
+        className="group block rounded-2xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+      >
+        <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border border-border/55 bg-muted/40 shadow-sm transition-all duration-300 ease-out group-hover:border-primary/45 group-hover:shadow-[0_20px_40px_-16px_var(--canvas-glow-primary)]">
+          {anime.coverUrl ? (
+            <img
+              src={anime.coverUrl}
+              alt={anime.title}
+              loading="lazy"
+              className="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.045]"
+            />
+          ) : (
+            <div className="flex size-full items-center justify-center text-muted-foreground/50">
+              <Tv className="size-9" />
+            </div>
+          )}
 
-        {/* 柔和底部渐变暗角，确保浅色封面上的角标同样清晰可读 */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-linear-to-t from-black/78 via-black/28 to-transparent" />
+          {/* 柔和底部渐变暗角，确保浅色封面上的角标同样清晰可读 */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-linear-to-t from-black/78 via-black/28 to-transparent" />
 
-        {rank !== undefined && (
-          <span
-            className={cn(
-              "absolute top-2.5 left-2.5 flex h-6 min-w-6 items-center justify-center rounded-lg px-1.5 font-mono text-xs font-semibold backdrop-blur-md",
-              rank === 1
-                ? "bg-amber-400/90 text-slate-950"
-                : rank === 2
-                  ? "bg-slate-200/90 text-slate-900"
-                  : rank === 3
-                    ? "bg-orange-400/90 text-slate-950"
-                    : "bg-black/55 text-white/90",
-            )}
-          >
-            {rank}
-          </span>
-        )}
+          {rank !== undefined && (
+            <span
+              className={cn(
+                "absolute top-2.5 left-2.5 flex h-6 min-w-6 items-center justify-center rounded-lg px-1.5 font-mono text-xs font-semibold backdrop-blur-md",
+                rank === 1
+                  ? "bg-amber-400/90 text-slate-950"
+                  : rank === 2
+                    ? "bg-slate-200/90 text-slate-900"
+                    : rank === 3
+                      ? "bg-orange-400/90 text-slate-950"
+                      : "bg-black/55 text-white/90",
+              )}
+            >
+              {rank}
+            </span>
+          )}
 
-        {anime.averageScore !== null && anime.averageScore !== undefined && (
-          <span className="absolute top-2.5 right-2.5 rounded-lg bg-black/55 px-2 py-0.5 font-mono text-xs font-semibold text-amber-300 backdrop-blur-md">
-            {anime.averageScore.toFixed(1)}
-          </span>
-        )}
+          {anime.averageScore !== null && anime.averageScore !== undefined && (
+            <span className="absolute top-2.5 right-2.5 rounded-lg bg-black/55 px-2 py-0.5 font-mono text-xs font-semibold text-amber-300 backdrop-blur-md">
+              {anime.averageScore.toFixed(1)}
+            </span>
+          )}
 
-        {episodeLabel && (
-          <span className="absolute bottom-2.5 left-2.5 max-w-[calc(100%-1.25rem)] truncate rounded-md bg-black/48 px-2 py-0.5 text-[11px] font-medium text-white/92 backdrop-blur-sm">
-            {episodeLabel}
-          </span>
-        )}
-      </div>
+          {episodeLabel && (
+            <span className="absolute bottom-2.5 left-2.5 max-w-[calc(100%-1.25rem)] truncate rounded-md bg-black/48 px-2 py-0.5 text-[11px] font-medium text-white/92 backdrop-blur-sm">
+              {episodeLabel}
+            </span>
+          )}
+        </div>
 
-      <div className="mt-2.5 space-y-1 px-0.5">
-        <h3 className="line-clamp-2 text-[14px] font-medium leading-snug text-foreground transition-colors group-hover:text-primary">
-          <HighlightText
-            fragment={anime.highlights?.title}
-            fallback={anime.title}
-          />
-        </h3>
+        <div className="mt-2.5 space-y-1 px-0.5">
+          <h3 className="line-clamp-2 text-[14px] font-medium leading-snug text-foreground transition-colors group-hover:text-primary">
+            <HighlightText
+              fragment={anime.highlights?.title}
+              fallback={anime.title}
+            />
+          </h3>
 
-        {extraHighlight ? (
-          <p className="truncate text-xs text-muted-foreground">
-            <HighlightText fragment={extraHighlight} fallback="" />
-          </p>
-        ) : subMeta ? (
-          <p className="truncate text-xs text-muted-foreground">{subMeta}</p>
-        ) : null}
-      </div>
-    </Link>
+          {extraHighlight ? (
+            <p className="truncate text-xs text-muted-foreground">
+              <HighlightText fragment={extraHighlight} fallback="" />
+            </p>
+          ) : subMeta ? (
+            <p className="truncate text-xs text-muted-foreground">{subMeta}</p>
+          ) : null}
+        </div>
+      </Link>
+    </motion.div>
   );
 }
 

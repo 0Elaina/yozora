@@ -26,7 +26,7 @@ import { Skeleton } from "@yozora/ui/components/skeleton";
 import { ThemeToggle } from "@yozora/ui/components/theme-provider";
 import { cn } from "@yozora/ui/lib/utils";
 import { Bookmark, History, LogOut, Menu, Search, User } from "lucide-react";
-import { motion } from "motion/react";
+import { MotionConfig, motion } from "motion/react";
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -94,251 +94,253 @@ export function MainLayout() {
   };
 
   return (
-    <div className="yozora-canvas flex min-h-screen flex-col text-foreground">
-      {/* 无硬分割线的一体化顶栏：初始透明融入天光画布，滚动后平滑浮现亚克力层 */}
-      <header
-        className={cn(
-          "sticky top-0 z-40 transition-all duration-300",
-          scrolled ? "yozora-acrylic-bar py-3" : "bg-transparent py-5",
-        )}
-      >
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-6 px-5 sm:px-8 lg:gap-10">
-          {/* 左区：品牌 + 不换行纯文字导航 */}
-          <div className="flex shrink-0 items-center gap-7">
-            <Link
-              to="/"
-              className="shrink-0 transition-opacity hover:opacity-80"
-            >
-              <BrandLogo />
-            </Link>
+    <MotionConfig reducedMotion="user">
+      <div className="yozora-canvas flex min-h-screen flex-col text-foreground">
+        {/* 无硬分割线的一体化顶栏：初始透明融入天光画布，滚动后平滑浮现亚克力层 */}
+        <header
+          className={cn(
+            "sticky top-0 z-40 transition-all duration-300",
+            scrolled ? "yozora-acrylic-bar py-3" : "bg-transparent py-5",
+          )}
+        >
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-6 px-5 sm:px-8 lg:gap-10">
+            {/* 左区：品牌 + 不换行纯文字导航 */}
+            <div className="flex shrink-0 items-center gap-7">
+              <Link
+                to="/"
+                className="shrink-0 transition-opacity hover:opacity-80"
+              >
+                <BrandLogo />
+              </Link>
 
-            <nav
-              aria-label="主导航"
-              className="hidden items-center gap-6 md:flex"
-            >
-              {NAV_ITEMS.map(({ to, label, end }) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  end={end}
-                  className={({ isActive }) =>
-                    cn(
-                      "relative shrink-0 whitespace-nowrap py-1 text-[14px] font-medium transition-colors",
-                      isActive
-                        ? "text-foreground"
-                        : "text-muted-foreground hover:text-foreground",
-                    )
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      <span>{label}</span>
-                      {isActive && (
-                        <motion.span
-                          layoutId="web-nav-indicator"
-                          transition={{
-                            type: "spring",
-                            stiffness: 460,
-                            damping: 34,
-                          }}
-                          className="absolute right-0 -bottom-0.5 left-0 h-[2px] rounded-full bg-linear-to-r from-primary to-starlight"
-                        />
-                      )}
-                    </>
-                  )}
-                </NavLink>
-              ))}
-            </nav>
-          </div>
+              <nav
+                aria-label="主导航"
+                className="hidden items-center gap-6 md:flex"
+              >
+                {NAV_ITEMS.map(({ to, label, end }) => (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    end={end}
+                    className={({ isActive }) =>
+                      cn(
+                        "relative shrink-0 whitespace-nowrap py-1 text-[14px] font-medium transition-colors",
+                        isActive
+                          ? "text-foreground"
+                          : "text-muted-foreground hover:text-foreground",
+                      )
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <span>{label}</span>
+                        {isActive && (
+                          <motion.span
+                            layoutId="web-nav-indicator"
+                            transition={{
+                              type: "spring",
+                              stiffness: 460,
+                              damping: 34,
+                            }}
+                            className="absolute right-0 -bottom-0.5 left-0 h-[2px] rounded-full bg-linear-to-r from-primary to-starlight"
+                          />
+                        )}
+                      </>
+                    )}
+                  </NavLink>
+                ))}
+              </nav>
+            </div>
 
-          {/* 中区：液态玻璃实时联想搜索胶囊 */}
-          <HeaderSearchBox />
+            {/* 中区：液态玻璃实时联想搜索胶囊 */}
+            <HeaderSearchBox />
 
-          {/* 右区：主题切换 + 账号入口 */}
-          <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
-            <ThemeToggle className="rounded-full text-foreground/75 hover:text-foreground" />
+            {/* 右区：主题切换 + 账号入口 */}
+            <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
+              <ThemeToggle className="rounded-full text-foreground/75 hover:text-foreground" />
 
-            {status === "hydrating" && (
-              <Skeleton className="h-9 w-22 rounded-full" />
-            )}
+              {status === "hydrating" && (
+                <Skeleton className="h-9 w-22 rounded-full" />
+              )}
 
-            {status === "unauthenticated" && (
-              <div className="hidden items-center gap-2 sm:flex">
-                <Button
-                  variant="ghost"
-                  asChild
-                  className="h-9 rounded-full px-4 text-foreground/80 hover:text-foreground"
-                >
-                  <Link to={loginHref}>登录</Link>
-                </Button>
-                <Button asChild className="h-9 rounded-full px-4.5">
-                  <Link to={registerHref}>注册</Link>
-                </Button>
-              </div>
-            )}
-
-            {status === "authenticated" && account && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
+              {status === "unauthenticated" && (
+                <div className="hidden items-center gap-2 sm:flex">
                   <Button
                     variant="ghost"
-                    className="yozora-liquid-glass yozora-liquid-glass-interactive h-9 gap-2 rounded-full pr-3.5 pl-1.5 hover:bg-transparent"
+                    asChild
+                    className="h-9 rounded-full px-4 text-foreground/80 hover:text-foreground"
                   >
-                    <Avatar className="size-6.5">
-                      <AvatarImage
-                        src={account.avatarUrl ?? undefined}
-                        alt={account.nickname}
-                      />
-                      <AvatarFallback className="bg-primary/15 text-[11px] font-semibold text-primary">
-                        {getAvatarFallback(account.nickname)}
-                      </AvatarFallback>
-                    </Avatar>
-                    <span className="hidden max-w-24 truncate text-sm font-medium sm:inline">
-                      {account.nickname}
-                    </span>
+                    <Link to={loginHref}>登录</Link>
                   </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuLabel className="font-normal">
-                    <div className="flex items-center gap-2.5">
-                      <Avatar className="size-8 shrink-0">
+                  <Button asChild className="h-9 rounded-full px-4.5">
+                    <Link to={registerHref}>注册</Link>
+                  </Button>
+                </div>
+              )}
+
+              {status === "authenticated" && account && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      className="yozora-liquid-glass yozora-liquid-glass-interactive h-9 gap-2 rounded-full pr-3.5 pl-1.5 hover:bg-transparent"
+                    >
+                      <Avatar className="size-6.5">
                         <AvatarImage
                           src={account.avatarUrl ?? undefined}
                           alt={account.nickname}
                         />
-                        <AvatarFallback className="bg-primary/15 text-xs font-semibold text-primary">
+                        <AvatarFallback className="bg-primary/15 text-[11px] font-semibold text-primary">
                           {getAvatarFallback(account.nickname)}
                         </AvatarFallback>
                       </Avatar>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium leading-tight">
-                          {account.nickname}
-                        </p>
-                        <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
-                          {account.email ?? `@${account.username}`}
-                        </p>
+                      <span className="hidden max-w-24 truncate text-sm font-medium sm:inline">
+                        {account.nickname}
+                      </span>
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56">
+                    <DropdownMenuLabel className="font-normal">
+                      <div className="flex items-center gap-2.5">
+                        <Avatar className="size-8 shrink-0">
+                          <AvatarImage
+                            src={account.avatarUrl ?? undefined}
+                            alt={account.nickname}
+                          />
+                          <AvatarFallback className="bg-primary/15 text-xs font-semibold text-primary">
+                            {getAvatarFallback(account.nickname)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium leading-tight">
+                            {account.nickname}
+                          </p>
+                          <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+                            {account.email ?? `@${account.username}`}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  </DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <Link to="/me/profile">
-                      <User className="size-4" />
-                      个人中心
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link to="/me/favorites">
-                      <Bookmark className="size-4" />
-                      收藏
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link to="/me/history">
-                      <History className="size-4" />
-                      观看历史
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    variant="destructive"
-                    disabled={logoutMutation.isPending}
-                    onClick={() => logoutMutation.mutate()}
-                  >
-                    <LogOut className="size-4" />
-                    退出登录
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem asChild>
+                      <Link to="/me/profile">
+                        <User className="size-4" />
+                        个人中心
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link to="/me/favorites">
+                        <Bookmark className="size-4" />
+                        收藏
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link to="/me/history">
+                        <History className="size-4" />
+                        观看历史
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      variant="destructive"
+                      disabled={logoutMutation.isPending}
+                      onClick={() => logoutMutation.mutate()}
+                    >
+                      <LogOut className="size-4" />
+                      退出登录
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
 
-            <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-              <SheetTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="打开导航菜单"
-                  className="rounded-full md:hidden"
-                >
-                  <Menu className="size-5" />
-                </Button>
-              </SheetTrigger>
-              <SheetContent side="right" className="w-76">
-                <SheetHeader>
-                  <SheetTitle>
-                    <BrandLogo />
-                  </SheetTitle>
-                </SheetHeader>
-                <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-5">
-                  <form
-                    onSubmit={handleSearch}
-                    className="yozora-liquid-glass flex h-11 items-center rounded-full px-4"
+              <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+                <SheetTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="打开导航菜单"
+                    className="rounded-full md:hidden"
                   >
-                    <Search className="mr-2.5 size-4 text-muted-foreground" />
-                    <input
-                      type="search"
-                      value={keyword}
-                      onChange={(event) => setKeyword(event.target.value)}
-                      placeholder="搜索番剧"
-                      className="h-full w-full bg-transparent text-sm focus:outline-none"
-                    />
-                  </form>
-                  <nav className="flex flex-col gap-1">
-                    {NAV_ITEMS.map(({ to, label, end }) => (
-                      <NavLink
-                        key={to}
-                        to={to}
-                        end={end}
-                        onClick={() => setMobileOpen(false)}
-                        className={({ isActive }) =>
-                          cn(
-                            "rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                            isActive
-                              ? "bg-primary/12 text-primary"
-                              : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                          )
-                        }
-                      >
-                        {label}
-                      </NavLink>
-                    ))}
-                  </nav>
-                  {status === "unauthenticated" && (
-                    <div className="grid grid-cols-2 gap-2 pt-2">
-                      <Button variant="outline" asChild>
-                        <Link
-                          to={loginHref}
+                    <Menu className="size-5" />
+                  </Button>
+                </SheetTrigger>
+                <SheetContent side="right" className="w-76">
+                  <SheetHeader>
+                    <SheetTitle>
+                      <BrandLogo />
+                    </SheetTitle>
+                  </SheetHeader>
+                  <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-5">
+                    <form
+                      onSubmit={handleSearch}
+                      className="yozora-liquid-glass flex h-11 items-center rounded-full px-4"
+                    >
+                      <Search className="mr-2.5 size-4 text-muted-foreground" />
+                      <input
+                        type="search"
+                        value={keyword}
+                        onChange={(event) => setKeyword(event.target.value)}
+                        placeholder="搜索番剧"
+                        className="h-full w-full bg-transparent text-sm focus:outline-none"
+                      />
+                    </form>
+                    <nav className="flex flex-col gap-1">
+                      {NAV_ITEMS.map(({ to, label, end }) => (
+                        <NavLink
+                          key={to}
+                          to={to}
+                          end={end}
                           onClick={() => setMobileOpen(false)}
+                          className={({ isActive }) =>
+                            cn(
+                              "rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                              isActive
+                                ? "bg-primary/12 text-primary"
+                                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                            )
+                          }
                         >
-                          登录
-                        </Link>
-                      </Button>
-                      <Button asChild>
-                        <Link
-                          to={registerHref}
-                          onClick={() => setMobileOpen(false)}
-                        >
-                          注册
-                        </Link>
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              </SheetContent>
-            </Sheet>
+                          {label}
+                        </NavLink>
+                      ))}
+                    </nav>
+                    {status === "unauthenticated" && (
+                      <div className="grid grid-cols-2 gap-2 pt-2">
+                        <Button variant="outline" asChild>
+                          <Link
+                            to={loginHref}
+                            onClick={() => setMobileOpen(false)}
+                          >
+                            登录
+                          </Link>
+                        </Button>
+                        <Button asChild>
+                          <Link
+                            to={registerHref}
+                            onClick={() => setMobileOpen(false)}
+                          >
+                            注册
+                          </Link>
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </SheetContent>
+              </Sheet>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-5 pt-6 pb-16 sm:px-8">
-        <Outlet />
-      </main>
+        <main className="mx-auto w-full max-w-7xl flex-1 px-5 pt-6 pb-16 sm:px-8">
+          <Outlet />
+        </main>
 
-      <footer className="py-6">
-        <div className="mx-auto max-w-7xl px-5 text-xs text-muted-foreground/75 sm:px-8">
-          © Yozora
-        </div>
-      </footer>
-    </div>
+        <footer className="py-6">
+          <div className="mx-auto max-w-7xl px-5 text-xs text-muted-foreground/75 sm:px-8">
+            © Yozora
+          </div>
+        </footer>
+      </div>
+    </MotionConfig>
   );
 }
