@@ -20,12 +20,20 @@ import {
   ArrowLeft,
   ArrowUpFromLine,
   FileText,
+  ImageOff,
   ListVideo,
   RefreshCw,
 } from "lucide-react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useBlocker, useParams } from "react-router";
+import {
+  Link,
+  NavLink,
+  Outlet,
+  useBlocker,
+  useLocation,
+  useParams,
+} from "react-router";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { adminAnimeApi, adminQueryClient } from "@/lib/client";
@@ -49,6 +57,7 @@ const WORKSPACE_TABS = [
 /** 番剧详情工作区壳层：统一拉取最新详情、展示共享页头与子模块 Tab 导航 */
 export function AnimeWorkspaceLayout() {
   const { animeId } = useParams();
+  const location = useLocation();
   const [formDirty, setFormDirty] = useState(false);
   const [hydratedId, setHydratedId] = useState<string | null>(null);
   const [pendingStatus, setPendingStatus] =
@@ -173,88 +182,118 @@ export function AnimeWorkspaceLayout() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="ghost" size="sm" asChild className="-ml-2">
-            <Link to="/animes">
-              <ArrowLeft className="mr-1 size-4" />
-              返回
-            </Link>
-          </Button>
-          <h1 className="font-display text-2xl font-semibold">{anime.title}</h1>
-          <div className="flex items-center gap-1.5">
-            <PublishStatusBadge status={anime.publishStatus} />
-            <BroadcastStatusBadge status={anime.broadcastStatus} />
+    <div className="space-y-6">
+      <section className="admin-card overflow-hidden rounded-2xl">
+        <div className="flex flex-wrap items-center justify-between gap-4 px-6 pt-5 pb-4">
+          <div className="flex min-w-0 items-center gap-4">
+            {anime.coverUrl ? (
+              <img
+                src={anime.coverUrl}
+                alt={anime.title}
+                className="h-14 w-10.5 shrink-0 rounded-lg border border-border/60 bg-muted object-cover"
+              />
+            ) : (
+              <div className="flex h-14 w-10.5 shrink-0 items-center justify-center rounded-lg border border-dashed border-border/80 bg-muted/40 text-muted-foreground">
+                <ImageOff className="size-4" />
+              </div>
+            )}
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate font-display text-xl font-semibold text-foreground">
+                  {anime.title}
+                </h1>
+                <PublishStatusBadge status={anime.publishStatus} />
+                <BroadcastStatusBadge status={anime.broadcastStatus} />
+              </div>
+              {anime.originalTitle && (
+                <p className="truncate text-sm text-muted-foreground">
+                  {anime.originalTitle}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {formDirty && !animeQuery.isError && !animeQuery.isPaused && (
+              <span className="text-xs text-muted-foreground">
+                有未保存修改
+              </span>
+            )}
+            <Button variant="ghost" size="sm" asChild>
+              <Link to="/animes">
+                <ArrowLeft className="mr-1.5 size-3.5" />
+                返回列表
+              </Link>
+            </Button>
+            {isPublished ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={publishDisabled}
+                onClick={() => handleRequestPublish("OFFLINE")}
+              >
+                <ArrowDownToLine className="mr-1.5 size-3.5" />
+                下架
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                disabled={publishDisabled}
+                onClick={() => handleRequestPublish("PUBLISHED")}
+              >
+                <ArrowUpFromLine className="mr-1.5 size-3.5" />
+                上架
+              </Button>
+            )}
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {formDirty && !animeQuery.isError && !animeQuery.isPaused && (
-            <span className="text-xs text-muted-foreground">
-              有未保存修改，保存后可上下架
-            </span>
-          )}
-          {isPublished ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={publishDisabled}
-              onClick={() => handleRequestPublish("OFFLINE")}
+        <nav
+          aria-label="番剧工作区导航"
+          className="flex items-center gap-1 border-t border-border/60 bg-muted/25 px-4"
+        >
+          {WORKSPACE_TABS.map(({ to, label, icon: Icon, end }) => (
+            <NavLink
+              key={label}
+              to={to}
+              end={end}
+              className={({ isActive }) =>
+                cn(
+                  "relative inline-flex items-center gap-2 px-4 py-3 text-sm font-medium transition-colors",
+                  isActive
+                    ? "text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )
+              }
             >
-              <ArrowDownToLine className="mr-1.5 size-3.5" />
-              下架
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={publishDisabled}
-              onClick={() => handleRequestPublish("PUBLISHED")}
-            >
-              <ArrowUpFromLine className="mr-1.5 size-3.5" />
-              上架
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <nav
-        aria-label="番剧工作区导航"
-        className="flex items-center gap-1 border-b border-border/80"
-      >
-        {WORKSPACE_TABS.map(({ to, label, icon: Icon, end }) => (
-          <NavLink
-            key={label}
-            to={to}
-            end={end}
-            className={({ isActive }) =>
-              cn(
-                "relative -mb-px inline-flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-medium transition-colors",
-                isActive
-                  ? "text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <Icon className={cn("size-4", isActive && "text-primary")} />
-                <span>{label}</span>
-                {isActive && (
-                  <motion.span
-                    layoutId="anime-workspace-tab-indicator"
-                    transition={{ type: "spring", stiffness: 460, damping: 36 }}
-                    className="absolute right-0 bottom-0 left-0 h-0.5 rounded-full bg-primary"
+              {({ isActive }) => (
+                <>
+                  <Icon
+                    className={cn(
+                      "size-4 transition-colors",
+                      isActive && "text-primary",
+                    )}
                   />
-                )}
-              </>
-            )}
-          </NavLink>
-        ))}
-      </nav>
+                  <span>{label}</span>
+                  {isActive && (
+                    <motion.span
+                      layoutId="anime-workspace-tab-indicator"
+                      transition={{
+                        type: "spring",
+                        stiffness: 460,
+                        damping: 36,
+                      }}
+                      className="absolute right-2 bottom-0 left-2 h-0.5 rounded-full bg-primary"
+                    />
+                  )}
+                </>
+              )}
+            </NavLink>
+          ))}
+        </nav>
+      </section>
 
       {(animeQuery.isError || animeQuery.isPaused) && (
         <Alert variant="destructive" className="items-center">
@@ -276,7 +315,17 @@ export function AnimeWorkspaceLayout() {
         </Alert>
       )}
 
-      <Outlet context={outletContext} />
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={location.pathname}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <Outlet context={outletContext} />
+        </motion.div>
+      </AnimatePresence>
 
       <ConfirmDialog
         open={Boolean(pendingStatus)}

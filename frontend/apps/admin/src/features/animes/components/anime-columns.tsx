@@ -10,7 +10,7 @@ import {
   ArrowUpFromLine,
   ImageOff,
   ListVideo,
-  Pencil,
+  RefreshCw,
   Trash2,
 } from "lucide-react";
 import { Link } from "react-router";
@@ -121,14 +121,8 @@ export function createAnimeColumns({
         const isPublished = anime.publishStatus === "PUBLISHED";
         return (
           <RowActionsMenu
-            primary={{ label: "分集", to: `/animes/${anime.id}/episodes` }}
+            primary={{ label: "管理", to: `/animes/${anime.id}` }}
             items={[
-              {
-                key: "edit",
-                label: "编辑资料",
-                icon: Pencil,
-                to: `/animes/${anime.id}`,
-              },
               {
                 key: "episodes",
                 label: "分集管理",
@@ -136,9 +130,16 @@ export function createAnimeColumns({
                 to: `/animes/${anime.id}/episodes`,
               },
               {
+                key: "sync",
+                label: "外源同步",
+                icon: RefreshCw,
+                to: `/animes/${anime.id}/sync`,
+              },
+              {
                 key: "publish",
                 label: isPublished ? "下架" : "上架",
                 icon: isPublished ? ArrowDownToLine : ArrowUpFromLine,
+                separatorBefore: true,
                 onClick: () =>
                   onRequestPublishStatus(
                     anime,
@@ -150,7 +151,6 @@ export function createAnimeColumns({
                 label: "删除番剧",
                 icon: Trash2,
                 destructive: true,
-                separatorBefore: true,
                 disabled: isPublished,
                 title: isPublished
                   ? "已上架番剧不可直接删除，请先下架"

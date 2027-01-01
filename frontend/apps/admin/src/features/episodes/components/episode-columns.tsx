@@ -81,13 +81,19 @@ export function createEpisodeColumns({
       cell: ({ row }) => {
         const ep = row.original;
         return (
-          <div className="whitespace-nowrap">
+          <button
+            type="button"
+            disabled={isRefreshing}
+            onClick={() => onManageVideos(ep)}
+            title="点击打开分集视频与转码版本抽屉"
+            className="whitespace-nowrap rounded-lg transition-opacity hover:opacity-80 disabled:pointer-events-none disabled:opacity-50"
+          >
             <EpisodeVideoStatusBadge
               activeVideoId={ep.activeVideoId}
               durationSeconds={ep.durationSeconds}
               hasProcessingVideo={ep.hasProcessingVideo}
             />
-          </div>
+          </button>
         );
       },
     },
@@ -118,7 +124,7 @@ export function createEpisodeColumns({
         return (
           <RowActionsMenu
             primary={{
-              label: "管理视频",
+              label: "视频",
               disabled: isRefreshing,
               onClick: () => onManageVideos(ep),
             }}

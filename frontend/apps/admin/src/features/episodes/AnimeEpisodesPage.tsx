@@ -35,6 +35,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { useOutletContext, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -324,17 +325,6 @@ export function AnimeEpisodesPage() {
     );
   }
 
-  if (reorderMode) {
-    return (
-      <EpisodeReorderTable
-        key={anime.id}
-        animeId={anime.id}
-        episodes={episodes}
-        onExit={() => setReorderMode(false)}
-      />
-    );
-  }
-
   const canEnterReorder =
     !hasActiveFilters &&
     episodesQuery.fetchStatus === "idle" &&
@@ -349,301 +339,336 @@ export function AnimeEpisodesPage() {
         : undefined;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            value={episodeType ?? ALL_VALUE}
-            onValueChange={(value) =>
-              updateParams({ type: value === ALL_VALUE ? null : value })
-            }
-          >
-            <SelectTrigger className="h-9 w-28">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_VALUE}>全部类型</SelectItem>
-              {EPISODE_TYPES.map((item) => (
-                <SelectItem key={item} value={item}>
-                  {EPISODE_TYPE_LABELS[item]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+    <AnimatePresence mode="wait" initial={false}>
+      {reorderMode ? (
+        <motion.div
+          key="reorder"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <EpisodeReorderTable
+            key={anime.id}
+            animeId={anime.id}
+            episodes={episodes}
+            onExit={() => setReorderMode(false)}
+          />
+        </motion.div>
+      ) : (
+        <motion.div
+          key="list"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className="space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <form
+                onSubmit={handleSearchSubmit}
+                className="flex items-center gap-1.5"
+              >
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={keywordInput}
+                    onChange={(event) => setKeywordInput(event.target.value)}
+                    placeholder="搜索集号或标题"
+                    maxLength={100}
+                    className="h-9 w-48 pl-9 sm:w-56"
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  size="sm"
+                  className="h-9"
+                >
+                  搜索
+                </Button>
+              </form>
 
-          <Select
-            value={publishStatus ?? ALL_VALUE}
-            onValueChange={(value) =>
-              updateParams({ status: value === ALL_VALUE ? null : value })
-            }
-          >
-            <SelectTrigger className="h-9 w-28">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_VALUE}>全部状态</SelectItem>
-              {PUBLISH_STATUSES.map((item) => (
-                <SelectItem key={item} value={item}>
-                  {PUBLISH_STATUS_LABELS[item]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              <Select
+                value={episodeType ?? ALL_VALUE}
+                onValueChange={(value) =>
+                  updateParams({ type: value === ALL_VALUE ? null : value })
+                }
+              >
+                <SelectTrigger className="h-9 w-28">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_VALUE}>全部类型</SelectItem>
+                  {EPISODE_TYPES.map((item) => (
+                    <SelectItem key={item} value={item}>
+                      {EPISODE_TYPE_LABELS[item]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
-          <form
-            onSubmit={handleSearchSubmit}
-            className="flex items-center gap-1.5"
-          >
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={keywordInput}
-                onChange={(event) => setKeywordInput(event.target.value)}
-                placeholder="搜编号或标题"
-                maxLength={100}
-                className="h-9 w-44 pl-8 sm:w-52"
-              />
+              <Select
+                value={publishStatus ?? ALL_VALUE}
+                onValueChange={(value) =>
+                  updateParams({ status: value === ALL_VALUE ? null : value })
+                }
+              >
+                <SelectTrigger className="h-9 w-28">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_VALUE}>全部状态</SelectItem>
+                  {PUBLISH_STATUSES.map((item) => (
+                    <SelectItem key={item} value={item}>
+                      {PUBLISH_STATUS_LABELS[item]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-9 text-muted-foreground"
+                  onClick={handleResetFilters}
+                >
+                  <RotateCcw className="mr-1.5 size-3.5" />
+                  重置
+                </Button>
+              )}
             </div>
-            <Button type="submit" variant="outline" size="sm" className="h-9">
-              搜索
-            </Button>
-          </form>
 
-          {hasActiveFilters && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-9 text-muted-foreground"
-              onClick={handleResetFilters}
-            >
-              <RotateCcw className="mr-1 size-3.5" />
-              重置
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="size-9 bg-card"
+                aria-label="刷新分集列表"
+                disabled={episodesQuery.isFetching}
+                onClick={() => void episodesQuery.refetch()}
+              >
+                <RefreshCw
+                  className={
+                    episodesQuery.isFetching ? "size-4 animate-spin" : "size-4"
+                  }
+                />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 bg-card"
+                disabled={!canEnterReorder}
+                title={reorderHint}
+                onClick={() => {
+                  setRowSelection({});
+                  setReorderMode(true);
+                }}
+              >
+                <ArrowUpDown className="mr-1.5 size-3.5" />
+                排序
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 bg-card"
+                onClick={() => setBatchDialogOpen(true)}
+              >
+                <ListPlus className="mr-1.5 size-3.5" />
+                批量新增
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="h-9"
+                onClick={() => {
+                  setEditingEpisodeId(null);
+                  setFormDialogOpen(true);
+                }}
+              >
+                <Plus className="mr-1.5 size-4" />
+                新增分集
+              </Button>
+            </div>
+          </div>
+
+          {episodesQuery.isError && (
+            <Alert variant="destructive" className="items-center">
+              <AlertCircle className="size-4" />
+              <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                <span>分集列表刷新失败，当前展示的可能不是最新数据</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={episodesQuery.isFetching}
+                  onClick={() => void episodesQuery.refetch()}
+                >
+                  重试
+                </Button>
+              </AlertDescription>
+            </Alert>
           )}
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-9"
-            aria-label="刷新分集列表"
-            disabled={episodesQuery.isFetching}
-            onClick={() => void episodesQuery.refetch()}
-          >
-            <RefreshCw
-              className={
-                episodesQuery.isFetching ? "size-4 animate-spin" : "size-4"
-              }
-            />
-          </Button>
-        </div>
+          {selectedIds.length > 0 && (
+            <div className="admin-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span>
+                  已选{" "}
+                  <strong className="font-mono">{selectedIds.length}</strong> 集
+                </span>
+                {selectedHasPublished && (
+                  <span className="text-xs text-muted-foreground">
+                    （含已上架分集，需先下架才可批量删除）
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={episodesQuery.isFetching}
+                  onClick={() =>
+                    setPendingAction({
+                      kind: "publish",
+                      ids: selectedIds,
+                      targetStatus: "PUBLISHED",
+                      label: `所选 ${selectedIds.length} 集`,
+                    })
+                  }
+                >
+                  <ArrowUpFromLine className="mr-1 size-3.5" />
+                  批量上架
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={episodesQuery.isFetching}
+                  onClick={() =>
+                    setPendingAction({
+                      kind: "publish",
+                      ids: selectedIds,
+                      targetStatus: "OFFLINE",
+                      label: `所选 ${selectedIds.length} 集`,
+                    })
+                  }
+                >
+                  <ArrowDownToLine className="mr-1 size-3.5" />
+                  批量下架
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={selectedHasPublished || episodesQuery.isFetching}
+                  title={
+                    selectedHasPublished
+                      ? "所选项包含已上架分集，请先下架后再删除"
+                      : undefined
+                  }
+                  className="text-destructive hover:text-destructive"
+                  onClick={() =>
+                    setPendingAction({
+                      kind: "delete",
+                      ids: selectedIds,
+                      label: `所选 ${selectedIds.length} 集`,
+                    })
+                  }
+                >
+                  <Trash2 className="mr-1 size-3.5" />
+                  批量删除
+                </Button>
+              </div>
+            </div>
+          )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!canEnterReorder}
-            title={reorderHint}
-            onClick={() => {
-              setRowSelection({});
-              setReorderMode(true);
+          <DataTable
+            columns={columns}
+            data={episodes}
+            getRowId={(row) => row.id}
+            isLoading={episodesQuery.isPending}
+            isFetching={episodesQuery.isFetching}
+            emptyText={
+              hasActiveFilters
+                ? "当前筛选条件下暂无分集"
+                : "该番剧暂无分集，点击右上角新增或批量创建"
+            }
+            rowSelection={rowSelection}
+            onRowSelectionChange={setRowSelection}
+          />
+
+          {!episodesQuery.isPending && episodes.length > 0 && (
+            <p className="px-1 text-sm text-muted-foreground">
+              共 {episodes.length} 集 · 按排序权重升序展示
+            </p>
+          )}
+
+          <EpisodeFormDialog
+            open={formDialogOpen}
+            animeId={anime.id}
+            episodeId={editingEpisodeId}
+            onOpenChange={(open) => {
+              setFormDialogOpen(open);
+              if (!open) setEditingEpisodeId(null);
             }}
-          >
-            <ArrowUpDown className="mr-1.5 size-3.5" />
-            调整排序
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setBatchDialogOpen(true)}
-          >
-            <ListPlus className="mr-1.5 size-3.5" />
-            批量新增
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setEditingEpisodeId(null);
-              setFormDialogOpen(true);
+          />
+
+          <EpisodeBatchCreateDialog
+            open={batchDialogOpen}
+            animeId={anime.id}
+            onOpenChange={setBatchDialogOpen}
+          />
+
+          <EpisodeVideosSheet
+            target={videoTarget}
+            onClose={() => setVideoTarget(null)}
+          />
+
+          <ConfirmDialog
+            open={Boolean(pendingAction)}
+            onOpenChange={(open) => {
+              if (!open) setPendingAction(null);
             }}
-          >
-            <Plus className="mr-1.5 size-3.5" />
-            新增分集
-          </Button>
-        </div>
-      </div>
-
-      {episodesQuery.isError && (
-        <Alert variant="destructive" className="items-center">
-          <AlertCircle className="size-4" />
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            <span>分集列表刷新失败，当前展示的可能不是最新数据</span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={episodesQuery.isFetching}
-              onClick={() => void episodesQuery.refetch()}
-            >
-              重试
-            </Button>
-          </AlertDescription>
-        </Alert>
+            title={
+              pendingAction?.kind === "delete"
+                ? `确认删除「${pendingAction.label}」？`
+                : pendingAction?.targetStatus === "PUBLISHED"
+                  ? `确认上架「${pendingAction.label}」？`
+                  : `确认下架「${pendingAction?.label ?? ""}」？`
+            }
+            description={
+              pendingAction?.kind === "delete"
+                ? "删除后该分集将不可恢复，关联视频版本将转入冷却清理队列。"
+                : pendingAction?.targetStatus === "PUBLISHED"
+                  ? "上架后当所属番剧已上架时，该分集将在用户端可见。"
+                  : "下架后用户端将无法查看与播放该分集，可随时重新上架。"
+            }
+            variant={
+              pendingAction?.kind === "delete" ? "destructive" : "default"
+            }
+            submitting={publishMutation.isPending || deleteMutation.isPending}
+            onConfirm={() => {
+              if (!pendingAction) return;
+              if (pendingAction.kind === "delete") {
+                deleteMutation.mutate(pendingAction.ids);
+              } else {
+                publishMutation.mutate({
+                  ids: pendingAction.ids,
+                  targetStatus: pendingAction.targetStatus,
+                });
+              }
+            }}
+          />
+        </motion.div>
       )}
-
-      {selectedIds.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/45 px-4 py-2.5 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <span>
-              已选 <strong className="font-mono">{selectedIds.length}</strong>{" "}
-              集
-            </span>
-            {selectedHasPublished && (
-              <span className="text-xs text-muted-foreground">
-                （含已上架分集，需先下架才可批量删除）
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={episodesQuery.isFetching}
-              onClick={() =>
-                setPendingAction({
-                  kind: "publish",
-                  ids: selectedIds,
-                  targetStatus: "PUBLISHED",
-                  label: `所选 ${selectedIds.length} 集`,
-                })
-              }
-            >
-              <ArrowUpFromLine className="mr-1 size-3.5" />
-              批量上架
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={episodesQuery.isFetching}
-              onClick={() =>
-                setPendingAction({
-                  kind: "publish",
-                  ids: selectedIds,
-                  targetStatus: "OFFLINE",
-                  label: `所选 ${selectedIds.length} 集`,
-                })
-              }
-            >
-              <ArrowDownToLine className="mr-1 size-3.5" />
-              批量下架
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={selectedHasPublished || episodesQuery.isFetching}
-              title={
-                selectedHasPublished
-                  ? "所选项包含已上架分集，请先下架后再删除"
-                  : undefined
-              }
-              className="text-destructive hover:text-destructive"
-              onClick={() =>
-                setPendingAction({
-                  kind: "delete",
-                  ids: selectedIds,
-                  label: `所选 ${selectedIds.length} 集`,
-                })
-              }
-            >
-              <Trash2 className="mr-1 size-3.5" />
-              批量删除
-            </Button>
-          </div>
-        </div>
-      )}
-
-      <DataTable
-        columns={columns}
-        data={episodes}
-        getRowId={(row) => row.id}
-        isLoading={episodesQuery.isPending}
-        isFetching={episodesQuery.isFetching}
-        emptyText={
-          hasActiveFilters
-            ? "当前筛选条件下暂无分集"
-            : "该番剧暂无分集，点击右上角新增或批量创建"
-        }
-        rowSelection={rowSelection}
-        onRowSelectionChange={setRowSelection}
-      />
-
-      {!episodesQuery.isPending && episodes.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          共 {episodes.length} 集（按排序权重升序展示）
-        </p>
-      )}
-
-      <EpisodeFormDialog
-        open={formDialogOpen}
-        animeId={anime.id}
-        episodeId={editingEpisodeId}
-        onOpenChange={(open) => {
-          setFormDialogOpen(open);
-          if (!open) setEditingEpisodeId(null);
-        }}
-      />
-
-      <EpisodeBatchCreateDialog
-        open={batchDialogOpen}
-        animeId={anime.id}
-        onOpenChange={setBatchDialogOpen}
-      />
-
-      <EpisodeVideosSheet
-        target={videoTarget}
-        onClose={() => setVideoTarget(null)}
-      />
-
-      <ConfirmDialog
-        open={Boolean(pendingAction)}
-        onOpenChange={(open) => {
-          if (!open) setPendingAction(null);
-        }}
-        title={
-          pendingAction?.kind === "delete"
-            ? `确认删除「${pendingAction.label}」？`
-            : pendingAction?.targetStatus === "PUBLISHED"
-              ? `确认上架「${pendingAction.label}」？`
-              : `确认下架「${pendingAction?.label ?? ""}」？`
-        }
-        description={
-          pendingAction?.kind === "delete"
-            ? "删除后该分集将不可恢复，关联视频版本将转入冷却清理队列。"
-            : pendingAction?.targetStatus === "PUBLISHED"
-              ? "上架后当所属番剧已上架时，该分集将在用户端可见。"
-              : "下架后用户端将无法查看与播放该分集，可随时重新上架。"
-        }
-        variant={pendingAction?.kind === "delete" ? "destructive" : "default"}
-        submitting={publishMutation.isPending || deleteMutation.isPending}
-        onConfirm={() => {
-          if (!pendingAction) return;
-          if (pendingAction.kind === "delete") {
-            deleteMutation.mutate(pendingAction.ids);
-          } else {
-            publishMutation.mutate({
-              ids: pendingAction.ids,
-              targetStatus: pendingAction.targetStatus,
-            });
-          }
-        }}
-      />
-    </div>
+    </AnimatePresence>
   );
 }
