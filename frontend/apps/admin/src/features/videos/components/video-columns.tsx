@@ -83,7 +83,7 @@ export function createVideoColumns({
       cell: ({ row }) => {
         const item = row.original;
         return (
-          <span className="whitespace-nowrap font-mono text-[13px] text-muted-foreground">
+          <span className="whitespace-nowrap font-mono text-sm text-muted-foreground">
             {item.durationSeconds !== null
               ? formatDuration(item.durationSeconds)
               : "-"}{" "}
@@ -96,7 +96,7 @@ export function createVideoColumns({
       accessorKey: "updatedAt",
       header: "更新时间",
       cell: ({ row }) => (
-        <span className="whitespace-nowrap font-mono text-[13px] text-muted-foreground">
+        <span className="whitespace-nowrap font-mono text-sm text-muted-foreground">
           {formatDateTime(row.original.updatedAt)}
         </span>
       ),

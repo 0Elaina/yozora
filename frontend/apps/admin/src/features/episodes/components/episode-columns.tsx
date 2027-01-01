@@ -70,7 +70,7 @@ export function createEpisodeColumns({
       accessorKey: "airDate",
       header: "首播日期",
       cell: ({ row }) => (
-        <span className="whitespace-nowrap font-mono text-[13px] text-muted-foreground">
+        <span className="whitespace-nowrap font-mono text-sm text-muted-foreground">
           {row.original.airDate ?? "-"}
         </span>
       ),
@@ -95,7 +95,7 @@ export function createEpisodeColumns({
       accessorKey: "sortOrder",
       header: "排序",
       cell: ({ row }) => (
-        <span className="whitespace-nowrap font-mono text-[13px] text-muted-foreground">
+        <span className="whitespace-nowrap font-mono text-sm text-foreground/80">
           {row.original.sortOrder}
         </span>
       ),

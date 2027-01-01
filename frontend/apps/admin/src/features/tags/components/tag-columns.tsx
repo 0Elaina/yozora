@@ -47,7 +47,7 @@ export function createTagColumns({
       accessorKey: "sortOrder",
       header: "排序权重",
       cell: ({ row }) => (
-        <span className="whitespace-nowrap font-mono text-[13px] text-muted-foreground">
+        <span className="whitespace-nowrap font-mono text-sm text-foreground/80">
           {row.original.sortOrder}
         </span>
       ),
@@ -58,15 +58,20 @@ export function createTagColumns({
       cell: ({ row }) => {
         const tag = row.original;
         return (
-          <div className="flex items-center gap-2 whitespace-nowrap">
+          <div className="flex items-center gap-2.5 whitespace-nowrap">
             <Switch
-              size="sm"
               checked={tag.featured}
               disabled={pendingFeaturedIds.has(tag.id)}
               aria-label={`切换标签 ${tag.name} 推荐状态`}
               onCheckedChange={(checked) => onToggleFeatured(tag, checked)}
             />
-            <span className="text-[13px] text-muted-foreground">
+            <span
+              className={
+                tag.featured
+                  ? "text-sm font-medium text-primary"
+                  : "text-sm text-muted-foreground"
+              }
+            >
               {tag.featured ? "推荐" : "普通"}
             </span>
           </div>
@@ -80,9 +85,8 @@ export function createTagColumns({
         const tag = row.original;
         const enabled = tag.status === "ENABLED";
         return (
-          <div className="flex items-center gap-2 whitespace-nowrap">
+          <div className="flex items-center gap-2.5 whitespace-nowrap">
             <Switch
-              size="sm"
               checked={enabled}
               disabled={pendingStatusIds.has(tag.id)}
               aria-label={`切换标签 ${tag.name} 启用状态`}
@@ -90,7 +94,13 @@ export function createTagColumns({
                 onToggleStatus(tag, checked ? "ENABLED" : "DISABLED")
               }
             />
-            <span className="text-[13px] text-muted-foreground">
+            <span
+              className={
+                enabled
+                  ? "text-sm font-medium text-emerald-700 dark:text-emerald-400"
+                  : "text-sm text-muted-foreground"
+              }
+            >
               {ENABLE_STATUS_LABELS[tag.status]}
             </span>
           </div>
@@ -101,7 +111,7 @@ export function createTagColumns({
       accessorKey: "updatedAt",
       header: "更新时间",
       cell: ({ row }) => (
-        <span className="whitespace-nowrap font-mono text-[13px] text-muted-foreground">
+        <span className="whitespace-nowrap font-mono text-sm text-muted-foreground">
           {formatDateTime(row.original.updatedAt)}
         </span>
       ),

@@ -65,7 +65,7 @@ export function createUserColumns({
       accessorKey: "email",
       header: "邮箱",
       cell: ({ row }) => (
-        <span className="font-mono text-[13px] text-muted-foreground">
+        <span className="font-mono text-sm text-muted-foreground">
           {row.original.email ?? "未绑定"}
         </span>
       ),
@@ -83,7 +83,7 @@ export function createUserColumns({
       accessorKey: "lastLoginAt",
       header: "最近登录",
       cell: ({ row }) => (
-        <span className="whitespace-nowrap font-mono text-[13px] text-muted-foreground">
+        <span className="whitespace-nowrap font-mono text-sm text-muted-foreground">
           {formatDateTime(row.original.lastLoginAt)}
         </span>
       ),
@@ -92,7 +92,7 @@ export function createUserColumns({
       accessorKey: "createdAt",
       header: "注册时间",
       cell: ({ row }) => (
-        <span className="whitespace-nowrap font-mono text-[13px] text-muted-foreground">
+        <span className="whitespace-nowrap font-mono text-sm text-muted-foreground">
           {formatDateTime(row.original.createdAt)}
         </span>
       ),

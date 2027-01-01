@@ -82,9 +82,11 @@ export function createAnimeColumns({
         }
         if (anime.region) parts.push(ANIME_REGION_LABELS[anime.region]);
         return (
-          <div className="space-y-0.5 whitespace-nowrap text-[13px] text-muted-foreground">
-            <p>{parts.length > 0 ? parts.join(" · ") : "-"}</p>
-            <p className="font-mono text-xs">
+          <div className="space-y-0.5 whitespace-nowrap">
+            <p className="text-sm text-foreground/85">
+              {parts.length > 0 ? parts.join(" · ") : "-"}
+            </p>
+            <p className="font-mono text-xs text-muted-foreground">
               {anime.totalEpisodes
                 ? `共 ${anime.totalEpisodes} 集`
                 : "集数未定"}

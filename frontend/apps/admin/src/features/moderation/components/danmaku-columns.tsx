@@ -49,14 +49,14 @@ export function createDanmakuColumns(
             <p className="break-words text-sm leading-relaxed text-foreground">
               {item.content}
             </p>
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-              <span className="inline-flex items-center gap-1 rounded-md bg-muted/70 px-1.5 py-0.5 font-mono">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1 rounded-md bg-muted/75 px-1.5 py-0.5 font-mono">
                 <Clock className="size-3" />
                 {formatDuration(Math.floor(item.timeMs / 1000))}
               </span>
               <Badge
                 variant="secondary"
-                className="h-5 px-1.5 text-[11px] font-normal"
+                className="h-5 px-1.5 text-xs font-normal"
               >
                 {DANMAKU_MODE_LABELS[item.mode]}
               </Badge>

@@ -71,7 +71,7 @@ export function createCreatedAtColumn<T extends { createdAt: string }>(
     id: "createdAt",
     header,
     cell: ({ row }) => (
-      <span className="whitespace-nowrap font-mono text-[13px] text-muted-foreground">
+      <span className="whitespace-nowrap font-mono text-sm text-muted-foreground">
         {formatDateTime(row.original.createdAt)}
       </span>
     ),

@@ -46,7 +46,7 @@ export function createReviewColumns(
               {!item.content && (
                 <Badge
                   variant="secondary"
-                  className="h-5 px-1.5 text-[11px] font-normal"
+                  className="h-5 px-1.5 text-xs font-normal"
                 >
                   仅打分
                 </Badge>

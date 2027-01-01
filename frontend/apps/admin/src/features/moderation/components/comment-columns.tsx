@@ -51,7 +51,7 @@ export function createCommentColumns(
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge
                 variant={isRoot ? "default" : "secondary"}
-                className="h-5 px-1.5 text-[11px] font-normal"
+                className="h-5 px-1.5 text-xs font-normal"
               >
                 {isRoot ? "主楼" : "回复"}
               </Badge>
@@ -64,14 +64,14 @@ export function createCommentColumns(
                 <button
                   type="button"
                   onClick={() => handlers.onFilterRoot(item.id)}
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-primary"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-primary"
                   title="点击查看该主楼下的全部回复"
                 >
                   <MessageSquare className="size-3" />
                   {item.replyCount}
                 </button>
               )}
-              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
                 <ThumbsUp className="size-3" />
                 {item.likeCount}
               </span>
@@ -108,7 +108,7 @@ export function createCommentColumns(
           <div className="max-w-52 space-y-0.5">
             <Badge
               variant="outline"
-              className="h-5 shrink-0 px-1.5 text-[10px] font-normal"
+              className="h-5 shrink-0 px-1.5 text-xs font-normal"
             >
               {COMMENT_TARGET_TYPE_LABELS[item.targetType]}
             </Badge>
