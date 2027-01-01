@@ -41,7 +41,7 @@ import {
 } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import { useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { Link, Outlet, useLocation } from "react-router";
 import { toast } from "sonner";
 import { ChangePasswordDialog } from "@/features/auth/ChangePasswordDialog";
 import {
@@ -54,9 +54,11 @@ import { ADMIN_NAV_GROUPS, findAdminNavMatch } from "./nav-config";
 
 function SidebarNav({
   collapsed,
+  pathname,
   onNavigate,
 }: {
   collapsed: boolean;
+  pathname: string;
   onNavigate?: () => void;
 }) {
   return (
@@ -81,51 +83,49 @@ function SidebarNav({
           ) : null}
 
           {group.items.map(({ path, label, icon: Icon, end }) => {
+            const isActive = end
+              ? pathname === path
+              : pathname === path || pathname.startsWith(`${path}/`);
+
             const navLink = (
-              <NavLink
+              <Link
                 key={path}
                 to={path}
-                end={end}
                 onClick={onNavigate}
                 aria-label={collapsed ? label : undefined}
-                className={({ isActive }) =>
-                  cn(
-                    "relative flex items-center text-sm font-medium transition-colors",
-                    collapsed
-                      ? "mx-auto size-10 justify-center rounded-xl"
-                      : "gap-2.5 rounded-xl px-2.5 py-2",
-                    isActive
-                      ? "text-foreground"
-                      : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
-                  )
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    {isActive && (
-                      <motion.span
-                        layoutId="admin-nav-active"
-                        transition={{
-                          type: "spring",
-                          stiffness: 460,
-                          damping: 36,
-                        }}
-                        className="absolute inset-0 rounded-xl bg-card shadow-xs ring-1 ring-border/80"
-                      />
-                    )}
-                    <Icon
-                      className={cn(
-                        "relative shrink-0 transition-colors",
-                        collapsed ? "size-[18px]" : "size-4",
-                        isActive && "text-primary",
-                      )}
-                    />
-                    {!collapsed && (
-                      <span className="relative truncate">{label}</span>
-                    )}
-                  </>
+                aria-current={isActive ? "page" : undefined}
+                className={cn(
+                  "relative flex items-center text-sm font-medium transition-colors",
+                  collapsed
+                    ? "mx-auto size-10 justify-center rounded-xl"
+                    : "gap-2.5 rounded-xl px-2.5 py-2",
+                  isActive
+                    ? "text-foreground"
+                    : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
                 )}
-              </NavLink>
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId="admin-nav-active"
+                    transition={{
+                      type: "spring",
+                      stiffness: 460,
+                      damping: 36,
+                    }}
+                    className="absolute inset-0 rounded-xl bg-card shadow-xs ring-1 ring-border/80"
+                  />
+                )}
+                <Icon
+                  className={cn(
+                    "relative z-10 shrink-0 transition-colors",
+                    collapsed ? "size-[18px]" : "size-4",
+                    isActive && "text-primary",
+                  )}
+                />
+                {!collapsed && (
+                  <span className="relative z-10 truncate">{label}</span>
+                )}
+              </Link>
             );
 
             if (!collapsed) {
@@ -204,7 +204,7 @@ export function AdminLayout() {
             </Link>
           </div>
 
-          <SidebarNav collapsed={collapsed} />
+          <SidebarNav collapsed={collapsed} pathname={location.pathname} />
         </aside>
 
         {/* 右侧圆角内嵌主工作台 */}
@@ -246,6 +246,7 @@ export function AdminLayout() {
                     <div className="flex-1 overflow-y-auto">
                       <SidebarNav
                         collapsed={false}
+                        pathname={location.pathname}
                         onNavigate={() => setMobileOpen(false)}
                       />
                     </div>
