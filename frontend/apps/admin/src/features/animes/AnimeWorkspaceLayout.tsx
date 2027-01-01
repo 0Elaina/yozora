@@ -24,7 +24,7 @@ import {
   ListVideo,
   RefreshCw,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import {
   Link,
@@ -182,7 +182,13 @@ export function AnimeWorkspaceLayout() {
   };
 
   return (
-    <div className="space-y-6">
+    <motion.div
+      key={`workspace-${anime.id}`}
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-6"
+    >
       <section className="admin-card overflow-hidden rounded-2xl">
         <div className="flex flex-wrap items-center justify-between gap-4 px-6 pt-5 pb-4">
           <div className="flex min-w-0 items-center gap-4">
@@ -315,17 +321,14 @@ export function AnimeWorkspaceLayout() {
         </Alert>
       )}
 
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={location.pathname}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <Outlet context={outletContext} />
-        </motion.div>
-      </AnimatePresence>
+      <motion.div
+        key={location.pathname}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <Outlet context={outletContext} />
+      </motion.div>
 
       <ConfirmDialog
         open={Boolean(pendingStatus)}
@@ -367,6 +370,6 @@ export function AnimeWorkspaceLayout() {
           }
         }}
       />
-    </div>
+    </motion.div>
   );
 }

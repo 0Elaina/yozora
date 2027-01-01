@@ -147,9 +147,18 @@ function SidebarNav({
   );
 }
 
+function getAdminRouteTransitionKey(pathname: string): string {
+  const workspaceMatch = /^\/animes\/([^/]+)(?:\/|$)/.exec(pathname);
+  if (workspaceMatch && workspaceMatch[1] !== "new") {
+    return `/animes/${workspaceMatch[1]}`;
+  }
+  return pathname;
+}
+
 /** 一体化内嵌工作台布局（无硬框线分割，侧栏融入柔和底壳，主内容区圆角内嵌） */
 export function AdminLayout() {
   const location = useLocation();
+  const routeTransitionKey = getAdminRouteTransitionKey(location.pathname);
   const account = useAdminAuth((state) => state.account);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -389,9 +398,15 @@ export function AdminLayout() {
             </header>
 
             <main className="flex-1 px-6 pt-6 pb-12 sm:px-8">
-              <div className="mx-auto w-full max-w-7xl">
+              <motion.div
+                key={routeTransitionKey}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                className="mx-auto w-full max-w-7xl"
+              >
                 <Outlet />
-              </div>
+              </motion.div>
             </main>
           </div>
         </div>
