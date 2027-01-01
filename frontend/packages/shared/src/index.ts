@@ -17,5 +17,8 @@ export * from "./file/multipart";
 export * from "./interaction/comment";
 export * from "./interaction/danmaku";
 export * from "./interaction/review";
+export * from "./search/ranking";
+export * from "./search/search";
+export * from "./stats/admin";
 export * from "./user/api";
 export * from "./user/schemas";
