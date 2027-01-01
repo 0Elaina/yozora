@@ -5,13 +5,13 @@ import {
   type EnableStatus,
   formatDateTime,
 } from "@yozora/shared";
-import { Button } from "@yozora/ui/components/button";
 import { Switch } from "@yozora/ui/components/switch";
-import { Pencil, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import {
   type AdminTableFeatures,
   createSelectionColumn,
 } from "@/components/DataTable";
+import { RowActionsMenu } from "@/components/RowActionsMenu";
 
 export interface TagColumnsCallbacks {
   disableEdit: boolean;
@@ -47,7 +47,7 @@ export function createTagColumns({
       accessorKey: "sortOrder",
       header: "排序权重",
       cell: ({ row }) => (
-        <span className="font-mono text-xs text-muted-foreground">
+        <span className="whitespace-nowrap font-mono text-[13px] text-muted-foreground">
           {row.original.sortOrder}
         </span>
       ),
@@ -58,7 +58,7 @@ export function createTagColumns({
       cell: ({ row }) => {
         const tag = row.original;
         return (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 whitespace-nowrap">
             <Switch
               size="sm"
               checked={tag.featured}
@@ -66,7 +66,7 @@ export function createTagColumns({
               aria-label={`切换标签 ${tag.name} 推荐状态`}
               onCheckedChange={(checked) => onToggleFeatured(tag, checked)}
             />
-            <span className="text-xs text-muted-foreground">
+            <span className="text-[13px] text-muted-foreground">
               {tag.featured ? "推荐" : "普通"}
             </span>
           </div>
@@ -80,7 +80,7 @@ export function createTagColumns({
         const tag = row.original;
         const enabled = tag.status === "ENABLED";
         return (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 whitespace-nowrap">
             <Switch
               size="sm"
               checked={enabled}
@@ -90,7 +90,7 @@ export function createTagColumns({
                 onToggleStatus(tag, checked ? "ENABLED" : "DISABLED")
               }
             />
-            <span className="text-xs text-muted-foreground">
+            <span className="text-[13px] text-muted-foreground">
               {ENABLE_STATUS_LABELS[tag.status]}
             </span>
           </div>
@@ -101,7 +101,7 @@ export function createTagColumns({
       accessorKey: "updatedAt",
       header: "更新时间",
       cell: ({ row }) => (
-        <span className="font-mono text-xs text-muted-foreground">
+        <span className="whitespace-nowrap font-mono text-[13px] text-muted-foreground">
           {formatDateTime(row.original.updatedAt)}
         </span>
       ),
@@ -112,32 +112,25 @@ export function createTagColumns({
       cell: ({ row }) => {
         const tag = row.original;
         return (
-          <div className="flex items-center justify-end gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={
+          <RowActionsMenu
+            primary={{
+              label: "编辑",
+              disabled:
                 disableEdit ||
                 pendingFeaturedIds.has(tag.id) ||
-                pendingStatusIds.has(tag.id)
-              }
-              onClick={() => onEdit(tag)}
-            >
-              <Pencil className="mr-1 size-3.5" />
-              编辑
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-destructive hover:text-destructive"
-              onClick={() => onDelete(tag)}
-            >
-              <Trash2 className="mr-1 size-3.5" />
-              删除
-            </Button>
-          </div>
+                pendingStatusIds.has(tag.id),
+              onClick: () => onEdit(tag),
+            }}
+            items={[
+              {
+                key: "delete",
+                label: "删除标签",
+                icon: Trash2,
+                destructive: true,
+                onClick: () => onDelete(tag),
+              },
+            ]}
+          />
         );
       },
     },

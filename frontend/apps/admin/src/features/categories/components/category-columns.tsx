@@ -5,13 +5,13 @@ import {
   type EnableStatus,
   formatDateTime,
 } from "@yozora/shared";
-import { Button } from "@yozora/ui/components/button";
 import { Switch } from "@yozora/ui/components/switch";
-import { Pencil, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import {
   type AdminTableFeatures,
   createSelectionColumn,
 } from "@/components/DataTable";
+import { RowActionsMenu } from "@/components/RowActionsMenu";
 
 export interface CategoryColumnsCallbacks {
   disableEdit: boolean;
@@ -51,7 +51,7 @@ export function createCategoryColumns({
       accessorKey: "sortOrder",
       header: "排序权重",
       cell: ({ row }) => (
-        <span className="font-mono text-xs text-muted-foreground">
+        <span className="whitespace-nowrap font-mono text-[13px] text-muted-foreground">
           {row.original.sortOrder}
         </span>
       ),
@@ -63,7 +63,7 @@ export function createCategoryColumns({
         const category = row.original;
         const enabled = category.status === "ENABLED";
         return (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 whitespace-nowrap">
             <Switch
               size="sm"
               checked={enabled}
@@ -73,7 +73,7 @@ export function createCategoryColumns({
                 onToggleStatus(category, checked ? "ENABLED" : "DISABLED")
               }
             />
-            <span className="text-xs text-muted-foreground">
+            <span className="text-[13px] text-muted-foreground">
               {ENABLE_STATUS_LABELS[category.status]}
             </span>
           </div>
@@ -84,7 +84,7 @@ export function createCategoryColumns({
       accessorKey: "updatedAt",
       header: "更新时间",
       cell: ({ row }) => (
-        <span className="font-mono text-xs text-muted-foreground">
+        <span className="whitespace-nowrap font-mono text-[13px] text-muted-foreground">
           {formatDateTime(row.original.updatedAt)}
         </span>
       ),
@@ -95,28 +95,22 @@ export function createCategoryColumns({
       cell: ({ row }) => {
         const category = row.original;
         return (
-          <div className="flex items-center justify-end gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={disableEdit || pendingStatusIds.has(category.id)}
-              onClick={() => onEdit(category)}
-            >
-              <Pencil className="mr-1 size-3.5" />
-              编辑
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-destructive hover:text-destructive"
-              onClick={() => onDelete(category)}
-            >
-              <Trash2 className="mr-1 size-3.5" />
-              删除
-            </Button>
-          </div>
+          <RowActionsMenu
+            primary={{
+              label: "编辑",
+              disabled: disableEdit || pendingStatusIds.has(category.id),
+              onClick: () => onEdit(category),
+            }}
+            items={[
+              {
+                key: "delete",
+                label: "删除分类",
+                icon: Trash2,
+                destructive: true,
+                onClick: () => onDelete(category),
+              },
+            ]}
+          />
         );
       },
     },

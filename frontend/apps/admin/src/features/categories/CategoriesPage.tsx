@@ -11,6 +11,7 @@ import { Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
+import { AdminPageHeader } from "@/components/AdminPageHeader";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataTable } from "@/components/DataTable";
 import { adminCategoryApi, adminQueryClient } from "@/lib/client";
@@ -284,37 +285,37 @@ export function CategoriesPage() {
         : "停用后将从用户端公开分类列表隐藏，已关联的历史番剧不受影响。";
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-2xl font-semibold tracking-tight">
-          分类管理
-        </h1>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={categoriesQuery.isFetching}
-            onClick={() => void categoriesQuery.refetch()}
-          >
-            <RefreshCw
-              className={`mr-1.5 size-3.5 ${categoriesQuery.isFetching ? "animate-spin" : ""}`}
-            />
-            刷新
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setEditingCategory(null);
-              setFormOpen(true);
-            }}
-          >
-            <Plus className="mr-1.5 size-4" />
-            新增分类
-          </Button>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <AdminPageHeader
+        title="分类管理"
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={categoriesQuery.isFetching}
+              onClick={() => void categoriesQuery.refetch()}
+            >
+              <RefreshCw
+                className={`mr-1.5 size-3.5 ${categoriesQuery.isFetching ? "animate-spin" : ""}`}
+              />
+              刷新
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setEditingCategory(null);
+                setFormOpen(true);
+              }}
+            >
+              <Plus className="mr-1.5 size-4" />
+              新增分类
+            </Button>
+          </>
+        }
+      />
 
       <CategoriesToolbar
         keyword={keyword}

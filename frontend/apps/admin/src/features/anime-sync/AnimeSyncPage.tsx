@@ -9,6 +9,7 @@ import { CalendarDays, Download, RefreshCw, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
+import { AdminPageHeader } from "@/components/AdminPageHeader";
 import {
   adminQueryClient,
   publicCategoryApi,
@@ -150,32 +151,21 @@ function AnimeSyncContent() {
   };
 
   return (
-    <div className="space-y-5 pb-16">
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-        className="flex flex-wrap items-start justify-between gap-4"
-      >
-        <div className="space-y-1">
-          <h1 className="font-display text-2xl font-semibold tracking-tight">
-            外源同步
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            从 Bangumi 检索、预览并导入番剧
-          </p>
-        </div>
-
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={handleRefresh}
-        >
-          <RefreshCw className="mr-1.5 size-3.5" />
-          刷新
-        </Button>
-      </motion.div>
+    <div className="space-y-6 pb-16">
+      <AdminPageHeader
+        title="外源同步"
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleRefresh}
+          >
+            <RefreshCw className="mr-1.5 size-3.5" />
+            刷新
+          </Button>
+        }
+      />
 
       <div
         role="tablist"
