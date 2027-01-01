@@ -188,13 +188,18 @@ export function RankingsPage() {
       <div className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h1 className="font-display text-2xl font-semibold">排行榜</h1>
-          {!isSwitching &&
+          {isSwitching ? (
+            <span className="text-xs text-muted-foreground">
+              正在切换榜单...
+            </span>
+          ) : (
             rankingQuery.data?.updatedAt &&
             !rankingQuery.isError && (
               <span className="font-mono text-xs text-muted-foreground">
                 更新于 {formatDateTime(rankingQuery.data.updatedAt)}
               </span>
-            )}
+            )
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -262,7 +267,7 @@ export function RankingsPage() {
         </div>
       </div>
 
-      {rankingQuery.isLoading ? (
+      {rankingQuery.isLoading || (isSwitching && items.length === 0) ? (
         <div className="space-y-4">
           <div className="grid gap-4 lg:grid-cols-3">
             <Skeleton className="h-44 rounded-2xl" />
@@ -300,79 +305,81 @@ export function RankingsPage() {
           }
         />
       ) : (
-        <TabPanelTransition
-          transitionKey={`${displayedType}-${displayedCategoryId ?? "all"}`}
-          className={cn(
-            "space-y-6 transition-opacity",
-            isSwitching
-              ? "pointer-events-none opacity-50"
-              : rankingQuery.isFetching && "opacity-65",
-          )}
-        >
-          <StaggerGrid className="grid gap-4 lg:grid-cols-3">
-            {topThree.map((item) => (
-              <StaggerItem key={item.id}>
-                <PodiumCard item={item} type={displayedType} />
-              </StaggerItem>
-            ))}
-          </StaggerGrid>
-
-          {restItems.length > 0 && (
-            <div className="yozora-liquid-glass divide-y divide-border/45 overflow-hidden rounded-2xl">
-              {restItems.map((item) => (
-                <Link
-                  key={item.id}
-                  to={`/animes/${item.id}`}
-                  className="group flex items-center gap-4 px-4 py-3 transition-colors hover:bg-foreground/5"
-                >
-                  <span className="w-7 shrink-0 text-center font-mono text-sm font-semibold text-muted-foreground">
-                    {item.rank}
-                  </span>
-
-                  {item.coverUrl ? (
-                    <img
-                      src={item.coverUrl}
-                      alt={item.title}
-                      loading="lazy"
-                      className="h-14 w-10.5 shrink-0 rounded-lg object-cover ring-1 ring-border/50"
-                    />
-                  ) : (
-                    <div className="flex h-14 w-10.5 shrink-0 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground">
-                      <Tv className="size-4" />
-                    </div>
-                  )}
-
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-medium text-foreground transition-colors group-hover:text-primary">
-                      {item.title}
-                    </p>
-                    <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
-                      {[
-                        item.category?.name ?? null,
-                        item.releaseYear ? `${item.releaseYear} 年` : null,
-                        formatEpisodeBadge(item),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-4 text-right font-mono text-[13px]">
-                    {item.averageScore !== null &&
-                      displayedType !== "SCORE" && (
-                        <span className="hidden text-amber-500 sm:inline dark:text-amber-300">
-                          {item.averageScore.toFixed(1)} 分
-                        </span>
-                      )}
-                    <span className="font-semibold text-foreground">
-                      {getMetricLabel(item, displayedType)}
-                    </span>
-                  </div>
-                </Link>
+        <div inert={isSwitching} aria-busy={isSwitching}>
+          <TabPanelTransition
+            transitionKey={`${displayedType}-${displayedCategoryId ?? "all"}`}
+            className={cn(
+              "space-y-6 transition-opacity",
+              isSwitching
+                ? "pointer-events-none opacity-50"
+                : rankingQuery.isFetching && "opacity-65",
+            )}
+          >
+            <StaggerGrid className="grid gap-4 lg:grid-cols-3">
+              {topThree.map((item) => (
+                <StaggerItem key={item.id}>
+                  <PodiumCard item={item} type={displayedType} />
+                </StaggerItem>
               ))}
-            </div>
-          )}
-        </TabPanelTransition>
+            </StaggerGrid>
+
+            {restItems.length > 0 && (
+              <div className="yozora-liquid-glass divide-y divide-border/45 overflow-hidden rounded-2xl">
+                {restItems.map((item) => (
+                  <Link
+                    key={item.id}
+                    to={`/animes/${item.id}`}
+                    className="group flex items-center gap-4 px-4 py-3 transition-colors hover:bg-foreground/5"
+                  >
+                    <span className="w-7 shrink-0 text-center font-mono text-sm font-semibold text-muted-foreground">
+                      {item.rank}
+                    </span>
+
+                    {item.coverUrl ? (
+                      <img
+                        src={item.coverUrl}
+                        alt={item.title}
+                        loading="lazy"
+                        className="h-14 w-10.5 shrink-0 rounded-lg object-cover ring-1 ring-border/50"
+                      />
+                    ) : (
+                      <div className="flex h-14 w-10.5 shrink-0 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground">
+                        <Tv className="size-4" />
+                      </div>
+                    )}
+
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[15px] font-medium text-foreground transition-colors group-hover:text-primary">
+                        {item.title}
+                      </p>
+                      <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
+                        {[
+                          item.category?.name ?? null,
+                          item.releaseYear ? `${item.releaseYear} 年` : null,
+                          formatEpisodeBadge(item),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-4 text-right font-mono text-[13px]">
+                      {item.averageScore !== null &&
+                        displayedType !== "SCORE" && (
+                          <span className="hidden text-amber-500 sm:inline dark:text-amber-300">
+                            {item.averageScore.toFixed(1)} 分
+                          </span>
+                        )}
+                      <span className="font-semibold text-foreground">
+                        {getMetricLabel(item, displayedType)}
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </TabPanelTransition>
+        </div>
       )}
     </PageReveal>
   );

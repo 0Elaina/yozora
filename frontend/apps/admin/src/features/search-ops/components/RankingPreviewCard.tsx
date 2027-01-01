@@ -189,10 +189,16 @@ export function RankingPreviewCard() {
             </SelectContent>
           </Select>
 
-          {!isSwitching && rankingQuery.data?.updatedAt && (
-            <span className="hidden font-mono text-xs text-muted-foreground sm:inline">
-              快照：{formatDateTime(rankingQuery.data.updatedAt)}
+          {isSwitching ? (
+            <span className="hidden text-xs text-muted-foreground sm:inline">
+              正在切换榜单...
             </span>
+          ) : (
+            rankingQuery.data?.updatedAt && (
+              <span className="hidden font-mono text-xs text-muted-foreground sm:inline">
+                快照：{formatDateTime(rankingQuery.data.updatedAt)}
+              </span>
+            )
           )}
         </div>
       </div>
@@ -204,7 +210,7 @@ export function RankingPreviewCard() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
         >
-          {rankingQuery.isLoading ? (
+          {rankingQuery.isLoading || (isSwitching && items.length === 0) ? (
             <div className="space-y-2.5">
               {Array.from({ length: 5 }, (_, idx) => `rank-sk-${idx}`).map(
                 (key) => (
@@ -232,6 +238,8 @@ export function RankingPreviewCard() {
             </div>
           ) : (
             <div
+              inert={isSwitching}
+              aria-busy={isSwitching}
               className={cn(
                 "divide-y divide-border/60 rounded-xl border border-border/75 transition-opacity",
                 isSwitching
