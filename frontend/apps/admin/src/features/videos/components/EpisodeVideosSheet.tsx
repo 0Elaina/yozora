@@ -153,9 +153,9 @@ export function EpisodeVideosSheet({
   return (
     <>
       <Sheet open={Boolean(target)} onOpenChange={handleOpenChange}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
+        <SheetContent className="sm:max-w-2xl">
           <SheetHeader>
-            <div className="flex flex-wrap items-center gap-2 pr-8">
+            <div className="flex flex-wrap items-center gap-2">
               <SheetTitle>分集视频与转码版本</SheetTitle>
               {target && (
                 <Badge variant="secondary" className="font-mono text-xs">
@@ -173,7 +173,7 @@ export function EpisodeVideosSheet({
           </SheetHeader>
 
           {target && (
-            <div className="mt-2 space-y-6 px-4 pb-6">
+            <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
               <EpisodeVideoUploader
                 key={`${accountId ?? "anon"}:${target.episodeId}`}
                 episodeId={target.episodeId}

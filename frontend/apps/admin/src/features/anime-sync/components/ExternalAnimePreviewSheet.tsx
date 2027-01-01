@@ -150,13 +150,10 @@ export function ExternalAnimePreviewSheet({
         }
       }}
     >
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
-      >
-        <SheetHeader className="border-b border-border/70 px-6 py-4 text-left">
-          <div className="flex flex-wrap items-center gap-2 pr-8">
-            <SheetTitle className="font-display text-lg">番剧预览</SheetTitle>
+      <SheetContent side="right" className="sm:max-w-2xl">
+        <SheetHeader>
+          <div className="flex flex-wrap items-center gap-2">
+            <SheetTitle>番剧预览</SheetTitle>
             {preview && (
               <>
                 <ExternalSourceBadge source={preview.source} />

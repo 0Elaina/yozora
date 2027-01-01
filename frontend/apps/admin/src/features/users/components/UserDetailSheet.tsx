@@ -77,13 +77,13 @@ export function UserDetailSheet({
         if (!open) onClose();
       }}
     >
-      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+      <SheetContent className="sm:max-w-md">
         <SheetHeader>
           <SheetTitle>用户详情</SheetTitle>
           <SheetDescription>查看账号信息与个人资料</SheetDescription>
         </SheetHeader>
 
-        <div className="mt-2 space-y-6 px-4 pb-6">
+        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
           {detailQuery.isLoading && (
             <div className="space-y-4">
               <div className="flex items-center gap-3">
