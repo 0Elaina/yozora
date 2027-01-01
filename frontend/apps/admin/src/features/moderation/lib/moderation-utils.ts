@@ -52,6 +52,34 @@ export function parseEnumParam<T extends string>(
   return allowed.includes(raw as T) ? (raw as T) : undefined;
 }
 
+/** 将局部查询补丁合并到 URLSearchParams（自动清除空值、默认页码 1 与默认页大小 20） */
+export function patchSearchParams(
+  current: URLSearchParams,
+  patch: Record<string, string | number | boolean | null | undefined>,
+): URLSearchParams {
+  const next = new URLSearchParams(current);
+  for (const [key, rawValue] of Object.entries(patch)) {
+    if (rawValue === undefined) continue;
+    if (rawValue === null) {
+      next.delete(key);
+      continue;
+    }
+    if (key === "page" && Number(rawValue) <= 1) {
+      next.delete(key);
+      continue;
+    }
+    if (key === "size" && Number(rawValue) === 20) {
+      next.delete(key);
+      continue;
+    }
+    const text =
+      typeof rawValue === "string" ? rawValue.trim() : String(rawValue);
+    if (text) next.set(key, text);
+    else next.delete(key);
+  }
+  return next;
+}
+
 /** 将本地自然日（YYYY-MM-DD）区间转换为后端 ISO-8601 UTC 闭区间参数 */
 export function buildUtcDateRange(
   dateFrom?: string,
