@@ -5,7 +5,12 @@ import {
   createAuthStore,
   createFileUploadApi,
   createHttpClient,
+  createWebAnimeApi,
   createWebAuthApi,
+  createWebCategoryApi,
+  createWebRankingApi,
+  createWebSearchApi,
+  createWebTagApi,
   createWebUserApi,
   getErrorMessage,
   shouldRetryQuery,
@@ -89,6 +94,11 @@ export const webHttp = createHttpClient({
 export const webAuthApi = createWebAuthApi(webHttp);
 export const webFileApi = createFileUploadApi(webHttp, "/files");
 export const webUserApi = createWebUserApi(webHttp);
+export const webCategoryApi = createWebCategoryApi(webHttp);
+export const webTagApi = createWebTagApi(webHttp);
+export const webAnimeApi = createWebAnimeApi(webHttp);
+export const webRankingApi = createWebRankingApi(webHttp);
+export const webSearchApi = createWebSearchApi(webHttp);
 
 let bootstrapPromise: Promise<void> | null = null;
 
