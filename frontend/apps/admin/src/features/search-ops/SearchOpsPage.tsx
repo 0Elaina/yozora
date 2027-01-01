@@ -21,10 +21,12 @@ export function SearchOpsPage() {
     },
   });
 
-  const currentStatus = statusQuery.data?.lastReindex?.status;
+  const statusData = statusQuery.isError ? undefined : statusQuery.data;
+  const currentStatus = statusData?.lastReindex?.status;
   const prevStatusRef = useRef<ReindexTaskStatus | undefined>(undefined);
 
   useEffect(() => {
+    if (!currentStatus) return;
     const prev = prevStatusRef.current;
     prevStatusRef.current = currentStatus;
     if (prev === "RUNNING" && currentStatus === "SUCCEEDED") {
@@ -50,7 +52,7 @@ export function SearchOpsPage() {
       </div>
 
       <IndexStatusCard
-        statusData={statusQuery.data}
+        statusData={statusData}
         isLoading={statusQuery.isLoading}
         isError={statusQuery.isError}
         error={statusQuery.error}

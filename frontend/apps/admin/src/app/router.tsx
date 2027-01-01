@@ -6,41 +6,18 @@ import { AnimesPage } from "@/features/animes/AnimesPage";
 import { AnimeWorkspaceLayout } from "@/features/animes/AnimeWorkspaceLayout";
 import { AdminLoginPage } from "@/features/auth/AdminLoginPage";
 import { CategoriesPage } from "@/features/categories/CategoriesPage";
+import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { AnimeEpisodesPage } from "@/features/episodes/AnimeEpisodesPage";
 import { CommentsPage } from "@/features/moderation/CommentsPage";
 import { DanmakusPage } from "@/features/moderation/DanmakusPage";
 import { ReviewsPage } from "@/features/moderation/ReviewsPage";
-import {
-  AdminDashboardPlaceholder,
-  AdminModulePlaceholder,
-  AdminNotFoundPage,
-} from "@/features/placeholder/AdminPlaceholderPage";
+import { AdminNotFoundPage } from "@/features/placeholder/AdminPlaceholderPage";
+import { SearchOpsPage } from "@/features/search-ops/SearchOpsPage";
 import { TagsPage } from "@/features/tags/TagsPage";
 import { UsersPage } from "@/features/users/UsersPage";
 import { VideosPage } from "@/features/videos/VideosPage";
 import { AdminLayout } from "@/layouts/AdminLayout";
-import { ADMIN_NAV_ITEMS } from "@/layouts/nav-config";
 import { AdminGuestOnlyRoute, RequireAdminAuth } from "./guards";
-
-const IMPLEMENTED_PATHS = new Set([
-  "/",
-  "/animes",
-  "/anime-sync",
-  "/users",
-  "/categories",
-  "/tags",
-  "/videos",
-  "/danmakus",
-  "/reviews",
-  "/comments",
-]);
-
-const modulePlaceholderRoutes = ADMIN_NAV_ITEMS.filter(
-  (item) => !IMPLEMENTED_PATHS.has(item.path),
-).map((item) => ({
-  path: item.path,
-  element: <AdminModulePlaceholder item={item} />,
-}));
 
 export const adminRouter = createBrowserRouter([
   {
@@ -53,7 +30,7 @@ export const adminRouter = createBrowserRouter([
       {
         element: <AdminLayout />,
         children: [
-          { index: true, element: <AdminDashboardPlaceholder /> },
+          { index: true, element: <DashboardPage /> },
           { path: "/animes", element: <AnimesPage /> },
           { path: "/animes/new", element: <AnimeEditPage /> },
           {
@@ -73,7 +50,7 @@ export const adminRouter = createBrowserRouter([
           { path: "/reviews", element: <ReviewsPage /> },
           { path: "/comments", element: <CommentsPage /> },
           { path: "/users", element: <UsersPage /> },
-          ...modulePlaceholderRoutes,
+          { path: "/search-ops", element: <SearchOpsPage /> },
           { path: "*", element: <AdminNotFoundPage /> },
         ],
       },

@@ -128,7 +128,9 @@ export function IndexStatusCard({
             <Button
               type="button"
               size="sm"
-              disabled={isLoading || isRunning || reindexMutation.isPending}
+              disabled={
+                isLoading || isError || isRunning || reindexMutation.isPending
+              }
               onClick={() => setConfirmOpen(true)}
             >
               <RotateCw className="mr-1.5 size-3.5" />
