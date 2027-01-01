@@ -524,8 +524,8 @@ export const YozoraVideoPlayer = forwardRef<
 
   return (
     <div className="yozora-player-shell yozora-liquid-glass rounded-3xl shadow-lg">
-      {/* 仅对视频画面层裁剪圆角，避免弹幕设置与样式弹出层被外层 overflow-hidden 裁切 */}
-      <div className="relative aspect-video w-full overflow-hidden rounded-t-3xl bg-black">
+      {/* 仅对视频画面层裁剪圆角，并声明容器查询根以便播控随播放器实际宽度自适应 */}
+      <div className="yozora-player-stage relative aspect-video w-full overflow-hidden rounded-t-3xl bg-black">
         <div ref={containerRef} className="size-full" />
 
         {fatalError && (
