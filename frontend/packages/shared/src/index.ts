@@ -14,5 +14,8 @@ export * from "./core/protocol";
 export * from "./core/utils";
 export * from "./file/api";
 export * from "./file/multipart";
+export * from "./interaction/comment";
+export * from "./interaction/danmaku";
+export * from "./interaction/review";
 export * from "./user/api";
 export * from "./user/schemas";
