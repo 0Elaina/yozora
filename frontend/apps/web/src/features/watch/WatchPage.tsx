@@ -203,6 +203,7 @@ export function WatchPage() {
     (!isAuthenticated || !episodeProgressQuery.isPending);
 
   const reporter = useWatchProgressReporter({
+    animeId: playSourceQuery.data?.animeId ?? animeId,
     episodeId,
     accountId,
     enabled: isAuthenticated && Boolean(playSourceQuery.data),

@@ -1,15 +1,15 @@
-import { useQueryClient } from "@tanstack/react-query";
 import type {
   AnimeInteractionOverview,
   EpisodeWatchProgress,
 } from "@yozora/shared";
 import { useCallback, useEffect, useRef } from "react";
-import { webAuthStore, webWatchApi } from "@/lib/client";
+import { webAuthStore, webQueryClient, webWatchApi } from "@/lib/client";
 
 const HEARTBEAT_INTERVAL_MS = 15_000;
 const MIN_DELTA_SECONDS = 2;
 
 export interface UseWatchProgressReporterOptions {
+  animeId: string | undefined;
   episodeId: string | undefined;
   accountId: string | null;
   enabled: boolean;
@@ -28,8 +28,9 @@ export interface WatchProgressReporter {
   markUserActivity: (currentTimeSeconds: number) => void;
 }
 
-/** 每次分集播放独享的状态包 */
+/** 单次分集访问独享的追踪状态 */
 interface EpisodeProgressTracker {
+  readonly scopeKey: string;
   readonly visitKey: string;
   readonly episodeId: string;
   readonly accountId: string;
@@ -46,6 +47,15 @@ interface QueuedReportTask {
   force: boolean;
 }
 
+interface ProgressScopeQueue {
+  tasks: Map<string, QueuedReportTask>;
+  draining: boolean;
+}
+
+/** 按「会话纪元 + 账号 + 番剧」跨组件挂载共享的串行上报队列，保证离开再进入播放页仍严格保序 */
+const scopeQueues = new Map<string, ProgressScopeQueue>();
+let globalVisitSeq = 0;
+
 function isMatchingActiveSession(
   targetAccountId: string,
   targetEpoch: number,
@@ -58,147 +68,145 @@ function isMatchingActiveSession(
   );
 }
 
-/** 分集观看进度上报 Hook（按会话串行保序 + 按分集合并最新断点，避免切集乱序覆盖最近观看） */
+function syncProgressCaches(
+  saved: EpisodeWatchProgress,
+  targetAccountId: string,
+  targetEpoch: number,
+): void {
+  if (!isMatchingActiveSession(targetAccountId, targetEpoch)) return;
+
+  webQueryClient.setQueryData<EpisodeWatchProgress | null>(
+    ["web", "watch", "episode-progress", saved.episodeId, targetAccountId],
+    (prev) => {
+      if (prev && prev.watchedAt > saved.watchedAt) return prev;
+      return saved;
+    },
+  );
+
+  webQueryClient.setQueryData<EpisodeWatchProgress[]>(
+    ["web", "watch", "progresses", saved.animeId, targetAccountId],
+    (prev) => {
+      if (!prev) return [saved];
+      const existing = prev.find((item) => item.episodeId === saved.episodeId);
+      if (existing && existing.watchedAt > saved.watchedAt) {
+        return prev;
+      }
+      const rest = prev.filter((item) => item.episodeId !== saved.episodeId);
+      return [saved, ...rest];
+    },
+  );
+
+  webQueryClient.setQueryData<AnimeInteractionOverview>(
+    ["web", "interaction", "overview", saved.animeId, targetAccountId],
+    (prev) => {
+      if (!prev) return prev;
+      if (prev.lastWatched && prev.lastWatched.watchedAt > saved.watchedAt) {
+        return prev;
+      }
+      return {
+        ...prev,
+        lastWatched: {
+          episodeId: saved.episodeId,
+          progressSeconds: saved.progressSeconds,
+          durationSeconds: saved.durationSeconds,
+          completed: saved.completed,
+          watchedAt: saved.watchedAt,
+        },
+      };
+    },
+  );
+}
+
+function drainScopeQueue(scopeKey: string): void {
+  const scope = scopeQueues.get(scopeKey);
+  if (!scope || scope.draining) return;
+
+  while (scope.tasks.size > 0) {
+    const nextEntry = scope.tasks.entries().next();
+    if (nextEntry.done) break;
+    const [visitKey, task] = nextEntry.value;
+    scope.tasks.delete(visitKey);
+
+    const { tracker, seconds, force } = task;
+    if (!isMatchingActiveSession(tracker.accountId, tracker.sessionEpoch)) {
+      continue;
+    }
+    if (
+      !force &&
+      tracker.lastConfirmedSeconds !== null &&
+      seconds === tracker.lastConfirmedSeconds
+    ) {
+      continue;
+    }
+
+    scope.draining = true;
+    tracker.lastAttemptAt = Date.now();
+
+    void webWatchApi
+      .reportProgress(tracker.episodeId, seconds)
+      .then((saved) => {
+        tracker.lastConfirmedSeconds = saved.progressSeconds;
+        syncProgressCaches(saved, tracker.accountId, tracker.sessionEpoch);
+      })
+      .catch(() => {
+        // 失败时不写入已确认秒数，后续心跳或收尾会自动重试
+      })
+      .finally(() => {
+        scope.draining = false;
+        drainScopeQueue(scopeKey);
+      });
+    return;
+  }
+
+  if (scope.tasks.size === 0 && !scope.draining) {
+    scopeQueues.delete(scopeKey);
+  }
+}
+
+function enqueueOnTracker(
+  tracker: EpisodeProgressTracker,
+  seconds: number,
+  force: boolean,
+): void {
+  if (!isMatchingActiveSession(tracker.accountId, tracker.sessionEpoch)) {
+    return;
+  }
+
+  const normalized = Math.max(0, Math.floor(seconds));
+  if (
+    !force &&
+    tracker.lastConfirmedSeconds !== null &&
+    normalized === tracker.lastConfirmedSeconds
+  ) {
+    return;
+  }
+
+  let scope = scopeQueues.get(tracker.scopeKey);
+  if (!scope) {
+    scope = { tasks: new Map(), draining: false };
+    scopeQueues.set(tracker.scopeKey, scope);
+  }
+
+  // 同一次访问合并最新待发断点，跨集与跨挂载访问严格按 FIFO 顺序串行派发
+  const existing = scope.tasks.get(tracker.visitKey);
+  scope.tasks.set(tracker.visitKey, {
+    tracker,
+    seconds: normalized,
+    force: force || Boolean(existing?.force),
+  });
+
+  drainScopeQueue(tracker.scopeKey);
+}
+
+/** 分集观看进度上报 Hook（会话 + 番剧级共享串行队列，保证跨集与返回重进均不乱序） */
 export function useWatchProgressReporter({
+  animeId,
   episodeId,
   accountId,
   enabled,
   durationSeconds,
 }: UseWatchProgressReporterOptions): WatchProgressReporter {
-  const queryClient = useQueryClient();
   const trackerRef = useRef<EpisodeProgressTracker | null>(null);
-  const visitSeqRef = useRef(0);
-  const queueRef = useRef<Map<string, QueuedReportTask>>(new Map());
-  const drainingRef = useRef(false);
-
-  const syncProgressCaches = useCallback(
-    (
-      saved: EpisodeWatchProgress,
-      targetAccountId: string,
-      targetEpoch: number,
-    ) => {
-      if (!isMatchingActiveSession(targetAccountId, targetEpoch)) return;
-
-      queryClient.setQueryData<EpisodeWatchProgress | null>(
-        ["web", "watch", "episode-progress", saved.episodeId, targetAccountId],
-        (prev) => {
-          if (prev && prev.watchedAt > saved.watchedAt) return prev;
-          return saved;
-        },
-      );
-
-      queryClient.setQueryData<EpisodeWatchProgress[]>(
-        ["web", "watch", "progresses", saved.animeId, targetAccountId],
-        (prev) => {
-          if (!prev) return [saved];
-          const existing = prev.find(
-            (item) => item.episodeId === saved.episodeId,
-          );
-          if (existing && existing.watchedAt > saved.watchedAt) {
-            return prev;
-          }
-          const rest = prev.filter(
-            (item) => item.episodeId !== saved.episodeId,
-          );
-          return [saved, ...rest];
-        },
-      );
-
-      queryClient.setQueryData<AnimeInteractionOverview>(
-        ["web", "interaction", "overview", saved.animeId, targetAccountId],
-        (prev) => {
-          if (!prev) return prev;
-          if (
-            prev.lastWatched &&
-            prev.lastWatched.watchedAt > saved.watchedAt
-          ) {
-            return prev;
-          }
-          return {
-            ...prev,
-            lastWatched: {
-              episodeId: saved.episodeId,
-              progressSeconds: saved.progressSeconds,
-              durationSeconds: saved.durationSeconds,
-              completed: saved.completed,
-              watchedAt: saved.watchedAt,
-            },
-          };
-        },
-      );
-    },
-    [queryClient],
-  );
-
-  // 按插入顺序（FIFO）单飞串行发送，保证上一集的收尾上报严格先于下一集到达后端
-  const drainQueue = useCallback(() => {
-    if (drainingRef.current) return;
-
-    while (queueRef.current.size > 0) {
-      const nextEntry = queueRef.current.entries().next();
-      if (nextEntry.done) return;
-      const [key, task] = nextEntry.value;
-      queueRef.current.delete(key);
-
-      const { tracker, seconds, force } = task;
-      if (!isMatchingActiveSession(tracker.accountId, tracker.sessionEpoch)) {
-        continue;
-      }
-      if (
-        !force &&
-        tracker.lastConfirmedSeconds !== null &&
-        seconds === tracker.lastConfirmedSeconds
-      ) {
-        continue;
-      }
-
-      drainingRef.current = true;
-      tracker.lastAttemptAt = Date.now();
-
-      void webWatchApi
-        .reportProgress(tracker.episodeId, seconds)
-        .then((saved) => {
-          tracker.lastConfirmedSeconds = saved.progressSeconds;
-          syncProgressCaches(saved, tracker.accountId, tracker.sessionEpoch);
-        })
-        .catch(() => {
-          // 失败时不写入已确认秒数，后续心跳或切集收尾会自动重试
-        })
-        .finally(() => {
-          drainingRef.current = false;
-          drainQueue();
-        });
-      return;
-    }
-  }, [syncProgressCaches]);
-
-  const enqueueOnTracker = useCallback(
-    (tracker: EpisodeProgressTracker, seconds: number, force: boolean) => {
-      if (!isMatchingActiveSession(tracker.accountId, tracker.sessionEpoch)) {
-        return;
-      }
-
-      const normalized = Math.max(0, Math.floor(seconds));
-      if (
-        !force &&
-        tracker.lastConfirmedSeconds !== null &&
-        normalized === tracker.lastConfirmedSeconds
-      ) {
-        return;
-      }
-
-      // 同一次分集访问只保留最新待发断点，且维持其在 FIFO 队列中的先后位置
-      const existing = queueRef.current.get(tracker.visitKey);
-      queueRef.current.set(tracker.visitKey, {
-        tracker,
-        seconds: normalized,
-        force: force || Boolean(existing?.force),
-      });
-
-      drainQueue();
-    },
-    [drainQueue],
-  );
 
   const markUserActivity = useCallback((currentTimeSeconds: number) => {
     const tracker = trackerRef.current;
@@ -207,29 +215,26 @@ export function useWatchProgressReporter({
     tracker.hasActivity = true;
   }, []);
 
-  const reportTick = useCallback(
-    (currentTimeSeconds: number) => {
-      const tracker = trackerRef.current;
-      if (!tracker || !Number.isFinite(currentTimeSeconds)) return;
+  const reportTick = useCallback((currentTimeSeconds: number) => {
+    const tracker = trackerRef.current;
+    if (!tracker || !Number.isFinite(currentTimeSeconds)) return;
 
-      const sec = Math.max(0, Math.floor(currentTimeSeconds));
-      tracker.latestSeconds = sec;
-      // 仅在真实播放或用户主动跳转开启活动标记后才心跳上报，避免自动恢复断点误写历史
-      if (!tracker.hasActivity || sec < 1) return;
+    const sec = Math.max(0, Math.floor(currentTimeSeconds));
+    tracker.latestSeconds = sec;
+    // 仅在真实播放或用户主动跳转开启活动标记后才心跳上报，避免自动恢复断点误写历史
+    if (!tracker.hasActivity || sec < 1) return;
 
-      const now = Date.now();
-      const elapsed = now - tracker.lastAttemptAt;
-      const delta =
-        tracker.lastConfirmedSeconds === null
-          ? sec
-          : Math.abs(sec - tracker.lastConfirmedSeconds);
+    const now = Date.now();
+    const elapsed = now - tracker.lastAttemptAt;
+    const delta =
+      tracker.lastConfirmedSeconds === null
+        ? sec
+        : Math.abs(sec - tracker.lastConfirmedSeconds);
 
-      if (elapsed >= HEARTBEAT_INTERVAL_MS && delta >= MIN_DELTA_SECONDS) {
-        enqueueOnTracker(tracker, sec, false);
-      }
-    },
-    [enqueueOnTracker],
-  );
+    if (elapsed >= HEARTBEAT_INTERVAL_MS && delta >= MIN_DELTA_SECONDS) {
+      enqueueOnTracker(tracker, sec, false);
+    }
+  }, []);
 
   const flush = useCallback(
     (
@@ -261,20 +266,21 @@ export function useWatchProgressReporter({
         Boolean(options?.force || options?.markCompleted),
       );
     },
-    [durationSeconds, enqueueOnTracker],
+    [durationSeconds],
   );
 
-  // 为当前分集与会话建立独立追踪器；切集或卸载时把上一集收尾排在下一集之前，跨账号切换直接丢弃
+  // 为当前分集访问建立独立追踪器，挂载进会话+番剧共享串行队列
   useEffect(() => {
-    if (!enabled || !episodeId || !accountId) {
+    if (!enabled || !animeId || !episodeId || !accountId) {
       trackerRef.current = null;
       return;
     }
 
-    visitSeqRef.current += 1;
+    globalVisitSeq += 1;
     const sessionEpoch = webAuthStore.getState().sessionEpoch;
     const tracker: EpisodeProgressTracker = {
-      visitKey: `${sessionEpoch}:${visitSeqRef.current}`,
+      scopeKey: `${sessionEpoch}:${accountId}:${animeId}`,
+      visitKey: `${sessionEpoch}:${globalVisitSeq}`,
       episodeId,
       accountId,
       sessionEpoch,
@@ -315,7 +321,7 @@ export function useWatchProgressReporter({
         enqueueOnTracker(tracker, tracker.latestSeconds, true);
       }
     };
-  }, [accountId, enabled, enqueueOnTracker, episodeId]);
+  }, [accountId, animeId, enabled, episodeId]);
 
   return {
     reportTick,
