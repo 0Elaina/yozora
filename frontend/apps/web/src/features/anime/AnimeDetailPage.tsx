@@ -6,6 +6,7 @@ import { StateView } from "@yozora/ui/components/state-view";
 import { AlertCircle, ArrowLeft, Tv } from "lucide-react";
 import { useMemo } from "react";
 import { Link, useParams } from "react-router";
+import { PageReveal } from "@/components/MotionPrimitives";
 import {
   useWebAuth,
   webAnimeApi,
@@ -134,14 +135,14 @@ export function AnimeDetailPage() {
   const anime = animeQuery.data;
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3">
+    <PageReveal className="space-y-8">
+      <div className="flex items-center">
         <Link
           to="/animes"
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="size-4" />
-          番剧目录
+          返回目录
         </Link>
       </div>
 
@@ -155,11 +156,11 @@ export function AnimeDetailPage() {
       />
 
       {episodesQuery.isPending ? (
-        <div className="yozora-surface rounded-3xl p-6">
-          <Skeleton className="mb-4 h-6 w-32" />
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="yozora-liquid-glass rounded-3xl p-6">
+          <Skeleton className="mb-4 h-6 w-24" />
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
             {EPISODE_SKELETON_KEYS.map((key) => (
-              <Skeleton key={key} className="h-28 rounded-2xl" />
+              <Skeleton key={key} className="h-18 rounded-2xl" />
             ))}
           </div>
         </div>
@@ -186,7 +187,7 @@ export function AnimeDetailPage() {
           lastWatchedEpisodeId={overviewQuery.data?.lastWatched?.episodeId}
         />
       )}
-    </div>
+    </PageReveal>
   );
 }
 

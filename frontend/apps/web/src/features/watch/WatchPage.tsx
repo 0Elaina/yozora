@@ -3,12 +3,7 @@ import { API_CODES, ApiError, getErrorMessage } from "@yozora/shared";
 import { Button } from "@yozora/ui/components/button";
 import { Skeleton } from "@yozora/ui/components/skeleton";
 import { StateView } from "@yozora/ui/components/state-view";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@yozora/ui/components/tabs";
+import { cn } from "@yozora/ui/lib/utils";
 import {
   AlertCircle,
   ArrowLeft,
@@ -20,6 +15,7 @@ import {
   ListVideo,
   MessageSquare,
 } from "lucide-react";
+import { motion } from "motion/react";
 import {
   lazy,
   Suspense,
@@ -31,6 +27,12 @@ import {
 } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
+import {
+  PageReveal,
+  TabPanelTransition,
+  YOZORA_SPRING,
+  YOZORA_TAB_SPRING,
+} from "@/components/MotionPrimitives";
 import {
   buildProgressMap,
   findAdjacentPlayableEpisodes,
@@ -81,6 +83,7 @@ export function WatchPage() {
   const playerRef = useRef<YozoraVideoPlayerHandle | null>(null);
   const autoNextTimerRef = useRef<number | null>(null);
   const [autoNext, setAutoNext] = useState<boolean>(readAutoNextPreference);
+  const [sideTab, setSideTab] = useState<"episodes" | "danmaku">("episodes");
 
   const handleAutoNextChange = useCallback((enabled: boolean) => {
     setAutoNext(enabled);
@@ -283,23 +286,16 @@ export function WatchPage() {
   );
 
   return (
-    <div className="space-y-5">
-      {/* 顶部简洁导航与快捷切集栏 */}
+    <PageReveal className="space-y-6">
+      {/* 顶部极简导航与快捷操作栏（不与下方分集标题重复） */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2 text-sm">
-          <Link
-            to={`/animes/${animeId}`}
-            className="inline-flex shrink-0 items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft className="size-4" />
-            <span>{anime?.title ?? "番剧详情"}</span>
-          </Link>
-          <span className="text-muted-foreground/45">/</span>
-          <span className="truncate font-medium text-foreground">
-            {currentLabel}
-            {episode?.title ? ` · ${episode.title}` : ""}
-          </span>
-        </div>
+        <Link
+          to={`/animes/${animeId}`}
+          className="inline-flex min-w-0 items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="size-4 shrink-0" />
+          <span className="truncate">{anime?.title ?? "返回番剧详情"}</span>
+        </Link>
 
         <div className="flex shrink-0 items-center gap-2">
           <Button
@@ -332,31 +328,37 @@ export function WatchPage() {
             下一集
             <ChevronRight className="size-3.5" />
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={favorited ? "secondary" : "outline"}
-            disabled={isFavoritePending || authStatus === "hydrating"}
-            onClick={() => toggleFavorite(overviewQuery.data?.favorited)}
-            className="h-8 rounded-full px-3.5 text-xs"
-          >
-            {favorited ? (
-              <>
-                <BookmarkCheck className="size-3.5 text-primary" />
-                已收藏
-              </>
-            ) : (
-              <>
-                <Bookmark className="size-3.5" />
-                收藏
-              </>
-            )}
-          </Button>
+          <motion.div whileTap={{ scale: 0.95 }} transition={YOZORA_SPRING}>
+            <Button
+              type="button"
+              size="sm"
+              variant={favorited ? "secondary" : "outline"}
+              disabled={isFavoritePending || authStatus === "hydrating"}
+              onClick={() => toggleFavorite(overviewQuery.data?.favorited)}
+              className={cn(
+                "h-8 rounded-full px-3.5 text-xs",
+                favorited &&
+                  "border border-primary/35 bg-primary/14 text-primary hover:bg-primary/20",
+              )}
+            >
+              {favorited ? (
+                <>
+                  <BookmarkCheck className="size-3.5" />
+                  已收藏
+                </>
+              ) : (
+                <>
+                  <Bookmark className="size-3.5" />
+                  收藏
+                </>
+              )}
+            </Button>
+          </motion.div>
         </div>
       </div>
 
-      {/* 主体：左影院播放器 + 下方分集信息；右选集与弹幕侧栏 */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
+      {/* 主体：左影院播放器 + 下方精简信息；右液态玻璃选集/弹幕侧栏 */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_350px] xl:items-start">
         <div className="min-w-0 space-y-5">
           {playSourceQuery.isPending ? (
             playerSkeleton
@@ -376,7 +378,7 @@ export function WatchPage() {
               }
               description={
                 isPlaySourceUnavailable
-                  ? "管理员可能仍在转码或未关联视频源，你可以切换到其他已就绪分集"
+                  ? "视频源暂未就绪，可以切换其他已上线分集"
                   : getErrorMessage(playSourceQuery.error)
               }
               className="rounded-3xl"
@@ -427,26 +429,52 @@ export function WatchPage() {
             currentLabel={currentLabel}
             episode={episode}
             playSource={playSource}
-            danmakuCount={danmakus.length}
           />
         </div>
 
-        {/* 右侧选集 / 弹幕双 Tab 面板 */}
-        <aside className="yozora-surface rounded-3xl p-4 sm:p-5">
-          <Tabs defaultValue="episodes" className="w-full">
-            <TabsList className="mb-4 grid w-full grid-cols-2">
-              <TabsTrigger value="episodes" className="gap-1.5">
-                <ListVideo className="size-3.5" />
-                选集
-              </TabsTrigger>
-              <TabsTrigger value="danmaku" className="gap-1.5">
-                <MessageSquare className="size-3.5" />
-                弹幕 ({danmakus.length})
-              </TabsTrigger>
-            </TabsList>
+        {/* 右侧选集 / 弹幕液态玻璃侧栏（丝滑胶囊切换 + AnimatePresence 过渡） */}
+        <aside className="yozora-liquid-glass rounded-3xl p-4 sm:p-5">
+          <div className="mb-4 grid grid-cols-2 rounded-full bg-foreground/[0.05] p-1 dark:bg-white/[0.06]">
+            {(
+              [
+                { key: "episodes", label: "选集", icon: ListVideo },
+                {
+                  key: "danmaku",
+                  label: `弹幕 ${danmakus.length}`,
+                  icon: MessageSquare,
+                },
+              ] as const
+            ).map(({ key, label, icon: Icon }) => {
+              const active = sideTab === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setSideTab(key)}
+                  className={cn(
+                    "relative inline-flex items-center justify-center gap-1.5 rounded-full py-1.5 text-xs font-medium transition-colors",
+                    active
+                      ? "text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="watch-side-tab"
+                      transition={YOZORA_TAB_SPRING}
+                      className="absolute inset-0 rounded-full bg-primary"
+                    />
+                  )}
+                  <Icon className="relative z-10 size-3.5" />
+                  <span className="relative z-10">{label}</span>
+                </button>
+              );
+            })}
+          </div>
 
-            <TabsContent value="episodes" className="mt-0">
-              {episodesQuery.isPending ? (
+          <TabPanelTransition transitionKey={sideTab}>
+            {sideTab === "episodes" ? (
+              episodesQuery.isPending ? (
                 <div className="space-y-2">
                   <Skeleton className="h-12 w-full rounded-xl" />
                   <Skeleton className="h-12 w-full rounded-xl" />
@@ -473,10 +501,8 @@ export function WatchPage() {
                   autoNext={autoNext}
                   onAutoNextChange={handleAutoNextChange}
                 />
-              )}
-            </TabsContent>
-
-            <TabsContent value="danmaku" className="mt-0">
+              )
+            ) : (
               <WatchDanmakuPanel
                 danmakus={danmakus}
                 isLoading={danmakusQuery.isPending}
@@ -489,10 +515,10 @@ export function WatchPage() {
                   deleteDanmaku(danmakuId, episodeId, animeId)
                 }
               />
-            </TabsContent>
-          </Tabs>
+            )}
+          </TabPanelTransition>
         </aside>
       </div>
-    </div>
+    </PageReveal>
   );
 }

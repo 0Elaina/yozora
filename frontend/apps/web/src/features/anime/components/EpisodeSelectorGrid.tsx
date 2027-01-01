@@ -1,17 +1,20 @@
 import {
   type EpisodeType,
   type EpisodeWatchProgress,
-  formatDate,
   formatDuration,
   type PublicEpisodeItem,
 } from "@yozora/shared";
-import { Badge } from "@yozora/ui/components/badge";
 import { StateView } from "@yozora/ui/components/state-view";
 import { cn } from "@yozora/ui/lib/utils";
-import { CheckCircle2, Clock, Film, Play } from "lucide-react";
+import { Check, Film } from "lucide-react";
 import { motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
+import {
+  TabPanelTransition,
+  YOZORA_SPRING,
+  YOZORA_TAB_SPRING,
+} from "@/components/MotionPrimitives";
 import {
   computeProgressPercent,
   formatEpisodeLabel,
@@ -25,7 +28,7 @@ export interface EpisodeSelectorGridProps {
   lastWatchedEpisodeId?: string | null;
 }
 
-/** 番剧详情页按类型分组的分集选集区（含单集观看进度与已看完标记） */
+/** 番剧详情页清爽液态玻璃选集区（去冗余装饰，保留核心集号、标题与细进度条） */
 export function EpisodeSelectorGrid({
   animeId,
   episodes,
@@ -68,14 +71,14 @@ export function EpisodeSelectorGrid({
   }
 
   return (
-    <section className="yozora-surface rounded-3xl p-5 sm:p-6">
+    <section className="yozora-liquid-glass rounded-3xl p-5 sm:p-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-lg font-semibold tracking-tight text-foreground">
-            选集播放
+          <h2 className="font-display text-lg font-semibold tracking-tight text-foreground">
+            选集
           </h2>
           {groups.length > 1 && (
-            <div className="flex items-center gap-1 rounded-full border border-border/60 bg-muted/40 p-1">
+            <div className="inline-flex items-center gap-1 rounded-full bg-foreground/[0.05] p-1 dark:bg-white/[0.06]">
               {groups.map((group) => {
                 const isActive = group.type === activeGroup.type;
                 return (
@@ -93,16 +96,12 @@ export function EpisodeSelectorGrid({
                     {isActive && (
                       <motion.span
                         layoutId="anime-detail-episode-tab"
-                        transition={{
-                          type: "spring",
-                          stiffness: 460,
-                          damping: 34,
-                        }}
+                        transition={YOZORA_TAB_SPRING}
                         className="absolute inset-0 rounded-full bg-primary"
                       />
                     )}
                     <span className="relative z-10">
-                      {group.label} ({group.items.length})
+                      {group.label} {group.items.length}
                     </span>
                   </button>
                 );
@@ -111,132 +110,119 @@ export function EpisodeSelectorGrid({
           )}
         </div>
 
-        <p className="text-xs text-muted-foreground">
-          共 {episodes.length} 集 · 可播 {playableCount} 集
-        </p>
+        <span className="font-mono text-xs text-muted-foreground">
+          可播 {playableCount} / {episodes.length}
+        </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {activeGroup.items.map((episode) => {
-          const progress = progressMap.get(episode.id);
-          const percent = progress
-            ? computeProgressPercent(
-                progress.progressSeconds,
-                progress.durationSeconds,
-              )
-            : 0;
-          const isLastWatched = episode.id === lastWatchedEpisodeId;
-          const label = formatEpisodeLabel(episode);
+      <TabPanelTransition transitionKey={activeGroup.type}>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          {activeGroup.items.map((episode) => {
+            const progress = progressMap.get(episode.id);
+            const percent = progress
+              ? computeProgressPercent(
+                  progress.progressSeconds,
+                  progress.durationSeconds,
+                )
+              : 0;
+            const isLastWatched = episode.id === lastWatchedEpisodeId;
+            const label = formatEpisodeLabel(episode);
+            const subline =
+              episode.title?.trim() ||
+              (episode.durationSeconds !== null
+                ? formatDuration(episode.durationSeconds)
+                : null);
 
-          const cardInner = (
-            <>
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span
-                    className={cn(
-                      "inline-flex size-7 shrink-0 items-center justify-center rounded-lg",
-                      episode.playable
-                        ? "bg-primary/12 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground"
-                        : "bg-muted text-muted-foreground/60",
-                    )}
-                  >
-                    <Play className="size-3.5 fill-current" />
-                  </span>
-                  <span className="truncate font-medium text-foreground">
-                    {label}
-                  </span>
-                </div>
-
-                {!episode.playable ? (
-                  <Badge
-                    variant="secondary"
-                    className="shrink-0 text-[11px] text-muted-foreground"
-                  >
-                    暂不可播
-                  </Badge>
-                ) : progress?.completed ? (
-                  <Badge
-                    variant="outline"
-                    className="shrink-0 gap-1 border-emerald-500/35 bg-emerald-500/10 text-[11px] text-emerald-500"
-                  >
-                    <CheckCircle2 className="size-3" />
-                    已看完
-                  </Badge>
-                ) : isLastWatched ? (
-                  <Badge
-                    variant="outline"
-                    className="shrink-0 border-primary/40 bg-primary/10 text-[11px] text-primary"
-                  >
-                    上次看到
-                  </Badge>
-                ) : null}
-              </div>
-
-              <p className="mt-2 line-clamp-1 text-xs text-muted-foreground">
-                {episode.title?.trim() || "暂无分集标题"}
-              </p>
-
-              <div className="mt-3 flex items-center justify-between gap-2 text-[11px] text-muted-foreground/85">
-                <span className="inline-flex items-center gap-1 font-mono">
-                  <Clock className="size-3" />
-                  {episode.durationSeconds !== null
-                    ? formatDuration(episode.durationSeconds)
-                    : episode.airDate
-                      ? formatDate(episode.airDate)
-                      : "-"}
-                </span>
-
-                {progress &&
-                  !progress.completed &&
-                  progress.progressSeconds > 0 && (
-                    <span className="font-mono text-primary">
-                      看到 {formatDuration(progress.progressSeconds)}
+            if (!episode.playable) {
+              return (
+                <div
+                  key={episode.id}
+                  aria-disabled="true"
+                  className="flex flex-col justify-between rounded-2xl border border-border/40 bg-foreground/[0.02] px-3.5 py-3 opacity-50 dark:bg-white/[0.02]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-sm font-medium text-muted-foreground">
+                      {label}
                     </span>
+                    <span className="shrink-0 text-[10px] text-muted-foreground">
+                      待上线
+                    </span>
+                  </div>
+                  {subline && (
+                    <p className="mt-1 truncate text-xs text-muted-foreground/80">
+                      {subline}
+                    </p>
                   )}
-              </div>
-
-              {progress && percent > 0 && (
-                <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-muted">
-                  <div
-                    className={cn(
-                      "h-full rounded-full transition-all",
-                      progress.completed ? "bg-emerald-500" : "bg-primary",
-                    )}
-                    style={{ width: `${progress.completed ? 100 : percent}%` }}
-                  />
                 </div>
-              )}
-            </>
-          );
+              );
+            }
 
-          if (!episode.playable) {
             return (
-              <div
+              <motion.div
                 key={episode.id}
-                aria-disabled="true"
-                className="flex flex-col justify-between rounded-2xl border border-border/50 bg-muted/25 p-3.5 opacity-65"
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.98 }}
+                transition={YOZORA_SPRING}
               >
-                {cardInner}
-              </div>
-            );
-          }
+                <Link
+                  to={`/animes/${animeId}/watch/${episode.id}`}
+                  className={cn(
+                    "group relative flex h-full flex-col justify-between overflow-hidden rounded-2xl border px-3.5 py-3 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
+                    isLastWatched
+                      ? "border-primary/45 bg-primary/12"
+                      : "border-border/55 bg-background/45 hover:border-primary/45 hover:bg-primary/[0.07] dark:bg-white/[0.04]",
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={cn(
+                        "truncate text-sm font-medium transition-colors group-hover:text-primary",
+                        isLastWatched ? "text-primary" : "text-foreground",
+                      )}
+                    >
+                      {label}
+                    </span>
 
-          return (
-            <Link
-              key={episode.id}
-              to={`/animes/${animeId}/watch/${episode.id}`}
-              className={cn(
-                "group flex flex-col justify-between rounded-2xl border p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/45 hover:bg-primary/[0.04] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
-                isLastWatched
-                  ? "border-primary/45 bg-primary/[0.06]"
-                  : "border-border/65 bg-background/55",
-              )}
-            >
-              {cardInner}
-            </Link>
-          );
-        })}
-      </div>
+                    {progress?.completed ? (
+                      <span
+                        title="已看完"
+                        className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-emerald-500/18 text-emerald-600 dark:text-emerald-300"
+                      >
+                        <Check className="size-2.5 stroke-[2.75]" />
+                      </span>
+                    ) : isLastWatched ? (
+                      <span
+                        title="上次看到"
+                        className="size-2 shrink-0 rounded-full bg-primary"
+                      />
+                    ) : null}
+                  </div>
+
+                  {subline && (
+                    <p className="mt-1 truncate text-xs text-muted-foreground">
+                      {subline}
+                    </p>
+                  )}
+
+                  {progress && percent > 0 && (
+                    <div className="absolute inset-x-0 bottom-0 h-0.5 bg-foreground/8">
+                      <div
+                        className={cn(
+                          "h-full",
+                          progress.completed ? "bg-emerald-500" : "bg-primary",
+                        )}
+                        style={{
+                          width: `${progress.completed ? 100 : percent}%`,
+                        }}
+                      />
+                    </div>
+                  )}
+                </Link>
+              </motion.div>
+            );
+          })}
+        </div>
+      </TabPanelTransition>
     </section>
   );
 }
