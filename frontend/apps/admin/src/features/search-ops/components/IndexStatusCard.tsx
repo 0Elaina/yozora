@@ -57,20 +57,24 @@ function ReindexStatusBadge({ status }: { status: ReindexTaskStatus }) {
 
 export interface IndexStatusCardProps {
   statusData?: SearchIndexStatus;
+  isTrackingReindex: boolean;
   isLoading: boolean;
   isError: boolean;
   error: unknown;
   isFetching: boolean;
+  onReindexTriggered: (taskId: string) => void;
   onRefetch: () => void;
 }
 
 /** 番剧 ES 搜索索引实时状态与零停机全量重建卡片 */
 export function IndexStatusCard({
   statusData,
+  isTrackingReindex,
   isLoading,
   isError,
   error,
   isFetching,
+  onReindexTriggered,
   onRefetch,
 }: IndexStatusCardProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -79,6 +83,7 @@ export function IndexStatusCard({
     mutationFn: () => adminSearchApi.triggerReindex(),
     onSuccess(res) {
       setConfirmOpen(false);
+      onReindexTriggered(res.taskId);
       toast.success(`全量重建任务已启动（#${res.taskId.slice(0, 8)}）`);
       return adminQueryClient.invalidateQueries({
         queryKey: ["admin", "search", "status"],
@@ -87,7 +92,7 @@ export function IndexStatusCard({
   });
 
   const lastReindex = statusData?.lastReindex ?? null;
-  const isRunning = lastReindex?.status === "RUNNING";
+  const isRunning = lastReindex?.status === "RUNNING" || isTrackingReindex;
 
   return (
     <>

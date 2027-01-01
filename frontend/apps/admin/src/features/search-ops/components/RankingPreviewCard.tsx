@@ -5,7 +5,6 @@ import {
   type AnimeRankingType,
   formatDateTime,
   getErrorMessage,
-  type RankingCacheEvictResult,
 } from "@yozora/shared";
 import { Badge } from "@yozora/ui/components/badge";
 import { Button } from "@yozora/ui/components/button";
@@ -54,12 +53,9 @@ function getRankBadgeClass(rank: number): string {
 export function RankingPreviewCard() {
   const [rankingType, setRankingType] = useState<AnimeRankingType>("HOT");
   const [categoryId, setCategoryId] = useState<string | undefined>(undefined);
-  const [lastEvict, setLastEvict] = useState<RankingCacheEvictResult | null>(
-    null,
-  );
 
   const categoriesQuery = useQuery({
-    queryKey: ["public", "categories", "list"],
+    queryKey: ["admin", "categories", "public-options"],
     queryFn: () => publicCategoryApi.listCategories(),
     staleTime: 5 * 60_000,
   });
@@ -76,8 +72,7 @@ export function RankingPreviewCard() {
 
   const evictMutation = useMutation({
     mutationFn: () => adminRankingApi.evictRankingCache(),
-    onSuccess(result) {
-      setLastEvict(result);
+    onSuccess() {
       toast.success("已刷新全站排行榜缓存，正在拉取最新榜单");
       return adminQueryClient.invalidateQueries({
         queryKey: ["admin", "rankings"],
@@ -85,6 +80,7 @@ export function RankingPreviewCard() {
     },
   });
 
+  const lastManualEvict = evictMutation.data;
   const items = rankingQuery.isError ? [] : (rankingQuery.data?.items ?? []);
 
   return (
@@ -124,16 +120,16 @@ export function RankingPreviewCard() {
         </Button>
       </div>
 
-      {lastEvict && (
+      {lastManualEvict && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/35 px-3.5 py-2 text-xs text-muted-foreground">
           <span>
-            最新缓存代次：
+            上次手动刷新代次：
             <strong className="font-mono text-foreground">
-              {lastEvict.cacheVersion.slice(0, 12)}
+              {lastManualEvict.cacheVersion.slice(0, 12)}
             </strong>
           </span>
           <span className="font-mono">
-            刷新于 {formatDateTime(lastEvict.evictedAt)}
+            刷新于 {formatDateTime(lastManualEvict.evictedAt)}
           </span>
         </div>
       )}

@@ -104,6 +104,7 @@ export function ManualSyncCard() {
           type="button"
           variant="outline"
           size="sm"
+          disabled={syncMutation.isPending}
           onClick={() => setPasteOpen((prev) => !prev)}
         >
           <ClipboardPaste className="mr-1.5 size-3.5" />
@@ -114,6 +115,7 @@ export function ManualSyncCard() {
       <div className="flex flex-wrap items-center gap-2.5">
         <AnimeCombobox
           placeholder="搜索番剧并加入同步队列..."
+          disabled={syncMutation.isPending}
           onChange={(animeId) => {
             if (animeId) appendIds([animeId]);
           }}
@@ -159,6 +161,7 @@ export function ManualSyncCard() {
               <Textarea
                 value={pasteText}
                 onChange={(event) => setPasteText(event.target.value)}
+                disabled={syncMutation.isPending}
                 placeholder="输入多个番剧雪花 ID，支持换行、空格或逗号分隔"
                 rows={3}
                 className="font-mono text-xs"
@@ -168,7 +171,7 @@ export function ManualSyncCard() {
                   type="button"
                   size="sm"
                   variant="secondary"
-                  disabled={!pasteText.trim()}
+                  disabled={syncMutation.isPending || !pasteText.trim()}
                   onClick={handleParsePaste}
                 >
                   解析并加入队列
@@ -199,12 +202,13 @@ export function ManualSyncCard() {
                   <button
                     type="button"
                     aria-label={`移除番剧 ${id}`}
+                    disabled={syncMutation.isPending}
                     onClick={() =>
                       setSelectedIds((prev) =>
                         prev.filter((item) => item !== id),
                       )
                     }
-                    className="rounded-full p-0.5 text-muted-foreground hover:bg-background/80 hover:text-foreground"
+                    className="rounded-full p-0.5 text-muted-foreground hover:bg-background/80 hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
                   >
                     <X className="size-3" />
                   </button>
