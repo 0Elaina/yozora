@@ -4,7 +4,11 @@ import { createHttpClient } from "../core/http";
 import { API_CODES } from "../core/protocol";
 import { createAdminStatsApi } from "../stats/admin";
 import { createAdminRankingApi, createWebRankingApi } from "./ranking";
-import { createAdminSearchApi } from "./search";
+import {
+  createAdminSearchApi,
+  createWebSearchApi,
+  parseHighlightSegments,
+} from "./search";
 
 interface RecordedCall {
   method?: string;
@@ -127,6 +131,62 @@ describe("search, ranking, and admin stats apis", () => {
         params: { days: 30 },
         data: undefined,
       },
+    ]);
+  });
+
+  it("按契约发送 C 端全文搜索与标题联想请求并安全解析高亮片段", async () => {
+    const { http, calls } = createMockHttp();
+    const webSearchApi = createWebSearchApi(http);
+
+    await webSearchApi.searchAnimes({
+      page: 2,
+      size: 24,
+      keyword: " 芙莉莲 ",
+      categoryId: "101",
+      tagIds: ["201", "202"],
+      year: 2023,
+      season: "AUTUMN",
+      region: "JAPAN",
+      broadcastStatus: "FINISHED",
+      sort: "SCORE",
+    });
+    await webSearchApi.suggestAnimes(" 葬送 ", 6);
+
+    expect(calls).toEqual([
+      {
+        method: "get",
+        url: "/search/animes",
+        params: {
+          page: 2,
+          size: 24,
+          keyword: "芙莉莲",
+          categoryId: "101",
+          tagIds: ["201", "202"],
+          year: 2023,
+          season: "AUTUMN",
+          region: "JAPAN",
+          broadcastStatus: "FINISHED",
+          sort: "SCORE",
+        },
+        data: undefined,
+      },
+      {
+        method: "get",
+        url: "/search/animes/suggestions",
+        params: { keyword: "葬送", limit: 6 },
+        data: undefined,
+      },
+    ]);
+
+    expect(
+      parseHighlightSegments(
+        "葬送的<mark>芙莉莲</mark> &amp; &lt;script&gt;<mark>番外</mark>",
+      ),
+    ).toEqual([
+      { text: "葬送的", highlighted: false },
+      { text: "芙莉莲", highlighted: true },
+      { text: " & <script>", highlighted: false },
+      { text: "番外", highlighted: true },
     ]);
   });
 });

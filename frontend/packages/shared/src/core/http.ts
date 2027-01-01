@@ -100,6 +100,7 @@ export function createHttpClient(options: HttpClientOptions): HttpClient {
     baseURL: options.baseURL ?? API_BASE_PATH,
     timeout: options.timeout ?? 15_000,
     withCredentials: true,
+    paramsSerializer: { indexes: null },
     headers: {
       "Content-Type": "application/json",
     },
