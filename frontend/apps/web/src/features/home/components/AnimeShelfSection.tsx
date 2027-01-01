@@ -37,9 +37,7 @@ export function AnimeShelfSection({
   return (
     <section className="space-y-5">
       <div className="flex items-center justify-between gap-4">
-        <h2 className="font-display text-xl font-semibold tracking-tight">
-          {title}
-        </h2>
+        <h2 className="font-display text-xl font-semibold">{title}</h2>
         <Link
           to={moreHref}
           className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-primary"

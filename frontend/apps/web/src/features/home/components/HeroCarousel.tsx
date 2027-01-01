@@ -114,7 +114,7 @@ export function HeroCarousel({ items, isLoading }: HeroCarouselProps) {
                       <span>{metaParts.join(" · ")}</span>
                     </div>
 
-                    <h1 className="font-display line-clamp-2 text-2xl font-semibold tracking-tight text-white sm:text-4xl sm:leading-[1.15]">
+                    <h1 className="font-display line-clamp-2 text-2xl font-semibold text-white sm:text-4xl sm:leading-[1.2]">
                       {item.title}
                     </h1>
 

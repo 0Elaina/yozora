@@ -183,9 +183,7 @@ export function RankingsPage() {
     <PageReveal className="space-y-8">
       <div className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h1 className="font-display text-2xl font-semibold tracking-tight">
-            排行榜
-          </h1>
+          <h1 className="font-display text-2xl font-semibold">排行榜</h1>
           {rankingQuery.data?.updatedAt && !rankingQuery.isError && (
             <span className="font-mono text-xs text-muted-foreground">
               更新于 {formatDateTime(rankingQuery.data.updatedAt)}

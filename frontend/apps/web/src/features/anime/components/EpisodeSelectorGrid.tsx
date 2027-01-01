@@ -74,7 +74,7 @@ export function EpisodeSelectorGrid({
     <section className="yozora-liquid-glass rounded-3xl p-5 sm:p-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 className="font-display text-lg font-semibold tracking-tight text-foreground">
+          <h2 className="font-display text-lg font-semibold text-foreground">
             选集
           </h2>
           {groups.length > 1 && (
@@ -144,7 +144,7 @@ export function EpisodeSelectorGrid({
                     <span className="truncate text-sm font-medium text-muted-foreground">
                       {label}
                     </span>
-                    <span className="shrink-0 text-[10px] text-muted-foreground">
+                    <span className="shrink-0 text-xs text-muted-foreground">
                       待上线
                     </span>
                   </div>

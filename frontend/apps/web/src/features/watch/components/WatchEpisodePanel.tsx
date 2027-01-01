@@ -140,18 +140,18 @@ export function WatchEpisodePanel({
                         )}
                       </div>
                       {episode.title && (
-                        <p className="truncate text-[11px] text-muted-foreground">
+                        <p className="truncate text-xs text-muted-foreground">
                           {episode.title}
                         </p>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 flex-col items-end gap-0.5 text-[11px]">
+                  <div className="flex shrink-0 flex-col items-end gap-0.5 text-xs">
                     {!episode.playable ? (
                       <Badge
                         variant="secondary"
-                        className="h-5 px-1.5 text-[10px] text-muted-foreground"
+                        className="h-5 px-1.5 text-xs text-muted-foreground"
                       >
                         暂不可播
                       </Badge>

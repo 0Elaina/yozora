@@ -113,7 +113,7 @@ export function WatchDanmakuPanel({
                   title={`跳转至 ${formatDuration(item.timeMs / 1000)}（${DANMAKU_MODE_LABELS[item.mode]}）`}
                   className="flex min-w-0 flex-1 items-start gap-2 text-left"
                 >
-                  <span className="mt-0.5 shrink-0 font-mono text-[11px] text-muted-foreground transition-colors group-hover:text-primary">
+                  <span className="mt-0.5 shrink-0 font-mono text-xs text-muted-foreground transition-colors group-hover:text-primary">
                     {formatDuration(item.timeMs / 1000)}
                   </span>
                   <span
@@ -129,7 +129,7 @@ export function WatchDanmakuPanel({
                   <div className="flex shrink-0 items-center gap-1">
                     <Badge
                       variant="outline"
-                      className="h-5 border-primary/35 bg-primary/10 px-1.5 text-[10px] text-primary"
+                      className="h-5 border-primary/35 bg-primary/10 px-1.5 text-xs text-primary"
                     >
                       我
                     </Badge>

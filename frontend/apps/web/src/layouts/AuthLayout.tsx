@@ -50,7 +50,7 @@ export function AuthLayout({ title, description, children }: AuthLayoutProps) {
             className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent"
           />
           <div className="mb-6 space-y-1">
-            <h1 className="font-display text-[22px] font-semibold tracking-tight text-foreground">
+            <h1 className="font-display text-[22px] font-semibold text-foreground">
               {title}
             </h1>
             {description && (

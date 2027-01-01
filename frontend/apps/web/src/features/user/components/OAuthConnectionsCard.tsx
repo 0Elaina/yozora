@@ -114,11 +114,9 @@ export function OAuthConnectionsCard() {
         </div>
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-display text-lg font-semibold tracking-tight">
-              第三方账号
-            </h2>
+            <h2 className="font-display text-lg font-semibold">第三方账号</h2>
             {identitiesQuery.isSuccess && identities.length > 0 && (
-              <Badge variant="secondary" className="font-mono text-[11px]">
+              <Badge variant="secondary" className="font-mono text-xs">
                 已绑 {identities.length} 项
               </Badge>
             )}

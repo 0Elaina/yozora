@@ -65,9 +65,7 @@ export function CalendarPage() {
     <PageReveal className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-baseline gap-3">
-          <h1 className="font-display text-2xl font-semibold tracking-tight">
-            时间表
-          </h1>
+          <h1 className="font-display text-2xl font-semibold">时间表</h1>
           <span className="text-xs text-muted-foreground">
             当季连载放送排期
           </span>
@@ -101,8 +99,8 @@ export function CalendarPage() {
                   {count > 0 && (
                     <span
                       className={cn(
-                        "font-mono text-[10px]",
-                        active ? "opacity-85" : "opacity-60",
+                        "font-mono text-[11px]",
+                        active ? "opacity-85" : "opacity-65",
                       )}
                     >
                       {count}

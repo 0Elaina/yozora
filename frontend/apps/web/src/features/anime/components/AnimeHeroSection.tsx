@@ -176,7 +176,7 @@ export function AnimeHeroSection({
 
             {/* 第 2 层：主标题 + 轻原名 */}
             <div className="space-y-1">
-              <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl lg:text-[34px] lg:leading-tight">
+              <h1 className="font-display text-2xl font-bold text-foreground sm:text-3xl lg:text-[34px] lg:leading-tight">
                 {anime.title}
               </h1>
               {anime.originalTitle && (

@@ -56,9 +56,7 @@ export function ProfilePage() {
   return (
     <section className="yozora-surface space-y-6 rounded-2xl p-6 sm:p-8">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="font-display text-xl font-semibold tracking-tight">
-          个人资料
-        </h1>
+        <h1 className="font-display text-xl font-semibold">个人资料</h1>
         <span className="text-xs text-muted-foreground">
           加入于 {formatDate(profile.createdAt)}
         </span>

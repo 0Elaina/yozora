@@ -182,9 +182,7 @@ export function AnimeWorkspaceLayout() {
               返回
             </Link>
           </Button>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">
-            {anime.title}
-          </h1>
+          <h1 className="font-display text-2xl font-semibold">{anime.title}</h1>
           <div className="flex items-center gap-1.5">
             <PublishStatusBadge status={anime.publishStatus} />
             <BroadcastStatusBadge status={anime.broadcastStatus} />

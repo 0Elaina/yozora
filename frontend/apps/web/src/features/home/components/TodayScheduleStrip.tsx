@@ -75,9 +75,7 @@ export function TodayScheduleStrip({
     <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-4">
-          <h2 className="font-display text-xl font-semibold tracking-tight">
-            新番放送
-          </h2>
+          <h2 className="font-display text-xl font-semibold">新番放送</h2>
 
           <div className="yozora-surface inline-flex flex-wrap items-center rounded-full p-1">
             {BROADCAST_WEEKDAYS.map((day) => {

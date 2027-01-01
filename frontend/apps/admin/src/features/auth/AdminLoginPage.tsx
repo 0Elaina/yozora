@@ -83,7 +83,7 @@ export function AdminLoginPage() {
         </div>
 
         <div className="yozora-liquid-glass w-full rounded-3xl p-7 sm:p-8">
-          <h1 className="mb-6 font-display text-xl font-semibold tracking-tight text-foreground">
+          <h1 className="mb-6 font-display text-xl font-semibold text-foreground">
             管理员登录
           </h1>
 
