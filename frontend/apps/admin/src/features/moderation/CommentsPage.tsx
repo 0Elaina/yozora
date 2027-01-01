@@ -18,6 +18,7 @@ import {
 import { CornerDownRight, RefreshCw, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AdminPageHeader } from "@/components/AdminPageHeader";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataTable } from "@/components/DataTable";
 import { adminCommentApi } from "@/lib/client";
@@ -226,29 +227,24 @@ export function CommentsPage() {
           };
 
   return (
-    <div className="space-y-5 pb-16">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="font-display text-2xl font-semibold tracking-tight">
-            评论治理
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            管理番剧讨论区与分集评论区的主楼与楼中楼回复，支持按主楼追查与批量治理
-          </p>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={commentsQuery.isFetching}
-          onClick={() => void commentsQuery.refetch()}
-        >
-          <RefreshCw
-            className={`mr-1.5 size-3.5 ${commentsQuery.isFetching ? "animate-spin" : ""}`}
-          />
-          刷新
-        </Button>
-      </div>
+    <div className="space-y-6 pb-16">
+      <AdminPageHeader
+        title="评论治理"
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={commentsQuery.isFetching}
+            onClick={() => void commentsQuery.refetch()}
+          >
+            <RefreshCw
+              className={`mr-1.5 size-3.5 ${commentsQuery.isFetching ? "animate-spin" : ""}`}
+            />
+            刷新
+          </Button>
+        }
+      />
 
       <ModerationFilterCard
         layoutScope="comments"
@@ -261,6 +257,31 @@ export function CommentsPage() {
         dateFrom={base.dateFrom}
         dateTo={base.dateTo}
         hasFilters={hasFilters}
+        extraChips={[
+          ...(targetType
+            ? [
+                {
+                  key: `target-type-${targetType}`,
+                  label: COMMENT_TARGET_TYPE_LABELS[targetType],
+                  onRemove: () =>
+                    base.updateQuery({
+                      targetType: null,
+                      targetId: null,
+                      page: 1,
+                    }),
+                },
+              ]
+            : []),
+          ...(targetId
+            ? [
+                {
+                  key: `target-id-${targetId}`,
+                  label: `目标 #${targetId}`,
+                  onRemove: () => base.updateQuery({ targetId: null, page: 1 }),
+                },
+              ]
+            : []),
+        ]}
         extraFilters={
           <>
             <Select

@@ -5,9 +5,9 @@ import {
   type ModerableDanmakuStatus,
   type ModerableReviewStatus,
 } from "@yozora/shared";
-import { Button } from "@yozora/ui/components/button";
-import { CheckCircle2, Eye, EyeOff, Trash2 } from "lucide-react";
+import { CheckCircle2, EyeOff, Trash2 } from "lucide-react";
 import type { AdminTableFeatures } from "@/components/DataTable";
+import { RowActionsMenu } from "@/components/RowActionsMenu";
 import { formatUserDisplay } from "../lib/moderation-utils";
 import { ModerationStatusBadge } from "./ModerationStatusBadge";
 
@@ -56,7 +56,9 @@ export function createStatusColumn<T extends { status: ModerableStatus }>(
     id: "status",
     header: "状态",
     cell: ({ row }) => (
-      <ModerationStatusBadge status={row.original.status} kind={kind} />
+      <div className="whitespace-nowrap">
+        <ModerationStatusBadge status={row.original.status} kind={kind} />
+      </div>
     ),
   };
 }
@@ -69,14 +71,14 @@ export function createCreatedAtColumn<T extends { createdAt: string }>(
     id: "createdAt",
     header,
     cell: ({ row }) => (
-      <span className="whitespace-nowrap font-mono text-xs text-muted-foreground">
+      <span className="whitespace-nowrap font-mono text-[13px] text-muted-foreground">
         {formatDateTime(row.original.createdAt)}
       </span>
     ),
   };
 }
 
-/** 复用行操作列（可选详情 + 隐藏/屏蔽/恢复 + 删除） */
+/** 复用行操作列（主操作按钮 +「⋯」菜单收口治理与删除） */
 export function createModerationActionsColumn<
   T extends { status: ModerableStatus },
 >(options: {
@@ -93,59 +95,58 @@ export function createModerationActionsColumn<
     cell: ({ row }) => {
       const item = row.original;
       const isRestricted = item.status === options.restrictStatus;
+      const toggleLabel = isRestricted ? "恢复" : options.restrictLabel;
+      const nextStatus = (
+        isRestricted ? "NORMAL" : options.restrictStatus
+      ) as T["status"];
+
+      if (options.onViewDetail) {
+        return (
+          <RowActionsMenu
+            primary={{
+              label: "详情",
+              onClick: () => options.onViewDetail?.(item),
+            }}
+            items={[
+              {
+                key: "toggle",
+                label: toggleLabel,
+                icon: isRestricted ? CheckCircle2 : EyeOff,
+                disabled: options.isBusy,
+                onClick: () => options.onToggleStatus(item, nextStatus),
+              },
+              {
+                key: "delete",
+                label: "删除",
+                icon: Trash2,
+                destructive: true,
+                separatorBefore: true,
+                disabled: options.isBusy,
+                onClick: () => options.onRequestDelete(item),
+              },
+            ]}
+          />
+        );
+      }
+
       return (
-        <div className="flex items-center justify-end gap-1">
-          {options.onViewDetail && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 px-2 text-xs"
-              onClick={() => options.onViewDetail?.(item)}
-            >
-              <Eye className="mr-1 size-3.5" />
-              详情
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-8 px-2 text-xs"
-            disabled={options.isBusy}
-            onClick={() =>
-              options.onToggleStatus(
-                item,
-                (isRestricted
-                  ? "NORMAL"
-                  : options.restrictStatus) as T["status"],
-              )
-            }
-          >
-            {isRestricted ? (
-              <>
-                <CheckCircle2 className="mr-1 size-3.5 text-emerald-600 dark:text-emerald-400" />
-                恢复
-              </>
-            ) : (
-              <>
-                <EyeOff className="mr-1 size-3.5 text-amber-600 dark:text-amber-400" />
-                {options.restrictLabel}
-              </>
-            )}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-8 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-            disabled={options.isBusy}
-            onClick={() => options.onRequestDelete(item)}
-          >
-            <Trash2 className="mr-1 size-3.5" />
-            删除
-          </Button>
-        </div>
+        <RowActionsMenu
+          primary={{
+            label: toggleLabel,
+            disabled: options.isBusy,
+            onClick: () => options.onToggleStatus(item, nextStatus),
+          }}
+          items={[
+            {
+              key: "delete",
+              label: "删除",
+              icon: Trash2,
+              destructive: true,
+              disabled: options.isBusy,
+              onClick: () => options.onRequestDelete(item),
+            },
+          ]}
+        />
       );
     },
   };
