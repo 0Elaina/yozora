@@ -4,11 +4,10 @@ import {
   formatDateTime,
   formatDuration,
 } from "@yozora/shared";
-import { Badge } from "@yozora/ui/components/badge";
-import { Button } from "@yozora/ui/components/button";
-import { Clapperboard, RotateCcw, Trash2 } from "lucide-react";
+import { RotateCcw, Trash2 } from "lucide-react";
 import { Link } from "react-router";
 import type { AdminTableFeatures } from "@/components/DataTable";
+import { RowActionsMenu } from "@/components/RowActionsMenu";
 import { EpisodeTypeBadge } from "@/features/episodes/components/EpisodeBadges";
 import { ActiveVideoBadge, VideoStatusBadge } from "./VideoStatusBadge";
 
@@ -38,13 +37,15 @@ export function createVideoColumns({
           <div className="min-w-56 space-y-1">
             <Link
               to={`/animes/${item.animeId}/episodes`}
-              className="block truncate text-sm font-medium text-foreground hover:text-primary hover:underline"
+              className="block truncate text-sm font-medium text-foreground transition-colors hover:text-primary"
             >
               {item.animeTitle}
             </Link>
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <EpisodeTypeBadge type={item.episodeType} />
-              <span className="font-mono">第 {item.episodeNumber} 集</span>
+              <span className="whitespace-nowrap font-mono">
+                第 {item.episodeNumber} 集
+              </span>
               {item.episodeTitle && (
                 <span className="truncate">{item.episodeTitle}</span>
               )}
@@ -60,7 +61,7 @@ export function createVideoColumns({
         const item = row.original;
         return (
           <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
               <VideoStatusBadge status={item.status} />
               {item.active && <ActiveVideoBadge />}
             </div>
@@ -82,35 +83,23 @@ export function createVideoColumns({
       cell: ({ row }) => {
         const item = row.original;
         return (
-          <div className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
-            <span>
-              {item.durationSeconds !== null
-                ? formatDuration(item.durationSeconds)
-                : "-"}
-            </span>
-            <Badge variant="secondary" className="font-mono text-[11px]">
-              #{item.attemptCount}
-            </Badge>
-          </div>
+          <span className="whitespace-nowrap font-mono text-[13px] text-muted-foreground">
+            {item.durationSeconds !== null
+              ? formatDuration(item.durationSeconds)
+              : "-"}{" "}
+            · #{item.attemptCount}
+          </span>
         );
       },
     },
     {
       accessorKey: "updatedAt",
       header: "更新时间",
-      cell: ({ row }) => {
-        const item = row.original;
-        return (
-          <div className="space-y-0.5 font-mono text-xs text-muted-foreground">
-            <p>{formatDateTime(item.updatedAt)}</p>
-            {item.finishedAt && (
-              <p className="text-[11px] opacity-80">
-                完成 {formatDateTime(item.finishedAt)}
-              </p>
-            )}
-          </div>
-        );
-      },
+      cell: ({ row }) => (
+        <span className="whitespace-nowrap font-mono text-[13px] text-muted-foreground">
+          {formatDateTime(row.original.updatedAt)}
+        </span>
+      ),
     },
     {
       id: "actions",
@@ -120,48 +109,40 @@ export function createVideoColumns({
         const canDelete = !item.active && item.status !== "PROCESSING";
 
         return (
-          <div className="flex items-center justify-end gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={isBusy}
-              onClick={() => onManageEpisode(item)}
-            >
-              <Clapperboard className="mr-1 size-3.5" />
-              管理版本
-            </Button>
-            {item.status === "FAILED" && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={isBusy}
-                onClick={() => onRetry(item)}
-              >
-                <RotateCcw className="mr-1 size-3.5" />
-                重试
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={!canDelete || isBusy}
-              title={
-                canDelete
+          <RowActionsMenu
+            primary={{
+              label: "版本",
+              disabled: isBusy,
+              onClick: () => onManageEpisode(item),
+            }}
+            items={[
+              ...(item.status === "FAILED"
+                ? [
+                    {
+                      key: "retry",
+                      label: "重新转码",
+                      icon: RotateCcw,
+                      disabled: isBusy,
+                      onClick: () => onRetry(item),
+                    },
+                  ]
+                : []),
+              {
+                key: "delete",
+                label: "废弃版本",
+                icon: Trash2,
+                destructive: true,
+                separatorBefore: item.status === "FAILED",
+                disabled: !canDelete || isBusy,
+                title: canDelete
                   ? undefined
                   : item.active
                     ? "当前生效视频请先在版本抽屉解绑后再废弃"
-                    : "转码中的视频不可直接废弃"
-              }
-              className="text-destructive hover:text-destructive"
-              onClick={() => onRequestDelete(item)}
-            >
-              <Trash2 className="mr-1 size-3.5" />
-              废弃
-            </Button>
-          </div>
+                    : "转码中的视频不可直接废弃",
+                onClick: () => onRequestDelete(item),
+              },
+            ]}
+          />
         );
       },
     },
