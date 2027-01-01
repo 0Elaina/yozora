@@ -4,7 +4,7 @@ import type {
   EpisodeWatchProgress,
 } from "@yozora/shared";
 import { useCallback, useEffect, useRef } from "react";
-import { webWatchApi } from "@/lib/client";
+import { webAuthStore, webWatchApi } from "@/lib/client";
 
 const HEARTBEAT_INTERVAL_MS = 15_000;
 const MIN_DELTA_SECONDS = 2;
@@ -17,18 +17,35 @@ export interface UseWatchProgressReporterOptions {
 }
 
 export interface WatchProgressReporter {
-  /** 播放中持续调用（内置 15 秒心跳节流，仅在产生有效进度后触发） */
+  /** 播放中持续调用（内置 15 秒心跳节流，仅在用户实际播放或跳转后生效） */
   reportTick: (currentTimeSeconds: number) => void;
   /** 暂停、拖拽、切集、播完或切后台时立即收尾上报 */
   flush: (
     currentTimeSeconds?: number,
     options?: { force?: boolean; markCompleted?: boolean },
   ) => void;
-  /** 标记用户已主动拖拽或播放，解锁收尾上报（避免未开播将原进度覆写为 0） */
+  /** 由真实播放或用户主动跳转触发，解锁本集进度上报 */
   markUserActivity: (currentTimeSeconds: number) => void;
 }
 
-/** 分集观看进度节流上报与收尾落库 Hook（同步回写 TanStack Query 缓存） */
+interface PendingReport {
+  seconds: number;
+  force: boolean;
+}
+
+function isMatchingActiveSession(
+  targetAccountId: string,
+  targetEpoch: number,
+): boolean {
+  const state = webAuthStore.getState();
+  return (
+    state.status === "authenticated" &&
+    state.account?.id === targetAccountId &&
+    state.sessionEpoch === targetEpoch
+  );
+}
+
+/** 分集观看进度节流上报与收尾落库 Hook（带会话纪元围栏、在途合并与时间戳防回退） */
 export function useWatchProgressReporter({
   episodeId,
   accountId,
@@ -37,23 +54,41 @@ export function useWatchProgressReporter({
 }: UseWatchProgressReporterOptions): WatchProgressReporter {
   const queryClient = useQueryClient();
 
+  const sessionEpochRef = useRef(webAuthStore.getState().sessionEpoch);
+  const activeEpisodeRef = useRef<string | undefined>(episodeId);
   const hasActivityRef = useRef(false);
   const latestSecondsRef = useRef(0);
-  const lastReportedSecondsRef = useRef<number | null>(null);
-  const lastReportAtRef = useRef(0);
+  const lastConfirmedSecondsRef = useRef<number | null>(null);
+  const lastAttemptAtRef = useRef(0);
   const inFlightRef = useRef(false);
+  const pendingRef = useRef<PendingReport | null>(null);
 
   const syncProgressCaches = useCallback(
-    (saved: EpisodeWatchProgress, targetAccountId: string) => {
+    (
+      saved: EpisodeWatchProgress,
+      targetAccountId: string,
+      targetEpoch: number,
+    ) => {
+      if (!isMatchingActiveSession(targetAccountId, targetEpoch)) return;
+
       queryClient.setQueryData<EpisodeWatchProgress | null>(
         ["web", "watch", "episode-progress", saved.episodeId, targetAccountId],
-        saved,
+        (prev) => {
+          if (prev && prev.watchedAt > saved.watchedAt) return prev;
+          return saved;
+        },
       );
 
       queryClient.setQueryData<EpisodeWatchProgress[]>(
         ["web", "watch", "progresses", saved.animeId, targetAccountId],
         (prev) => {
           if (!prev) return [saved];
+          const existing = prev.find(
+            (item) => item.episodeId === saved.episodeId,
+          );
+          if (existing && existing.watchedAt > saved.watchedAt) {
+            return prev;
+          }
           const rest = prev.filter(
             (item) => item.episodeId !== saved.episodeId,
           );
@@ -65,6 +100,12 @@ export function useWatchProgressReporter({
         ["web", "interaction", "overview", saved.animeId, targetAccountId],
         (prev) => {
           if (!prev) return prev;
+          if (
+            prev.lastWatched &&
+            prev.lastWatched.watchedAt > saved.watchedAt
+          ) {
+            return prev;
+          }
           return {
             ...prev,
             lastWatched: {
@@ -81,38 +122,68 @@ export function useWatchProgressReporter({
     [queryClient],
   );
 
-  const sendProgress = useCallback(
+  const dispatchProgress = useCallback(
     (
       targetEpisodeId: string,
       targetAccountId: string,
+      targetEpoch: number,
       seconds: number,
       force: boolean,
     ) => {
+      if (!isMatchingActiveSession(targetAccountId, targetEpoch)) return;
+
       const normalized = Math.max(0, Math.floor(seconds));
-      if (!force) {
-        if (inFlightRef.current) return;
-        if (
-          lastReportedSecondsRef.current !== null &&
-          normalized === lastReportedSecondsRef.current
-        ) {
-          return;
-        }
+      if (
+        !force &&
+        lastConfirmedSecondsRef.current !== null &&
+        normalized === lastConfirmedSecondsRef.current
+      ) {
+        return;
       }
 
-      lastReportedSecondsRef.current = normalized;
-      lastReportAtRef.current = Date.now();
+      if (inFlightRef.current) {
+        pendingRef.current = {
+          seconds: normalized,
+          force: force || Boolean(pendingRef.current?.force),
+        };
+        return;
+      }
+
+      lastAttemptAtRef.current = Date.now();
       inFlightRef.current = true;
 
       void webWatchApi
         .reportProgress(targetEpisodeId, normalized)
         .then((saved) => {
-          syncProgressCaches(saved, targetAccountId);
+          if (
+            activeEpisodeRef.current === targetEpisodeId &&
+            sessionEpochRef.current === targetEpoch
+          ) {
+            lastConfirmedSecondsRef.current = saved.progressSeconds;
+          }
+          syncProgressCaches(saved, targetAccountId, targetEpoch);
         })
         .catch(() => {
-          // 进度心跳失败静默忽略，等待下次心跳或收尾重试
+          // 心跳或收尾网络失败时不写入确认秒数，后续心跳或收尾会自动重试
         })
         .finally(() => {
           inFlightRef.current = false;
+          const queued = pendingRef.current;
+          pendingRef.current = null;
+          if (
+            queued &&
+            activeEpisodeRef.current === targetEpisodeId &&
+            sessionEpochRef.current === targetEpoch &&
+            isMatchingActiveSession(targetAccountId, targetEpoch)
+          ) {
+            dispatchProgress(
+              targetEpisodeId,
+              targetAccountId,
+              targetEpoch,
+              queued.seconds,
+              queued.force,
+            );
+          }
         });
     },
     [syncProgressCaches],
@@ -120,11 +191,8 @@ export function useWatchProgressReporter({
 
   const markUserActivity = useCallback((currentTimeSeconds: number) => {
     if (!Number.isFinite(currentTimeSeconds)) return;
-    const sec = Math.max(0, Math.floor(currentTimeSeconds));
-    latestSecondsRef.current = sec;
-    if (sec >= 1) {
-      hasActivityRef.current = true;
-    }
+    latestSecondsRef.current = Math.max(0, Math.floor(currentTimeSeconds));
+    hasActivityRef.current = true;
   }, []);
 
   const reportTick = useCallback(
@@ -134,23 +202,27 @@ export function useWatchProgressReporter({
 
       const sec = Math.max(0, Math.floor(currentTimeSeconds));
       latestSecondsRef.current = sec;
-      if (sec >= 1) {
-        hasActivityRef.current = true;
-      }
-      if (!hasActivityRef.current) return;
+      // 仅在真实播放或用户主动跳转开启活动标记后才心跳上报，避免自动恢复断点误写历史
+      if (!hasActivityRef.current || sec < 1) return;
 
       const now = Date.now();
-      const elapsed = now - lastReportAtRef.current;
+      const elapsed = now - lastAttemptAtRef.current;
       const delta =
-        lastReportedSecondsRef.current === null
+        lastConfirmedSecondsRef.current === null
           ? sec
-          : Math.abs(sec - lastReportedSecondsRef.current);
+          : Math.abs(sec - lastConfirmedSecondsRef.current);
 
       if (elapsed >= HEARTBEAT_INTERVAL_MS && delta >= MIN_DELTA_SECONDS) {
-        sendProgress(episodeId, accountId, sec, false);
+        dispatchProgress(
+          episodeId,
+          accountId,
+          sessionEpochRef.current,
+          sec,
+          false,
+        );
       }
     },
-    [accountId, enabled, episodeId, sendProgress],
+    [accountId, dispatchProgress, enabled, episodeId],
   );
 
   const flush = useCallback(
@@ -175,14 +247,15 @@ export function useWatchProgressReporter({
       }
       if (!hasActivityRef.current) return;
 
-      sendProgress(
+      dispatchProgress(
         episodeId,
         accountId,
+        sessionEpochRef.current,
         targetSeconds,
         Boolean(options?.force || options?.markCompleted),
       );
     },
-    [accountId, durationSeconds, enabled, episodeId, sendProgress],
+    [accountId, dispatchProgress, durationSeconds, enabled, episodeId],
   );
 
   // 页面切后台或关闭前兜底上报一次当前进度
@@ -206,11 +279,15 @@ export function useWatchProgressReporter({
     };
   }, [accountId, enabled, episodeId, flush]);
 
-  // 切换分集或卸载组件时，先对上一分集做一次收尾上报，再重置追踪状态
+  // 切换分集或卸载组件时，先核验会话归属再对上一分集做收尾上报，跨账号切换直接丢弃旧进度
   useEffect(() => {
     const capturedEpisodeId = episodeId;
     const capturedAccountId = accountId;
     const capturedEnabled = enabled;
+    const capturedEpoch = webAuthStore.getState().sessionEpoch;
+
+    sessionEpochRef.current = capturedEpoch;
+    activeEpisodeRef.current = capturedEpisodeId;
 
     return () => {
       if (
@@ -218,23 +295,27 @@ export function useWatchProgressReporter({
         capturedEpisodeId &&
         capturedAccountId &&
         hasActivityRef.current &&
-        latestSecondsRef.current !== lastReportedSecondsRef.current
+        latestSecondsRef.current !== lastConfirmedSecondsRef.current &&
+        isMatchingActiveSession(capturedAccountId, capturedEpoch)
       ) {
-        sendProgress(
-          capturedEpisodeId,
-          capturedAccountId,
-          latestSecondsRef.current,
-          true,
-        );
+        // 切集清理直接发收尾请求，不阻塞下一集的 inFlight 状态
+        const finalSeconds = Math.max(0, Math.floor(latestSecondsRef.current));
+        void webWatchApi
+          .reportProgress(capturedEpisodeId, finalSeconds)
+          .then((saved) => {
+            syncProgressCaches(saved, capturedAccountId, capturedEpoch);
+          })
+          .catch(() => {});
       }
 
       hasActivityRef.current = false;
       latestSecondsRef.current = 0;
-      lastReportedSecondsRef.current = null;
-      lastReportAtRef.current = 0;
+      lastConfirmedSecondsRef.current = null;
+      lastAttemptAtRef.current = 0;
       inFlightRef.current = false;
+      pendingRef.current = null;
     };
-  }, [accountId, enabled, episodeId, sendProgress]);
+  }, [accountId, enabled, episodeId, syncProgressCaches]);
 
   return {
     reportTick,

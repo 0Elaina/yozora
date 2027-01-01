@@ -10,6 +10,7 @@ import { Button } from "@yozora/ui/components/button";
 import { useTheme } from "@yozora/ui/components/theme-provider";
 import Artplayer from "artplayer";
 import artplayerPluginDanmuku, {
+  type Option as DanmukuOption,
   type Result as DanmukuPluginResult,
 } from "artplayer-plugin-danmuku";
 import artplayerPluginHlsControl from "artplayer-plugin-hls-control";
@@ -43,6 +44,8 @@ export interface YozoraVideoPlayerProps {
   danmakus: readonly PublicDanmakuItem[];
   isAuthenticated: boolean;
   initialResumeSeconds: number | null;
+  autoPlay?: boolean;
+  onPlayStart?: () => void;
   onTimeTick?: (currentTimeSeconds: number) => void;
   onActivity?: (currentTimeSeconds: number) => void;
   onPause?: (currentTimeSeconds: number) => void;
@@ -56,6 +59,21 @@ interface HlsLevelLike {
   name?: string;
 }
 
+function buildDanmakuSignatures(list: readonly PublicDanmakuItem[]): string[] {
+  return list.map((item) => `${item.id}:${item.mine ? 1 : 0}`);
+}
+
+function isSameStringList(
+  left: readonly string[],
+  right: readonly string[],
+): boolean {
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) {
+    if (left[i] !== right[i]) return false;
+  }
+  return true;
+}
+
 /** 基于 ArtPlayer + hls.js + 弹幕与多清晰度插件的影院级分集播放器 */
 export const YozoraVideoPlayer = forwardRef<
   YozoraVideoPlayerHandle,
@@ -67,6 +85,8 @@ export const YozoraVideoPlayer = forwardRef<
     danmakus,
     isAuthenticated,
     initialResumeSeconds,
+    autoPlay = false,
+    onPlayStart,
     onTimeTick,
     onActivity,
     onPause,
@@ -87,6 +107,7 @@ export const YozoraVideoPlayer = forwardRef<
 
   // 保存最新回调与配置引用，避免主题/登录/列表更新触发播放器实例重建
   const callbacksRef = useRef({
+    onPlayStart,
     onTimeTick,
     onActivity,
     onPause,
@@ -95,6 +116,7 @@ export const YozoraVideoPlayer = forwardRef<
     onDanmakuSent,
   });
   callbacksRef.current = {
+    onPlayStart,
     onTimeTick,
     onActivity,
     onPause,
@@ -109,6 +131,9 @@ export const YozoraVideoPlayer = forwardRef<
   const resolvedThemeRef = useRef(resolvedTheme);
   resolvedThemeRef.current = resolvedTheme;
 
+  const autoPlayRef = useRef(autoPlay);
+  autoPlayRef.current = autoPlay;
+
   const danmakusRef = useRef(danmakus);
   danmakusRef.current = danmakus;
 
@@ -120,13 +145,31 @@ export const YozoraVideoPlayer = forwardRef<
 
   const isReadyRef = useRef(false);
   const appliedResumeRef = useRef(false);
-  const isProgrammaticSeekRef = useRef(false);
   const pendingResumeRef = useRef<number | null>(initialResumeSeconds);
   const userInteractedBeforeResumeRef = useRef(false);
-  const loadedDanmakuIdsRef = useRef<Set<string>>(new Set());
-  const locallyEmittedIdsRef = useRef<Set<string>>(new Set());
+  const lastSyncedSignaturesRef = useRef<string[]>([]);
+  const pendingLocalEmittedIdRef = useRef<string | null>(null);
 
   pendingResumeRef.current = initialResumeSeconds;
+
+  const applyInitialResumeIfNeeded = useRef(() => {
+    const art = artRef.current;
+    if (
+      !art ||
+      !isReadyRef.current ||
+      appliedResumeRef.current ||
+      userInteractedBeforeResumeRef.current
+    ) {
+      return;
+    }
+    const resumeSec = pendingResumeRef.current;
+    if (resumeSec !== null && resumeSec > 0) {
+      appliedResumeRef.current = true;
+      // Artplayer 的 currentTime 赋值仅更新媒体位置、不触发 seek，且 reportTick 不会自行激活上报
+      art.currentTime = resumeSec;
+      art.notice.show = `已跳转至上次观看进度 ${formatDuration(resumeSec)}`;
+    }
+  });
 
   useImperativeHandle(
     ref,
@@ -150,12 +193,16 @@ export const YozoraVideoPlayer = forwardRef<
     const mountEl = danmakuMountRef.current;
     if (!container || !mountEl) return;
 
+    // 切集复用组件时先清理外部弹幕挂载容器，避免残留旧控件
+    mountEl.replaceChildren();
     setFatalError(null);
     isReadyRef.current = false;
     appliedResumeRef.current = false;
     userInteractedBeforeResumeRef.current = false;
-    loadedDanmakuIdsRef.current = new Set(danmakusRef.current.map((d) => d.id));
-    locallyEmittedIdsRef.current = new Set();
+    lastSyncedSignaturesRef.current = buildDanmakuSignatures(
+      danmakusRef.current,
+    );
+    pendingLocalEmittedIdRef.current = null;
 
     const episodeId = playSource.episodeId;
     const hlsSupported = Hls.isSupported();
@@ -203,11 +250,12 @@ export const YozoraVideoPlayer = forwardRef<
             color: normalizeDanmakuColor(danmu.color),
             content: validation.text,
           });
-          callbacksRef.current.onDanmakuSent?.(episodeId, created);
           if (!art || art.isDestroy || artRef.current !== art) {
+            callbacksRef.current.onDanmakuSent?.(episodeId, created);
             return false;
           }
-          locallyEmittedIdsRef.current.add(created.id);
+          pendingLocalEmittedIdRef.current = created.id;
+          callbacksRef.current.onDanmakuSent?.(episodeId, created);
           return true;
         } catch (error) {
           toast.error(getErrorMessage(error));
@@ -262,6 +310,11 @@ export const YozoraVideoPlayer = forwardRef<
       plugins,
       customType: {
         m3u8(video, url, instance) {
+          // Artplayer 会延迟一帧触发 customType，StrictMode 下若实例已销毁则直接跳过以防泄漏 HLS
+          if (instance.isDestroy || artRef.current !== instance) {
+            return;
+          }
+
           const prevHls = instance.hls as Hls | undefined;
           if (prevHls) {
             prevHls.destroy();
@@ -305,37 +358,23 @@ export const YozoraVideoPlayer = forwardRef<
       (art.plugins.artplayerPluginDanmuku as DanmukuPluginResult | undefined) ??
       null;
 
-    const tryApplyInitialResume = () => {
-      if (
-        appliedResumeRef.current ||
-        userInteractedBeforeResumeRef.current ||
-        !isReadyRef.current
-      ) {
-        return;
-      }
-      const resumeSec = pendingResumeRef.current;
-      if (resumeSec !== null && resumeSec > 0) {
-        appliedResumeRef.current = true;
-        isProgrammaticSeekRef.current = true;
-        art.currentTime = resumeSec;
-        art.notice.show = `已跳转至上次观看进度 ${formatDuration(resumeSec)}`;
-        window.setTimeout(() => {
-          isProgrammaticSeekRef.current = false;
-        }, 300);
-      }
-    };
-
     art.on("ready", () => {
       isReadyRef.current = true;
-      tryApplyInitialResume();
+      applyInitialResumeIfNeeded.current();
+      if (autoPlayRef.current) {
+        void art.play().catch(() => {
+          // 浏览器策略禁止自动播放时保持就绪态，由用户手动点击播放
+        });
+      }
     });
 
     art.on("video:play", () => {
+      callbacksRef.current.onPlayStart?.();
       callbacksRef.current.onActivity?.(art.currentTime);
     });
 
     art.on("video:timeupdate", () => {
-      if (art.currentTime >= 3) {
+      if (art.playing && art.currentTime >= 3) {
         userInteractedBeforeResumeRef.current = true;
       }
       callbacksRef.current.onTimeTick?.(art.currentTime);
@@ -346,10 +385,6 @@ export const YozoraVideoPlayer = forwardRef<
     });
 
     art.on("seek", (targetTime) => {
-      if (isProgrammaticSeekRef.current) {
-        isProgrammaticSeekRef.current = false;
-        return;
-      }
       userInteractedBeforeResumeRef.current = true;
       callbacksRef.current.onActivity?.(targetTime);
       callbacksRef.current.onSeeked?.(targetTime);
@@ -364,71 +399,58 @@ export const YozoraVideoPlayer = forwardRef<
       danmukuPluginRef.current = null;
       isReadyRef.current = false;
       art.destroy(false);
+      mountEl.replaceChildren();
     };
   }, [playSource.episodeId, playSource.masterPlaylistUrl]);
 
-  // 断点接口晚于视频 ready 返回时补执行一次自动定位
+  // 断点接口晚于视频 ready 返回时复用同一恢复入口补执行一次定位
   useEffect(() => {
-    const art = artRef.current;
-    if (
-      !art ||
-      !isReadyRef.current ||
-      appliedResumeRef.current ||
-      userInteractedBeforeResumeRef.current
-    ) {
-      return;
-    }
     if (initialResumeSeconds !== null && initialResumeSeconds > 0) {
-      appliedResumeRef.current = true;
-      isProgrammaticSeekRef.current = true;
-      art.currentTime = initialResumeSeconds;
-      art.notice.show = `已跳转至上次观看进度 ${formatDuration(initialResumeSeconds)}`;
-      window.setTimeout(() => {
-        isProgrammaticSeekRef.current = false;
-      }, 300);
+      applyInitialResumeIfNeeded.current();
     }
   }, [initialResumeSeconds]);
 
-  // 主题或登录态变更时无损同步弹幕插件配置，不中断视频播放
+  // 仅向插件传入原始变更键，避免展开 plugin.option 时序列化 mount DOM 节点触发循环引用异常
   useEffect(() => {
     const plugin = danmukuPluginRef.current;
     if (!plugin) return;
     plugin.config({
-      ...plugin.option,
       emitter: isAuthenticated,
       theme: resolvedTheme,
-    });
+    } as DanmukuOption);
   }, [isAuthenticated, resolvedTheme]);
 
-  // 同步外部弹幕池变更（初始加载、账号切换、删除本人弹幕），本地刚发送的弹幕跳过全量重载以防清屏
+  // 按最新查询结果全量替换弹幕池（config({ danmuku }) + 无参 load() 才会清空旧队列）
   useEffect(() => {
     const plugin = danmukuPluginRef.current;
     if (!plugin) return;
 
-    const prevIds = loadedDanmakuIdsRef.current;
-    const nextIds = new Set(danmakus.map((item) => item.id));
-
-    let hasRemoved = false;
-    for (const id of prevIds) {
-      if (!nextIds.has(id)) {
-        hasRemoved = true;
-        break;
-      }
+    const prevSignatures = lastSyncedSignaturesRef.current;
+    const nextSignatures = buildDanmakuSignatures(danmakus);
+    if (isSameStringList(prevSignatures, nextSignatures)) {
+      return;
     }
 
-    let hasExternalAddition = false;
-    for (const id of nextIds) {
-      if (!prevIds.has(id) && !locallyEmittedIdsRef.current.has(id)) {
-        hasExternalAddition = true;
-        break;
-      }
+    const pendingLocalId = pendingLocalEmittedIdRef.current;
+    pendingLocalEmittedIdRef.current = null;
+    lastSyncedSignaturesRef.current = nextSignatures;
+
+    // 仅新增刚刚由 beforeEmit 在画布飘出的单条本地弹幕时跳过全量清屏重载
+    if (
+      pendingLocalId &&
+      nextSignatures.length === prevSignatures.length + 1 &&
+      isSameStringList(
+        prevSignatures,
+        nextSignatures.filter((sig) => !sig.startsWith(`${pendingLocalId}:`)),
+      )
+    ) {
+      return;
     }
 
-    loadedDanmakuIdsRef.current = nextIds;
-
-    if (hasRemoved || hasExternalAddition) {
-      void plugin.load(danmakus.map(toArtDanmu));
-    }
+    plugin.config({
+      danmuku: danmakus.map(toArtDanmu),
+    } as DanmukuOption);
+    void plugin.load();
   }, [danmakus]);
 
   const loginHref = `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`;

@@ -25,7 +25,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router";
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router";
 import { toast } from "sonner";
 import {
   PageReveal,
@@ -75,6 +81,9 @@ export function WatchPage() {
     episodeId: string;
   }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const shouldAutoPlay =
+    (location.state as { autoPlay?: boolean } | null)?.autoPlay === true;
 
   const authStatus = useWebAuth((state) => state.status);
   const accountId = useWebAuth((state) => state.account?.id ?? null);
@@ -85,24 +94,31 @@ export function WatchPage() {
   const [autoNext, setAutoNext] = useState<boolean>(readAutoNextPreference);
   const [sideTab, setSideTab] = useState<"episodes" | "danmaku">("episodes");
 
-  const handleAutoNextChange = useCallback((enabled: boolean) => {
-    setAutoNext(enabled);
-    writeAutoNextPreference(enabled);
-  }, []);
-
-  // 切集或卸载时取消尚未触发的自动连播定时跳转
-  useEffect(() => {
-    if (episodeId && autoNextTimerRef.current !== null) {
+  const cancelAutoNextTimer = useCallback(() => {
+    if (autoNextTimerRef.current !== null) {
       window.clearTimeout(autoNextTimerRef.current);
       autoNextTimerRef.current = null;
     }
-    return () => {
-      if (autoNextTimerRef.current !== null) {
-        window.clearTimeout(autoNextTimerRef.current);
-        autoNextTimerRef.current = null;
+  }, []);
+
+  const handleAutoNextChange = useCallback(
+    (enabled: boolean) => {
+      setAutoNext(enabled);
+      writeAutoNextPreference(enabled);
+      if (!enabled) {
+        cancelAutoNextTimer();
       }
-    };
-  }, [episodeId]);
+    },
+    [cancelAutoNextTimer],
+  );
+
+  // 切集或卸载时取消尚未触发的自动连播定时跳转
+  useEffect(() => {
+    if (episodeId) {
+      cancelAutoNextTimer();
+    }
+    return cancelAutoNextTimer;
+  }, [cancelAutoNextTimer, episodeId]);
 
   const animeQuery = useQuery({
     queryKey: ["web", "anime", "detail", animeId],
@@ -206,16 +222,16 @@ export function WatchPage() {
       if (autoNext && animeId && adjacent.next) {
         const nextEp = adjacent.next;
         toast.info(`即将自动连播 ${formatEpisodeLabel(nextEp)}`);
-        if (autoNextTimerRef.current !== null) {
-          window.clearTimeout(autoNextTimerRef.current);
-        }
+        cancelAutoNextTimer();
         autoNextTimerRef.current = window.setTimeout(() => {
           autoNextTimerRef.current = null;
-          navigate(`/animes/${animeId}/watch/${nextEp.id}`);
+          navigate(`/animes/${animeId}/watch/${nextEp.id}`, {
+            state: { autoPlay: true },
+          });
         }, AUTO_NEXT_DELAY_MS);
       }
     },
-    [adjacent.next, animeId, autoNext, navigate, reporter],
+    [adjacent.next, animeId, autoNext, cancelAutoNextTimer, navigate, reporter],
   );
 
   if (!animeId || !episodeId) {
@@ -415,6 +431,8 @@ export function WatchPage() {
                 danmakus={danmakus}
                 isAuthenticated={isAuthenticated}
                 initialResumeSeconds={initialResumeSeconds}
+                autoPlay={shouldAutoPlay}
+                onPlayStart={cancelAutoNextTimer}
                 onTimeTick={reporter.reportTick}
                 onActivity={reporter.markUserActivity}
                 onPause={handlePause}
