@@ -64,7 +64,7 @@ export function DanmakusPage() {
       }),
   });
 
-  const items = danmakusQuery.data?.items ?? [];
+  const items = danmakusQuery.isError ? [] : (danmakusQuery.data?.items ?? []);
   const actions = useModerationActions({
     queryKeyPrefix: ["admin", "danmakus"],
     items,

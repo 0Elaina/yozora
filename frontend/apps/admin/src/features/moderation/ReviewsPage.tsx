@@ -78,7 +78,7 @@ export function ReviewsPage() {
       }),
   });
 
-  const items = reviewsQuery.data?.items ?? [];
+  const items = reviewsQuery.isError ? [] : (reviewsQuery.data?.items ?? []);
   const detailReview = useMemo(
     () =>
       detailReviewId

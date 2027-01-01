@@ -85,7 +85,7 @@ export function CommentsPage() {
       }),
   });
 
-  const items = commentsQuery.data?.items ?? [];
+  const items = commentsQuery.isError ? [] : (commentsQuery.data?.items ?? []);
   const detailComment = useMemo(
     () =>
       detailCommentId
