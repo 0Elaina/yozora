@@ -75,11 +75,22 @@ export function DanmakusPage() {
   const dateTo = parseIsoDateParam(searchParams.get("dateTo"));
 
   const [keywordInput, setKeywordInput] = useState(keyword);
-  const [animeLabelHint, setAnimeLabelHint] = useState<string | null>(null);
-  const [userLabelHint, setUserLabelHint] = useState<string | null>(null);
+  const [animeLabelHint, setAnimeLabelHint] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
+  const [userLabelHint, setUserLabelHint] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [pendingConfirm, setPendingConfirm] =
     useState<PendingConfirmAction | null>(null);
+
+  const matchedAnimeLabel =
+    animeId && animeLabelHint?.id === animeId ? animeLabelHint.label : null;
+  const matchedUserLabel =
+    userId && userLabelHint?.id === userId ? userLabelHint.label : null;
 
   useEffect(() => {
     setKeywordInput(keyword);
@@ -296,11 +307,15 @@ export function DanmakusPage() {
       createDanmakuColumns({
         isBusy,
         onFilterAnime(nextAnimeId, nextTitle) {
-          setAnimeLabelHint(nextTitle);
+          setAnimeLabelHint(
+            nextTitle ? { id: nextAnimeId, label: nextTitle } : null,
+          );
           updateQuery({ animeId: nextAnimeId, episodeId: null, page: 1 });
         },
         onFilterEpisode(nextAnimeId, nextTitle, nextEpisodeId) {
-          setAnimeLabelHint(nextTitle);
+          setAnimeLabelHint(
+            nextTitle ? { id: nextAnimeId, label: nextTitle } : null,
+          );
           updateQuery({
             animeId: nextAnimeId,
             episodeId: nextEpisodeId,
@@ -308,7 +323,7 @@ export function DanmakusPage() {
           });
         },
         onFilterUser(nextUserId, label) {
-          setUserLabelHint(label);
+          setUserLabelHint({ id: nextUserId, label });
           updateQuery({ userId: nextUserId, page: 1 });
         },
         onToggleStatus(item, targetStatus) {
@@ -340,7 +355,7 @@ export function DanmakusPage() {
     if (animeId) {
       chips.push({
         key: "anime",
-        label: `番剧：${animeLabelHint || `#${animeId}`}`,
+        label: `番剧：${matchedAnimeLabel || `#${animeId}`}`,
         onRemove: () => {
           setAnimeLabelHint(null);
           updateQuery({ animeId: null, episodeId: null, page: 1 });
@@ -357,7 +372,7 @@ export function DanmakusPage() {
     if (userId) {
       chips.push({
         key: "user",
-        label: `用户：${userLabelHint || `#${userId}`}`,
+        label: `用户：${matchedUserLabel || `#${userId}`}`,
         onRemove: () => {
           setUserLabelHint(null);
           updateQuery({ userId: null, page: 1 });
@@ -374,15 +389,15 @@ export function DanmakusPage() {
     return chips;
   }, [
     animeId,
-    animeLabelHint,
     dateFrom,
     dateTo,
     episodeId,
     keyword,
+    matchedAnimeLabel,
+    matchedUserLabel,
     status,
     updateQuery,
     userId,
-    userLabelHint,
   ]);
 
   const confirmDialogMeta = useMemo(() => {
@@ -494,9 +509,13 @@ export function DanmakusPage() {
 
           <AnimeCombobox
             value={animeId}
-            selectedLabel={animeLabelHint}
+            selectedLabel={matchedAnimeLabel}
             onChange={(nextAnimeId, nextLabel) => {
-              setAnimeLabelHint(nextLabel ?? null);
+              setAnimeLabelHint(
+                nextAnimeId && nextLabel
+                  ? { id: nextAnimeId, label: nextLabel }
+                  : null,
+              );
               updateQuery({ animeId: nextAnimeId, episodeId: null, page: 1 });
             }}
             className="w-56"
@@ -515,9 +534,13 @@ export function DanmakusPage() {
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-border/60 pt-3">
           <UserCombobox
             value={userId}
-            selectedLabel={userLabelHint}
+            selectedLabel={matchedUserLabel}
             onChange={(nextUserId, nextLabel) => {
-              setUserLabelHint(nextLabel ?? null);
+              setUserLabelHint(
+                nextUserId && nextLabel
+                  ? { id: nextUserId, label: nextLabel }
+                  : null,
+              );
               updateQuery({ userId: nextUserId, page: 1 });
             }}
             className="w-56"
