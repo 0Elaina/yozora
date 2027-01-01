@@ -47,65 +47,68 @@ export function EpisodeVideoVersionCard({
     version.status === "FAILED" && !hasProcessingVideo && !isUploading;
   const canDelete = !version.active && version.status !== "PROCESSING";
 
+  const specParts = [
+    version.sourceWidth && version.sourceHeight
+      ? `${version.sourceWidth}×${version.sourceHeight}`
+      : null,
+    version.durationSeconds !== null
+      ? formatDuration(version.durationSeconds)
+      : null,
+    `第 ${version.attemptCount} 次尝试`,
+  ].filter(Boolean);
+
+  const timeLabel = version.finishedAt
+    ? `完成于 ${formatDateTime(version.finishedAt)}`
+    : `创建于 ${formatDateTime(version.createdAt)}`;
+
   return (
-    <div className="space-y-3 rounded-xl border border-border/75 bg-card/80 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+    <div className="space-y-3.5 rounded-2xl border border-border/75 bg-card p-4 shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <VideoStatusBadge status={version.status} />
           {version.active && <ActiveVideoBadge />}
-          <Badge variant="secondary" className="font-mono text-[11px]">
-            第 {version.attemptCount} 次尝试
-          </Badge>
-          {version.sourceWidth && version.sourceHeight && (
-            <Badge variant="outline" className="font-mono text-[11px]">
-              {version.sourceWidth}×{version.sourceHeight}
-            </Badge>
-          )}
-          {version.durationSeconds !== null && (
-            <Badge variant="outline" className="font-mono text-[11px]">
-              {formatDuration(version.durationSeconds)}
-            </Badge>
-          )}
         </div>
 
-        <span className="font-mono text-[11px] text-muted-foreground">
-          #{version.id}
+        <span
+          title={`版本 ID: ${version.id}`}
+          className="font-mono text-[13px] text-muted-foreground"
+        >
+          {specParts.join(" · ")}
         </span>
       </div>
 
       {version.variants.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-muted-foreground">清晰度档位:</span>
-          {version.variants.map((variant) => (
-            <Badge
-              key={variant.label}
-              variant="secondary"
-              className="font-mono text-[11px]"
-              title={`${variant.width}×${variant.height} · 视频 ${variant.videoBitrateKbps}kbps / 音频 ${variant.audioBitrateKbps}kbps`}
-            >
-              {variant.label}
-            </Badge>
-          ))}
+        <div className="flex flex-wrap items-center gap-2 text-[13px]">
+          <span className="text-muted-foreground">清晰度</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {version.variants.map((variant) => (
+              <Badge
+                key={variant.label}
+                variant="secondary"
+                className="font-mono text-xs"
+                title={`${variant.width}×${variant.height} · 视频 ${variant.videoBitrateKbps}kbps / 音频 ${variant.audioBitrateKbps}kbps`}
+              >
+                {variant.label}
+              </Badge>
+            ))}
+          </div>
         </div>
       )}
 
       {version.status === "FAILED" && version.errorMessage && (
         <Alert variant="destructive" className="py-2.5">
           <AlertCircle className="size-4" />
-          <AlertDescription className="text-xs break-all">
+          <AlertDescription className="text-[13px] break-all">
             {version.errorMessage}
           </AlertDescription>
         </Alert>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono">
-          <span>创建: {formatDateTime(version.createdAt)}</span>
-          {version.finishedAt && (
-            <span>完成: {formatDateTime(version.finishedAt)}</span>
-          )}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/55 pt-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-muted-foreground">
+          <span>{timeLabel}</span>
           {version.replacedAt && !version.active && (
-            <span>替换: {formatDateTime(version.replacedAt)}</span>
+            <span>替换于 {formatDateTime(version.replacedAt)}</span>
           )}
         </div>
 
@@ -115,11 +118,11 @@ export function EpisodeVideoVersionCard({
               type="button"
               variant="outline"
               size="sm"
-              className="h-7 px-2.5 text-xs"
+              className="h-8 px-3 text-[13px]"
               disabled={mutating}
               onClick={() => onPreview(version)}
             >
-              <Play className="mr-1 size-3" />
+              <Play className="mr-1.5 size-3.5" />
               预览
             </Button>
           )}
@@ -129,11 +132,11 @@ export function EpisodeVideoVersionCard({
               type="button"
               variant="outline"
               size="sm"
-              className="h-7 px-2.5 text-xs"
+              className="h-8 px-3 text-[13px]"
               disabled={mutating}
               onClick={() => onActivate(version)}
             >
-              <CheckCircle2 className="mr-1 size-3" />
+              <CheckCircle2 className="mr-1.5 size-3.5" />
               设为生效
             </Button>
           )}
@@ -143,11 +146,11 @@ export function EpisodeVideoVersionCard({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-7 px-2.5 text-xs text-muted-foreground"
+              className="h-8 px-2.5 text-[13px] text-muted-foreground hover:text-foreground"
               disabled={mutating}
               onClick={onClearActive}
             >
-              <Unlink className="mr-1 size-3" />
+              <Unlink className="mr-1.5 size-3.5" />
               解绑生效源
             </Button>
           )}
@@ -157,7 +160,7 @@ export function EpisodeVideoVersionCard({
               type="button"
               variant="outline"
               size="sm"
-              className="h-7 px-2.5 text-xs"
+              className="h-8 px-3 text-[13px]"
               disabled={mutating || !canRetry}
               title={
                 canRetry
@@ -168,7 +171,7 @@ export function EpisodeVideoVersionCard({
               }
               onClick={() => onRetry(version)}
             >
-              <RotateCcw className="mr-1 size-3" />
+              <RotateCcw className="mr-1.5 size-3.5" />
               重新转码
             </Button>
           )}
@@ -178,11 +181,11 @@ export function EpisodeVideoVersionCard({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-7 px-2.5 text-xs text-destructive hover:text-destructive"
+              className="h-8 px-2.5 text-[13px] text-destructive hover:bg-destructive/10 hover:text-destructive"
               disabled={mutating}
               onClick={() => onDelete(version)}
             >
-              <Trash2 className="mr-1 size-3" />
+              <Trash2 className="mr-1.5 size-3.5" />
               废弃
             </Button>
           )}

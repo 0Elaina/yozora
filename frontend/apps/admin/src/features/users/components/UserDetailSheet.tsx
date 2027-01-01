@@ -21,6 +21,7 @@ import {
   Sheet,
   SheetContent,
   SheetDescription,
+  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@yozora/ui/components/sheet";
@@ -120,8 +121,8 @@ export function UserDetailSheet({
 
           {user && (
             <>
-              <div className="flex items-center gap-3.5">
-                <Avatar className="size-14">
+              <div className="flex items-center gap-4">
+                <Avatar className="size-14 ring-1 ring-border/70">
                   <AvatarImage
                     src={user.avatarUrl ?? undefined}
                     alt={user.nickname}
@@ -131,59 +132,30 @@ export function UserDetailSheet({
                   </AvatarFallback>
                 </Avatar>
                 <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <p className="truncate text-base font-semibold">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="truncate text-base font-semibold text-foreground">
                       {user.nickname}
                     </p>
                     <UserStatusBadge status={user.status} />
                   </div>
-                  <p className="truncate font-mono text-xs text-muted-foreground">
+                  <p className="truncate font-mono text-[13px] text-muted-foreground">
                     @{user.username}
                   </p>
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2">
-                {user.status !== "BANNED" && (
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    size="sm"
-                    disabled={mutating}
-                    onClick={() =>
-                      onRequestStatusChange(user.id, user.nickname, "BANNED")
-                    }
-                  >
-                    <Ban className="mr-1.5 size-4" />
-                    封禁账号
-                  </Button>
-                )}
-                {user.status !== "ACTIVE" && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={mutating}
-                    onClick={() =>
-                      onRequestStatusChange(user.id, user.nickname, "ACTIVE")
-                    }
-                  >
-                    <CheckCircle2 className="mr-1.5 size-4" />
-                    恢复正常
-                  </Button>
-                )}
-              </div>
-
               <Separator />
 
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
+              <dl className="grid grid-cols-2 gap-x-5 gap-y-4 text-sm">
                 <div className="col-span-2">
                   <dt className="text-xs text-muted-foreground">用户 ID</dt>
-                  <dd className="mt-1 font-mono text-xs">{user.id}</dd>
+                  <dd className="mt-1 font-mono text-[13px] text-foreground">
+                    {user.id}
+                  </dd>
                 </div>
                 <div className="col-span-2">
                   <dt className="text-xs text-muted-foreground">绑定邮箱</dt>
-                  <dd className="mt-1 font-mono text-xs">
+                  <dd className="mt-1 font-mono text-[13px] text-foreground">
                     {user.email ?? "未绑定"}
                   </dd>
                 </div>
@@ -204,7 +176,7 @@ export function UserDetailSheet({
                         </Badge>
                       ))
                     ) : (
-                      <span className="text-xs text-muted-foreground">
+                      <span className="text-sm text-muted-foreground">
                         未绑定
                       </span>
                     )}
@@ -216,23 +188,25 @@ export function UserDetailSheet({
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">生日</dt>
-                  <dd className="mt-1">{formatDate(user.birthday)}</dd>
+                  <dd className="mt-1 font-mono text-[13px]">
+                    {formatDate(user.birthday)}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">最近登录</dt>
-                  <dd className="mt-1 font-mono text-xs">
+                  <dd className="mt-1 font-mono text-[13px]">
                     {formatDateTime(user.lastLoginAt)}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">注册时间</dt>
-                  <dd className="mt-1 font-mono text-xs">
+                  <dd className="mt-1 font-mono text-[13px]">
                     {formatDateTime(user.createdAt)}
                   </dd>
                 </div>
                 <div className="col-span-2">
                   <dt className="text-xs text-muted-foreground">个人简介</dt>
-                  <dd className="mt-1 whitespace-pre-wrap text-foreground/90">
+                  <dd className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
                     {user.bio || "未填写"}
                   </dd>
                 </div>
@@ -249,7 +223,7 @@ export function UserDetailSheet({
                     asChild
                     variant="outline"
                     size="sm"
-                    className="h-9 justify-center text-xs"
+                    className="h-9 justify-center text-[13px]"
                   >
                     <Link to={`/danmakus?userId=${user.id}`} onClick={onClose}>
                       <MessagesSquare className="mr-1.5 size-3.5" />
@@ -260,7 +234,7 @@ export function UserDetailSheet({
                     asChild
                     variant="outline"
                     size="sm"
-                    className="h-9 justify-center text-xs"
+                    className="h-9 justify-center text-[13px]"
                   >
                     <Link to={`/reviews?userId=${user.id}`} onClick={onClose}>
                       <Star className="mr-1.5 size-3.5" />
@@ -271,7 +245,7 @@ export function UserDetailSheet({
                     asChild
                     variant="outline"
                     size="sm"
-                    className="h-9 justify-center text-xs"
+                    className="h-9 justify-center text-[13px]"
                   >
                     <Link to={`/comments?userId=${user.id}`} onClick={onClose}>
                       <MessageSquareMore className="mr-1.5 size-3.5" />
@@ -283,6 +257,41 @@ export function UserDetailSheet({
             </>
           )}
         </div>
+
+        {user && (
+          <SheetFooter className="flex-row justify-end gap-2">
+            {user.status !== "BANNED" && (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                className="h-9 px-4"
+                disabled={mutating}
+                onClick={() =>
+                  onRequestStatusChange(user.id, user.nickname, "BANNED")
+                }
+              >
+                <Ban className="mr-1.5 size-4" />
+                封禁账号
+              </Button>
+            )}
+            {user.status !== "ACTIVE" && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 px-4"
+                disabled={mutating}
+                onClick={() =>
+                  onRequestStatusChange(user.id, user.nickname, "ACTIVE")
+                }
+              >
+                <CheckCircle2 className="mr-1.5 size-4" />
+                恢复正常
+              </Button>
+            )}
+          </SheetFooter>
+        )}
       </SheetContent>
     </Sheet>
   );

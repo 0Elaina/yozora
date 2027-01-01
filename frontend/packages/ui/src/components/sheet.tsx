@@ -87,7 +87,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sheet-header"
       className={cn(
-        "flex shrink-0 flex-col gap-1.5 border-b border-border/60 px-6 pt-5 pb-4 pr-14 text-left",
+        "flex shrink-0 flex-col gap-1 border-b border-border/65 bg-muted/20 px-6 pt-5 pb-4 pr-14 text-left",
         className,
       )}
       {...props}
@@ -100,7 +100,7 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sheet-footer"
       className={cn(
-        "mt-auto flex shrink-0 flex-col gap-2 border-t border-border/60 px-6 py-4",
+        "mt-auto flex shrink-0 flex-col gap-2 border-t border-border/65 bg-muted/15 px-6 py-4",
         className,
       )}
       {...props}
@@ -116,7 +116,7 @@ function SheetTitle({
     <SheetPrimitive.Title
       data-slot="sheet-title"
       className={cn(
-        "font-display text-lg font-semibold tracking-tight text-foreground",
+        "font-display text-lg font-semibold text-foreground",
         className,
       )}
       {...props}

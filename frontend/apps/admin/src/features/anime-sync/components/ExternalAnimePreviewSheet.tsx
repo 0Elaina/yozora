@@ -225,37 +225,30 @@ export function ExternalAnimePreviewSheet({
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     <BroadcastStatusBadge status={preview.broadcastStatus} />
-                    {preview.platform && (
-                      <Badge variant="secondary">{preview.platform}</Badge>
-                    )}
-                    {preview.region && (
-                      <Badge variant="outline">
-                        {ANIME_REGION_LABELS[preview.region]}
-                      </Badge>
-                    )}
-                    {preview.releaseYear && (
-                      <Badge variant="outline" className="tabular-nums">
-                        {preview.releaseYear}
-                        {preview.releaseSeason
-                          ? ` ${ANIME_SEASON_LABELS[preview.releaseSeason]}`
-                          : ""}
-                      </Badge>
-                    )}
-                    {preview.broadcastWeekday && (
-                      <Badge variant="outline">
-                        {BROADCAST_WEEKDAY_LABELS[preview.broadcastWeekday]}
-                      </Badge>
-                    )}
-                    {preview.totalEpisodes !== null && (
-                      <Badge variant="outline" className="tabular-nums">
-                        共 {preview.totalEpisodes} 话
-                      </Badge>
-                    )}
+                    <span className="text-[13px] text-muted-foreground">
+                      {[
+                        preview.platform,
+                        preview.region
+                          ? ANIME_REGION_LABELS[preview.region]
+                          : null,
+                        preview.releaseYear
+                          ? `${preview.releaseYear}${preview.releaseSeason ? ` ${ANIME_SEASON_LABELS[preview.releaseSeason]}` : ""}`
+                          : null,
+                        preview.broadcastWeekday
+                          ? BROADCAST_WEEKDAY_LABELS[preview.broadcastWeekday]
+                          : null,
+                        preview.totalEpisodes !== null
+                          ? `共 ${preview.totalEpisodes} 话`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                   </div>
 
-                  <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[13px]">
                     {preview.studio && (
                       <div className="col-span-2 flex gap-2">
                         <dt className="shrink-0 text-muted-foreground">制作</dt>
@@ -425,16 +418,16 @@ export function ExternalAnimePreviewSheet({
                     暂无分集数据
                   </p>
                 ) : (
-                  <div className="divide-y divide-border/60 rounded-xl border border-border/70">
+                  <div className="divide-y divide-border/60 rounded-xl border border-border/70 bg-card">
                     {preview.episodes.map((ep) => (
                       <div
                         key={ep.externalEpisodeId}
-                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
+                        className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm"
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
                           <Badge
                             variant="secondary"
-                            className="shrink-0 font-mono text-[11px]"
+                            className="shrink-0 font-mono text-xs"
                           >
                             {EPISODE_TYPE_LABELS[ep.episodeType]}{" "}
                             {ep.episodeNumber}
@@ -446,14 +439,14 @@ export function ExternalAnimePreviewSheet({
                             {ep.title &&
                               ep.originalTitle &&
                               ep.originalTitle !== ep.title && (
-                                <p className="truncate text-[11px] text-muted-foreground">
+                                <p className="truncate text-xs text-muted-foreground">
                                   {ep.originalTitle}
                                 </p>
                               )}
                           </div>
                         </div>
                         {ep.airDate && (
-                          <span className="shrink-0 text-muted-foreground tabular-nums">
+                          <span className="shrink-0 font-mono text-xs text-muted-foreground">
                             {ep.airDate}
                           </span>
                         )}

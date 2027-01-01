@@ -4,7 +4,6 @@ import {
   formatDateTime,
   type ModerableCommentStatus,
 } from "@yozora/shared";
-import { Badge } from "@yozora/ui/components/badge";
 import { Button } from "@yozora/ui/components/button";
 import { Separator } from "@yozora/ui/components/separator";
 import {
@@ -77,16 +76,13 @@ export function CommentDetailSheet({
           <div className="flex flex-wrap items-center gap-2">
             <SheetTitle>评论详情</SheetTitle>
             {comment && (
-              <>
-                <Badge variant={isRoot ? "default" : "secondary"}>
-                  {isRoot ? "主楼" : "楼中楼回复"}
-                </Badge>
-                <ModerationStatusBadge status={comment.status} kind="comment" />
-              </>
+              <ModerationStatusBadge status={comment.status} kind="comment" />
             )}
           </div>
           <SheetDescription className="font-mono text-xs">
-            {comment ? `评论 #${comment.id}` : ""}
+            {comment
+              ? `${isRoot ? "主楼" : "楼中楼回复"} · ${COMMENT_TARGET_TYPE_LABELS[comment.targetType]} · #${comment.id}`
+              : ""}
           </SheetDescription>
         </SheetHeader>
 
@@ -99,28 +95,21 @@ export function CommentDetailSheet({
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               className="flex-1 space-y-6 overflow-y-auto px-6 py-5"
             >
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="outline">
-                  {COMMENT_TARGET_TYPE_LABELS[comment.targetType]}
-                </Badge>
+              <div className="flex flex-wrap items-center gap-4 text-[13px] text-muted-foreground">
                 {isRoot && (
-                  <Badge variant="secondary" className="gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 font-mono">
                     <MessageSquare className="size-3.5" />
-                    <span className="font-mono text-xs">
-                      {comment.replyCount} 回复
-                    </span>
-                  </Badge>
-                )}
-                <Badge variant="secondary" className="gap-1.5">
-                  <ThumbsUp className="size-3.5" />
-                  <span className="font-mono text-xs">
-                    {comment.likeCount} 赞
+                    {comment.replyCount} 条回复
                   </span>
-                </Badge>
+                )}
+                <span className="inline-flex items-center gap-1.5 font-mono">
+                  <ThumbsUp className="size-3.5" />
+                  {comment.likeCount} 赞
+                </span>
               </div>
 
               {!isRoot && targetRootId && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/45 px-3.5 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/35 px-3.5 py-2.5 text-[13px]">
                   <span className="flex items-center gap-1.5 text-muted-foreground">
                     <CornerDownRight className="size-3.5 shrink-0" />
                     归属主楼{" "}
@@ -219,13 +208,13 @@ export function CommentDetailSheet({
 
                 <div>
                   <dt className="text-xs text-muted-foreground">发表时间</dt>
-                  <dd className="mt-1 font-mono text-xs">
+                  <dd className="mt-1 font-mono text-[13px]">
                     {formatDateTime(comment.createdAt)}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">最近更新</dt>
-                  <dd className="mt-1 font-mono text-xs">
+                  <dd className="mt-1 font-mono text-[13px]">
                     {formatDateTime(comment.updatedAt)}
                   </dd>
                 </div>

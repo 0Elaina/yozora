@@ -189,20 +189,17 @@ export function EpisodeVideosSheet({
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-medium text-foreground">
-                      视频版本记录
+                    <h3 className="text-sm font-semibold text-foreground">
+                      转码版本
                     </h3>
                     {versionsQuery.isSuccess && (
-                      <Badge
-                        variant="secondary"
-                        className="font-mono text-[11px]"
-                      >
+                      <span className="font-mono text-xs text-muted-foreground">
                         {versions.length} 条
-                      </Badge>
+                      </span>
                     )}
                     {hasProcessingVideo && (
-                      <span className="text-xs text-muted-foreground">
-                        每 5 秒自动刷新
+                      <span className="text-xs text-amber-600 dark:text-amber-400">
+                        · 转码中（每 5 秒刷新）
                       </span>
                     )}
                   </div>
@@ -210,12 +207,12 @@ export function EpisodeVideosSheet({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-7 px-2 text-xs"
+                    className="h-8 px-2.5 text-[13px] text-muted-foreground hover:text-foreground"
                     disabled={versionsQuery.isFetching}
                     onClick={() => void versionsQuery.refetch()}
                   >
                     <RefreshCw
-                      className={`mr-1 size-3.5 ${versionsQuery.isFetching ? "animate-spin" : ""}`}
+                      className={`mr-1.5 size-3.5 ${versionsQuery.isFetching ? "animate-spin" : ""}`}
                     />
                     刷新
                   </Button>
