@@ -1,25 +1,25 @@
+import { useQueries } from "@tanstack/react-query";
 import {
   ANIME_SEASON_LABELS,
   type AnimeRankingItem,
   BROADCAST_STATUS_LABELS,
 } from "@yozora/shared";
-import { Badge } from "@yozora/ui/components/badge";
 import { Button } from "@yozora/ui/components/button";
 import { Skeleton } from "@yozora/ui/components/skeleton";
 import { cn } from "@yozora/ui/lib/utils";
 import Autoplay from "embla-carousel-autoplay";
 import useEmblaCarousel from "embla-carousel-react";
-import { ArrowRight, ChevronLeft, ChevronRight, Tv } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { useRef } from "react";
 import { Link } from "react-router";
+import { webAnimeApi } from "@/lib/client";
 
 export interface HeroCarouselProps {
   items: AnimeRankingItem[];
   isLoading: boolean;
 }
 
-/** 首页焦点轮播舞台（柔和封面氛围背光 + 完整竖版海报构图 + Embla 自动轮播） */
+/** 首页全幅番剧大图轮播（优先展示横幅头图 bannerUrl，仅悬停时在左右两侧浮现切换箭头） */
 export function HeroCarousel({ items, isLoading }: HeroCarouselProps) {
   const autoplay = useRef(
     Autoplay({ delay: 6000, stopOnInteraction: false, stopOnMouseEnter: true }),
@@ -28,27 +28,20 @@ export function HeroCarousel({ items, isLoading }: HeroCarouselProps) {
     { loop: items.length > 1 },
     items.length > 1 ? [autoplay.current] : [],
   );
-  const [selectedIndex, setSelectedIndex] = useState(0);
 
-  const onSelect = useCallback(() => {
-    if (!emblaApi) return;
-    setSelectedIndex(emblaApi.selectedScrollSnap());
-  }, [emblaApi]);
-
-  useEffect(() => {
-    if (!emblaApi) return;
-    onSelect();
-    emblaApi.on("select", onSelect);
-    emblaApi.on("reInit", onSelect);
-    return () => {
-      emblaApi.off("select", onSelect);
-      emblaApi.off("reInit", onSelect);
-    };
-  }, [emblaApi, onSelect]);
+  // 并发静默读取轮播番剧的缓存详情以优先呈现宽幅头图 bannerUrl 与简介
+  const detailQueries = useQueries({
+    queries: items.map((item) => ({
+      queryKey: ["web", "animes", "detail", item.id],
+      queryFn: () => webAnimeApi.getAnimeDetail(item.id),
+      staleTime: 5 * 60_000,
+      retry: false,
+    })),
+  });
 
   if (isLoading) {
     return (
-      <Skeleton className="h-[380px] w-full rounded-[28px] sm:h-[420px]" />
+      <Skeleton className="h-[340px] w-full rounded-[28px] sm:h-[420px] lg:h-[480px]" />
     );
   }
 
@@ -56,33 +49,19 @@ export function HeroCarousel({ items, isLoading }: HeroCarouselProps) {
     return null;
   }
 
-  const activeItem = items[selectedIndex] ?? items[0];
-
   return (
-    <section className="relative overflow-hidden rounded-[28px] border border-border/60 bg-card/55 shadow-[0_24px_60px_-28px_rgb(15_23_42/0.32)]">
-      {/* 随当前番剧海报动态呼吸的环境光背板 */}
-      <AnimatePresence mode="wait">
-        {activeItem?.coverUrl && (
-          <motion.img
-            key={activeItem.id}
-            src={activeItem.coverUrl}
-            alt=""
-            aria-hidden="true"
-            initial={{ opacity: 0, scale: 1.18 }}
-            animate={{ opacity: 0.34, scale: 1.24 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.65, ease: "easeOut" }}
-            className="pointer-events-none absolute inset-0 size-full object-cover blur-3xl saturate-150 dark:opacity-38"
-          />
-        )}
-      </AnimatePresence>
-
-      {/* 双主题柔和可读性渐变遮罩 */}
-      <div className="pointer-events-none absolute inset-0 bg-linear-to-r from-background/92 via-background/72 to-background/45 dark:from-background/92 dark:via-background/74 dark:to-background/52" />
-
-      <div ref={emblaRef} className="relative overflow-hidden">
+    <section
+      aria-label="精选番剧轮播"
+      className="group relative overflow-hidden rounded-[28px] border border-border/50 bg-slate-950 shadow-[0_28px_64px_-28px_rgb(15_23_42/0.5)]"
+    >
+      <div ref={emblaRef} className="overflow-hidden">
         <div className="flex">
-          {items.map((item) => {
+          {items.map((item, idx) => {
+            const detail = detailQueries[idx]?.data;
+            const hasBanner = Boolean(detail?.bannerUrl);
+            const imageUrl = detail?.bannerUrl || item.coverUrl;
+            const summary = detail?.summary?.trim() || item.originalTitle;
+
             const metaParts = [
               item.releaseYear
                 ? `${item.releaseYear}${item.releaseSeason ? ` ${ANIME_SEASON_LABELS[item.releaseSeason]}` : ""}`
@@ -99,96 +78,73 @@ export function HeroCarousel({ items, isLoading }: HeroCarouselProps) {
             return (
               <div
                 key={item.id}
-                className="min-w-0 shrink-0 grow-0 basis-full px-6 py-8 sm:px-10 sm:py-10 lg:px-14 lg:py-11"
+                className="relative h-[340px] min-w-0 shrink-0 grow-0 basis-full sm:h-[420px] lg:h-[480px]"
               >
-                <div className="grid items-center gap-8 md:grid-cols-12">
-                  <div className="space-y-5 md:col-span-7 lg:col-span-8">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                      <span className="yozora-liquid-glass inline-flex items-center rounded-full px-2.5 py-0.5 font-mono font-medium text-primary">
-                        热度 #{item.rank}
-                      </span>
+                {imageUrl ? (
+                  <img
+                    src={imageUrl}
+                    alt={item.title}
+                    className={cn(
+                      "size-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.02]",
+                      hasBanner ? "object-center" : "object-[50%_22%]",
+                    )}
+                  />
+                ) : (
+                  <div className="size-full bg-linear-to-br from-slate-900 via-indigo-950/90 to-slate-950" />
+                )}
+
+                {/* 电影感底部与左下渐变暗角：保住右侧作画通透，同时确保前景文字在明暗图片上皆清晰 */}
+                <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-black/88 via-black/30 to-black/10" />
+                <div className="pointer-events-none absolute inset-0 bg-linear-to-r from-black/70 via-black/22 to-transparent" />
+
+                <Link
+                  to={`/animes/${item.id}`}
+                  aria-label={`查看 ${item.title}`}
+                  className="absolute inset-0 z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                />
+
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-6 sm:p-10 lg:p-12">
+                  <div className="max-w-2xl space-y-3.5">
+                    <div className="flex flex-wrap items-center gap-2.5 text-xs text-white/80">
+                      {item.averageScore !== null && (
+                        <span className="rounded-md bg-amber-400/20 px-2 py-0.5 font-mono font-semibold text-amber-300 backdrop-blur-md">
+                          {item.averageScore.toFixed(1)}
+                        </span>
+                      )}
                       <span>{metaParts.join(" · ")}</span>
                     </div>
 
-                    <div className="space-y-2">
-                      <h1 className="font-display line-clamp-2 text-2xl font-semibold tracking-tight text-foreground sm:text-4xl sm:leading-[1.15]">
-                        {item.title}
-                      </h1>
-                      {item.originalTitle && (
-                        <p className="line-clamp-1 text-sm text-muted-foreground">
-                          {item.originalTitle}
-                        </p>
-                      )}
-                    </div>
+                    <h1 className="font-display line-clamp-2 text-2xl font-semibold tracking-tight text-white sm:text-4xl sm:leading-[1.15]">
+                      {item.title}
+                    </h1>
 
-                    {item.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {item.tags.slice(0, 5).map((tag) => (
-                          <Badge
-                            key={tag.id}
-                            variant="secondary"
-                            className="rounded-full bg-background/60 px-2.5 py-0.5 text-xs font-normal backdrop-blur-sm"
-                          >
-                            {tag.name}
-                          </Badge>
-                        ))}
-                      </div>
+                    {summary && (
+                      <p className="line-clamp-2 max-w-xl text-sm leading-relaxed text-white/75">
+                        {summary}
+                      </p>
                     )}
 
-                    <div className="flex flex-wrap items-center gap-5 pt-1 text-sm">
-                      {item.averageScore !== null && (
-                        <div className="flex items-baseline gap-1">
-                          <span className="font-mono text-2xl font-semibold text-amber-500 dark:text-amber-300">
-                            {item.averageScore.toFixed(1)}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            分 ({item.ratingCount})
-                          </span>
-                        </div>
-                      )}
-                      <div className="text-xs text-muted-foreground">
-                        收藏{" "}
-                        <span className="font-mono font-medium text-foreground">
-                          {item.favoriteCount.toLocaleString()}
-                        </span>
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        弹幕{" "}
-                        <span className="font-mono font-medium text-foreground">
-                          {item.danmakuCount.toLocaleString()}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-3 pt-1">
-                      <Button asChild size="lg" className="rounded-full px-6">
+                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                      <Button
+                        asChild
+                        size="default"
+                        className="pointer-events-auto rounded-full px-5 shadow-lg"
+                      >
                         <Link to={`/animes/${item.id}`}>
                           查看详情
                           <ArrowRight className="ml-1.5 size-4" />
                         </Link>
                       </Button>
-                    </div>
-                  </div>
 
-                  <div className="flex justify-center md:col-span-5 md:justify-end lg:col-span-4">
-                    <Link
-                      to={`/animes/${item.id}`}
-                      className="group relative block w-44 sm:w-52 lg:w-56"
-                    >
-                      <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border border-white/25 bg-muted/50 shadow-[0_24px_48px_-16px_rgb(0_0_0/0.55)] transition-transform duration-500 ease-out group-hover:-translate-y-1 group-hover:scale-[1.02]">
-                        {item.coverUrl ? (
-                          <img
-                            src={item.coverUrl}
-                            alt={item.title}
-                            className="size-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex size-full items-center justify-center text-muted-foreground">
-                            <Tv className="size-10" />
-                          </div>
-                        )}
-                      </div>
-                    </Link>
+                      {item.tags.slice(0, 3).map((tag) => (
+                        <span
+                          key={tag.id}
+                          className="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-xs text-white/85 backdrop-blur-md"
+                        >
+                          {tag.name}
+                        </span>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -198,50 +154,25 @@ export function HeroCarousel({ items, isLoading }: HeroCarouselProps) {
       </div>
 
       {items.length > 1 && (
-        <div className="relative flex items-center justify-between gap-4 border-t border-border/40 px-6 py-3.5 sm:px-10 lg:px-14">
-          <div className="flex items-center gap-1.5">
-            {items.map((item, idx) => {
-              const active = idx === selectedIndex;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-label={`切换到 ${item.title}`}
-                  onClick={() => emblaApi?.scrollTo(idx)}
-                  className={cn(
-                    "h-1.5 rounded-full transition-all duration-300",
-                    active
-                      ? "w-8 bg-linear-to-r from-primary to-starlight"
-                      : "w-2 bg-foreground/20 hover:bg-foreground/40",
-                  )}
-                />
-              );
-            })}
-          </div>
+        <>
+          <button
+            type="button"
+            aria-label="上一部"
+            onClick={() => emblaApi?.scrollPrev()}
+            className="pointer-events-none absolute top-1/2 left-4 z-30 flex size-11 -translate-y-1/2 scale-95 items-center justify-center rounded-full border border-white/20 bg-black/35 text-white opacity-0 shadow-lg backdrop-blur-xl transition-all duration-250 ease-out group-hover:pointer-events-auto group-hover:scale-100 group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:scale-100 group-focus-within:opacity-100 hover:bg-black/55 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+          >
+            <ChevronLeft className="size-5" />
+          </button>
 
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="上一部"
-              className="yozora-liquid-glass size-8 rounded-full"
-              onClick={() => emblaApi?.scrollPrev()}
-            >
-              <ChevronLeft className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="下一部"
-              className="yozora-liquid-glass size-8 rounded-full"
-              onClick={() => emblaApi?.scrollNext()}
-            >
-              <ChevronRight className="size-4" />
-            </Button>
-          </div>
-        </div>
+          <button
+            type="button"
+            aria-label="下一部"
+            onClick={() => emblaApi?.scrollNext()}
+            className="pointer-events-none absolute top-1/2 right-4 z-30 flex size-11 -translate-y-1/2 scale-95 items-center justify-center rounded-full border border-white/20 bg-black/35 text-white opacity-0 shadow-lg backdrop-blur-xl transition-all duration-250 ease-out group-hover:pointer-events-auto group-hover:scale-100 group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:scale-100 group-focus-within:opacity-100 hover:bg-black/55 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+          >
+            <ChevronRight className="size-5" />
+          </button>
+        </>
       )}
     </section>
   );
