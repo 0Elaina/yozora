@@ -12,6 +12,13 @@ import { CalendarDays } from "lucide-react";
 import { motion } from "motion/react";
 import { useSearchParams } from "react-router";
 import { AnimeCard, AnimeCardSkeleton } from "@/components/AnimeCard";
+import {
+  PageReveal,
+  StaggerGrid,
+  StaggerItem,
+  TabPanelTransition,
+  YOZORA_TAB_SPRING,
+} from "@/components/MotionPrimitives";
 import { getTodayWeekday } from "@/features/home/components/TodayScheduleStrip";
 import { webAnimeApi } from "@/lib/client";
 
@@ -55,7 +62,7 @@ export function CalendarPage() {
   };
 
   return (
-    <div className="space-y-8">
+    <PageReveal className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-baseline gap-3">
           <h1 className="font-display text-2xl font-semibold tracking-tight">
@@ -85,7 +92,7 @@ export function CalendarPage() {
                 {active && (
                   <motion.span
                     layoutId="calendar-day-tab"
-                    transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                    transition={YOZORA_TAB_SPRING}
                     className="absolute inset-0 rounded-full bg-primary"
                   />
                 )}
@@ -119,7 +126,7 @@ export function CalendarPage() {
             {selectedTab === "ALL" && (
               <motion.span
                 layoutId="calendar-day-tab"
-                transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                transition={YOZORA_TAB_SPRING}
                 className="absolute inset-0 rounded-full bg-primary"
               />
             )}
@@ -175,7 +182,7 @@ export function CalendarPage() {
           }
         />
       ) : (
-        <div className="space-y-10">
+        <TabPanelTransition transitionKey={selectedTab} className="space-y-10">
           {visibleGroups.map((group) => (
             <section key={group.weekday} className="space-y-4">
               {selectedTab === "ALL" && (
@@ -198,15 +205,17 @@ export function CalendarPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+              <StaggerGrid className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                 {group.items.map((anime) => (
-                  <AnimeCard key={anime.id} anime={anime} />
+                  <StaggerItem key={anime.id}>
+                    <AnimeCard anime={anime} />
+                  </StaggerItem>
                 ))}
-              </div>
+              </StaggerGrid>
             </section>
           ))}
-        </div>
+        </TabPanelTransition>
       )}
-    </div>
+    </PageReveal>
   );
 }

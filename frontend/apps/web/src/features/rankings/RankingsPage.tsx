@@ -7,7 +7,6 @@ import {
   formatDateTime,
   getErrorMessage,
 } from "@yozora/shared";
-import { Badge } from "@yozora/ui/components/badge";
 import { Button } from "@yozora/ui/components/button";
 import { Skeleton } from "@yozora/ui/components/skeleton";
 import { StateView } from "@yozora/ui/components/state-view";
@@ -16,6 +15,14 @@ import { Trophy, Tv } from "lucide-react";
 import { motion } from "motion/react";
 import { Link, useSearchParams } from "react-router";
 import { formatEpisodeBadge } from "@/components/AnimeCard";
+import {
+  PageReveal,
+  StaggerGrid,
+  StaggerItem,
+  TabPanelTransition,
+  YOZORA_SPRING,
+  YOZORA_TAB_SPRING,
+} from "@/components/MotionPrimitives";
 import { webCategoryApi, webRankingApi } from "@/lib/client";
 
 const POSITIVE_ID_PATTERN = /^[1-9]\d*$/;
@@ -47,91 +54,85 @@ function PodiumCard({
   item: AnimeRankingItem;
   type: AnimeRankingType;
 }) {
+  const subMeta = [
+    item.category?.name ?? null,
+    item.releaseYear ? `${item.releaseYear} 年` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
-    <Link
-      to={`/animes/${item.id}`}
-      className="group relative flex overflow-hidden rounded-2xl border border-border/60 bg-card/65 p-4 transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-[0_18px_36px_-18px_var(--canvas-glow-primary)]"
+    <motion.div
+      whileHover={{ y: -4 }}
+      whileTap={{ scale: 0.985 }}
+      transition={YOZORA_SPRING}
     >
-      {item.coverUrl && (
-        <img
-          src={item.coverUrl}
-          alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 size-full scale-125 object-cover opacity-14 blur-2xl transition-opacity duration-300 group-hover:opacity-24"
-        />
-      )}
+      <Link
+        to={`/animes/${item.id}`}
+        className="yozora-liquid-glass yozora-liquid-glass-interactive group relative flex h-full overflow-hidden rounded-2xl p-4"
+      >
+        {item.coverUrl && (
+          <img
+            src={item.coverUrl}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 size-full scale-125 object-cover opacity-14 blur-2xl transition-opacity duration-300 group-hover:opacity-24"
+          />
+        )}
 
-      <div className="relative flex w-full gap-4">
-        <div className="relative aspect-[3/4] w-24 shrink-0 overflow-hidden rounded-xl bg-muted/50 ring-1 ring-white/15 sm:w-28">
-          {item.coverUrl ? (
-            <img
-              src={item.coverUrl}
-              alt={item.title}
-              className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
-            />
-          ) : (
-            <div className="flex size-full items-center justify-center text-muted-foreground/50">
-              <Tv className="size-6" />
-            </div>
-          )}
-          <span
-            className={cn(
-              "absolute top-2 left-2 flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 font-mono text-xs font-bold",
-              item.rank === 1
-                ? "bg-amber-400 text-slate-950"
-                : item.rank === 2
-                  ? "bg-slate-200 text-slate-900"
-                  : "bg-orange-400 text-slate-950",
+        <div className="relative flex w-full gap-4">
+          <div className="relative aspect-[3/4] w-24 shrink-0 overflow-hidden rounded-xl bg-muted/50 ring-1 ring-white/15 sm:w-26">
+            {item.coverUrl ? (
+              <img
+                src={item.coverUrl}
+                alt={item.title}
+                className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+              />
+            ) : (
+              <div className="flex size-full items-center justify-center text-muted-foreground/50">
+                <Tv className="size-6" />
+              </div>
             )}
-          >
-            {item.rank}
-          </span>
-        </div>
-
-        <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
-          <div className="space-y-1.5">
-            <h2 className="line-clamp-2 text-base font-semibold leading-snug text-foreground transition-colors group-hover:text-primary">
-              {item.title}
-            </h2>
-            {item.originalTitle && (
-              <p className="truncate text-xs text-muted-foreground">
-                {item.originalTitle}
-              </p>
-            )}
-            <div className="flex flex-wrap gap-1 pt-0.5">
-              {item.category && (
-                <Badge
-                  variant="secondary"
-                  className="h-5 rounded-full px-2 text-[11px] font-normal"
-                >
-                  {item.category.name}
-                </Badge>
+            <span
+              className={cn(
+                "absolute top-2 left-2 flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 font-mono text-xs font-bold",
+                item.rank === 1
+                  ? "bg-amber-400 text-slate-950"
+                  : item.rank === 2
+                    ? "bg-slate-200 text-slate-900"
+                    : "bg-orange-400 text-slate-950",
               )}
-              {item.tags.slice(0, 2).map((tag) => (
-                <Badge
-                  key={tag.id}
-                  variant="outline"
-                  className="h-5 rounded-full px-2 text-[11px] font-normal"
-                >
-                  {tag.name}
-                </Badge>
-              ))}
-            </div>
+            >
+              {item.rank}
+            </span>
           </div>
 
-          <div className="flex items-baseline justify-between gap-2 pt-3">
-            <span className="font-mono text-sm font-semibold text-primary">
-              {getMetricLabel(item, type)}
-            </span>
-            {item.averageScore !== null && type !== "SCORE" && (
-              <span className="font-mono text-xs font-semibold text-amber-500 dark:text-amber-300">
-                {item.averageScore.toFixed(1)} 分
+          <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
+            <div className="space-y-1.5">
+              <h2 className="line-clamp-2 text-base font-semibold leading-snug text-foreground transition-colors group-hover:text-primary">
+                {item.title}
+              </h2>
+              {subMeta && (
+                <p className="truncate text-xs text-muted-foreground">
+                  {subMeta}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-baseline justify-between gap-2 pt-3">
+              <span className="font-mono text-sm font-semibold text-primary">
+                {getMetricLabel(item, type)}
               </span>
-            )}
+              {item.averageScore !== null && type !== "SCORE" && (
+                <span className="font-mono text-xs font-semibold text-amber-500 dark:text-amber-300">
+                  {item.averageScore.toFixed(1)} 分
+                </span>
+              )}
+            </div>
           </div>
         </div>
-      </div>
-    </Link>
+      </Link>
+    </motion.div>
   );
 }
 
@@ -179,7 +180,7 @@ export function RankingsPage() {
   const restItems = items.slice(3);
 
   return (
-    <div className="space-y-8">
+    <PageReveal className="space-y-8">
       <div className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h1 className="font-display text-2xl font-semibold tracking-tight">
@@ -211,11 +212,7 @@ export function RankingsPage() {
                   {active && (
                     <motion.span
                       layoutId="web-ranking-type"
-                      transition={{
-                        type: "spring",
-                        stiffness: 420,
-                        damping: 32,
-                      }}
+                      transition={YOZORA_TAB_SPRING}
                       className="absolute inset-0 rounded-full bg-primary"
                     />
                   )}
@@ -299,20 +296,23 @@ export function RankingsPage() {
           }
         />
       ) : (
-        <div
+        <TabPanelTransition
+          transitionKey={`${type}-${categoryId ?? "all"}`}
           className={cn(
             "space-y-6",
             rankingQuery.isFetching && "opacity-65 transition-opacity",
           )}
         >
-          <div className="grid gap-4 lg:grid-cols-3">
+          <StaggerGrid className="grid gap-4 lg:grid-cols-3">
             {topThree.map((item) => (
-              <PodiumCard key={item.id} item={item} type={type} />
+              <StaggerItem key={item.id}>
+                <PodiumCard item={item} type={type} />
+              </StaggerItem>
             ))}
-          </div>
+          </StaggerGrid>
 
           {restItems.length > 0 && (
-            <div className="yozora-surface divide-y divide-border/50 overflow-hidden rounded-2xl">
+            <div className="yozora-liquid-glass divide-y divide-border/45 overflow-hidden rounded-2xl">
               {restItems.map((item) => (
                 <Link
                   key={item.id}
@@ -365,8 +365,8 @@ export function RankingsPage() {
               ))}
             </div>
           )}
-        </div>
+        </TabPanelTransition>
       )}
-    </div>
+    </PageReveal>
   );
 }

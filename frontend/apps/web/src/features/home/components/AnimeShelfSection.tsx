@@ -6,6 +6,7 @@ import {
   type AnimeCardData,
   AnimeCardSkeleton,
 } from "@/components/AnimeCard";
+import { StaggerGrid, StaggerItem } from "@/components/MotionPrimitives";
 
 export interface AnimeShelfSectionProps {
   title: string;
@@ -64,15 +65,13 @@ export function AnimeShelfSection({
           </Button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+        <StaggerGrid className="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
           {items.map((anime, idx) => (
-            <AnimeCard
-              key={anime.id}
-              anime={anime}
-              rank={showRank ? idx + 1 : undefined}
-            />
+            <StaggerItem key={anime.id}>
+              <AnimeCard anime={anime} rank={showRank ? idx + 1 : undefined} />
+            </StaggerItem>
           ))}
-        </div>
+        </StaggerGrid>
       )}
     </section>
   );

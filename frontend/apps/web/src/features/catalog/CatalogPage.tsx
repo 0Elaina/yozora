@@ -22,6 +22,11 @@ import {
   AnimeCardSkeleton,
 } from "@/components/AnimeCard";
 import {
+  PageReveal,
+  StaggerGrid,
+  StaggerItem,
+} from "@/components/MotionPrimitives";
+import {
   webAnimeApi,
   webCategoryApi,
   webSearchApi,
@@ -212,7 +217,7 @@ export function CatalogPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <PageReveal className="space-y-6">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="font-display text-2xl font-semibold tracking-tight">
@@ -316,17 +321,20 @@ export function CatalogPage() {
         />
       ) : (
         <>
-          <div
+          <StaggerGrid
+            key={`${keyword}-${categoryId ?? ""}-${tagIds.join(",")}-${sort}-${page}`}
             className={
               catalogQuery.isFetching
-                ? "grid grid-cols-2 gap-4 opacity-65 transition-opacity sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
-                : "grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
+                ? "grid grid-cols-2 gap-5 opacity-65 transition-opacity sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
+                : "grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
             }
           >
             {items.map((anime) => (
-              <AnimeCard key={anime.id} anime={anime} />
+              <StaggerItem key={anime.id}>
+                <AnimeCard anime={anime} />
+              </StaggerItem>
             ))}
-          </div>
+          </StaggerGrid>
 
           {totalPages > 1 && (
             <div className="flex items-center justify-center gap-3 pt-4">
@@ -359,6 +367,6 @@ export function CatalogPage() {
           )}
         </>
       )}
-    </div>
+    </PageReveal>
   );
 }
