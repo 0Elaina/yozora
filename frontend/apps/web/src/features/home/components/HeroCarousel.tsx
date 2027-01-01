@@ -159,7 +159,7 @@ export function HeroCarousel({ items, isLoading }: HeroCarouselProps) {
             type="button"
             aria-label="上一部"
             onClick={() => emblaApi?.scrollPrev()}
-            className="pointer-events-none absolute top-1/2 left-4 z-30 flex size-11 -translate-y-1/2 scale-95 items-center justify-center rounded-full border border-white/20 bg-black/35 text-white opacity-0 shadow-lg backdrop-blur-xl transition-all duration-250 ease-out group-hover:pointer-events-auto group-hover:scale-100 group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:scale-100 group-focus-within:opacity-100 hover:bg-black/55 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+            className="pointer-events-none absolute top-1/2 left-4 z-30 flex size-11 -translate-y-1/2 scale-95 items-center justify-center rounded-full border border-white/20 bg-black/35 text-white opacity-0 shadow-lg backdrop-blur-xl transition-all duration-250 ease-out group-hover:pointer-events-auto group-hover:scale-100 group-hover:opacity-100 hover:bg-black/55 focus-visible:pointer-events-auto focus-visible:scale-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
           >
             <ChevronLeft className="size-5" />
           </button>
@@ -168,7 +168,7 @@ export function HeroCarousel({ items, isLoading }: HeroCarouselProps) {
             type="button"
             aria-label="下一部"
             onClick={() => emblaApi?.scrollNext()}
-            className="pointer-events-none absolute top-1/2 right-4 z-30 flex size-11 -translate-y-1/2 scale-95 items-center justify-center rounded-full border border-white/20 bg-black/35 text-white opacity-0 shadow-lg backdrop-blur-xl transition-all duration-250 ease-out group-hover:pointer-events-auto group-hover:scale-100 group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:scale-100 group-focus-within:opacity-100 hover:bg-black/55 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+            className="pointer-events-none absolute top-1/2 right-4 z-30 flex size-11 -translate-y-1/2 scale-95 items-center justify-center rounded-full border border-white/20 bg-black/35 text-white opacity-0 shadow-lg backdrop-blur-xl transition-all duration-250 ease-out group-hover:pointer-events-auto group-hover:scale-100 group-hover:opacity-100 hover:bg-black/55 focus-visible:pointer-events-auto focus-visible:scale-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
           >
             <ChevronRight className="size-5" />
           </button>
