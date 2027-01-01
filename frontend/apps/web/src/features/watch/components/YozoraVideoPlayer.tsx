@@ -32,6 +32,7 @@ import {
   toArtDanmu,
   validateDanmakuText,
 } from "../lib/danmaku-mapper";
+import { YOZORA_PLAYER_ICONS } from "../lib/player-icons";
 import "../styles/player-theme.css";
 
 export interface YozoraVideoPlayerHandle {
@@ -361,6 +362,7 @@ export const YozoraVideoPlayer = forwardRef<
       playsInline: true,
       hotkey: true,
       fastForward: true,
+      icons: YOZORA_PLAYER_ICONS,
       plugins,
       customType: {
         m3u8(video, url, instance) {
