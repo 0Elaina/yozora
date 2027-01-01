@@ -155,7 +155,7 @@ export function AnimeHeroSection({
             <div className="flex flex-wrap items-center gap-3">
               <span
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-xs font-medium",
+                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13px] font-medium",
                   STATUS_BADGE_STYLES[anime.broadcastStatus],
                 )}
               >
@@ -191,7 +191,7 @@ export function AnimeHeroSection({
               <div className="space-y-1.5">
                 <p
                   className={cn(
-                    "max-w-2xl text-sm leading-relaxed text-foreground/82 whitespace-pre-line",
+                    "max-w-2xl text-[15px] leading-relaxed text-foreground/85 whitespace-pre-line",
                     !summaryExpanded && canToggleSummary && "line-clamp-3",
                   )}
                 >
@@ -201,7 +201,7 @@ export function AnimeHeroSection({
                   <button
                     type="button"
                     onClick={() => setSummaryExpanded((prev) => !prev)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
+                    className="inline-flex items-center gap-1 text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary"
                   >
                     {summaryExpanded ? "收起简介" : "展开简介"}
                     {summaryExpanded ? (
@@ -219,7 +219,7 @@ export function AnimeHeroSection({
                 <Link
                   key={tag.id}
                   to={`/animes?tagIds=${encodeURIComponent(tag.id)}`}
-                  className="rounded-full bg-foreground/[0.06] px-3 py-1 text-xs text-foreground/80 transition-colors hover:bg-primary/15 hover:text-primary dark:bg-white/[0.08]"
+                  className="rounded-full bg-foreground/[0.06] px-3.5 py-1 text-[13px] text-foreground/85 transition-colors hover:bg-primary/15 hover:text-primary dark:bg-white/[0.08]"
                 >
                   {tag.name}
                 </Link>
@@ -228,7 +228,7 @@ export function AnimeHeroSection({
                 <button
                   type="button"
                   onClick={() => setDetailsOpen((prev) => !prev)}
-                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
                 >
                   <Info className="size-3.5" />
                   {detailsOpen ? "收起资料" : "作品资料"}
@@ -245,7 +245,7 @@ export function AnimeHeroSection({
                   transition={{ duration: 0.24, ease: YOZORA_EASE }}
                   className="overflow-hidden"
                 >
-                  <div className="grid gap-x-6 gap-y-2 rounded-2xl border border-border/55 bg-background/45 px-4 py-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid gap-x-6 gap-y-2.5 rounded-2xl border border-border/55 bg-background/45 px-4 py-3.5 text-[13px] sm:grid-cols-2 lg:grid-cols-3">
                     {extraFacts.map((fact) => (
                       <div key={fact.label} className="flex gap-2">
                         <dt className="shrink-0 text-muted-foreground">

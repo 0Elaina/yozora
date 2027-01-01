@@ -132,7 +132,7 @@ export function AnimeCard({ anime, rank, className }: AnimeCardProps) {
         </div>
 
         <div className="mt-2.5 space-y-1 px-0.5">
-          <h3 className="line-clamp-2 text-[14px] font-medium leading-snug text-foreground transition-colors group-hover:text-primary">
+          <h3 className="line-clamp-2 text-[15px] font-medium leading-snug text-foreground transition-colors group-hover:text-primary">
             <HighlightText
               fragment={anime.highlights?.title}
               fallback={anime.title}
@@ -140,11 +140,13 @@ export function AnimeCard({ anime, rank, className }: AnimeCardProps) {
           </h3>
 
           {extraHighlight ? (
-            <p className="truncate text-xs text-muted-foreground">
+            <p className="truncate text-[13px] text-muted-foreground">
               <HighlightText fragment={extraHighlight} fallback="" />
             </p>
           ) : subMeta ? (
-            <p className="truncate text-xs text-muted-foreground">{subMeta}</p>
+            <p className="truncate text-[13px] text-muted-foreground">
+              {subMeta}
+            </p>
           ) : null}
         </div>
       </Link>

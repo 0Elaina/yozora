@@ -201,7 +201,7 @@ export function RankingsPage() {
                   type="button"
                   onClick={() => updateParams({ type: item })}
                   className={cn(
-                    "relative rounded-full px-4 py-1.5 text-xs font-medium transition-colors",
+                    "relative rounded-full px-4 py-1.5 text-[13px] font-medium transition-colors",
                     active
                       ? "text-primary-foreground"
                       : "text-muted-foreground hover:text-foreground",
@@ -228,7 +228,7 @@ export function RankingsPage() {
                 type="button"
                 onClick={() => updateParams({ categoryId: null })}
                 className={cn(
-                  "rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                  "rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors",
                   !categoryId
                     ? "bg-foreground/12 text-foreground"
                     : "text-muted-foreground hover:bg-foreground/6 hover:text-foreground",
@@ -242,7 +242,7 @@ export function RankingsPage() {
                   type="button"
                   onClick={() => updateParams({ categoryId: cat.id })}
                   className={cn(
-                    "rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                    "rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors",
                     categoryId === cat.id
                       ? "bg-foreground/12 text-foreground"
                       : "text-muted-foreground hover:bg-foreground/6 hover:text-foreground",
@@ -335,10 +335,10 @@ export function RankingsPage() {
                   )}
 
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground transition-colors group-hover:text-primary">
+                    <p className="truncate text-[15px] font-medium text-foreground transition-colors group-hover:text-primary">
                       {item.title}
                     </p>
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                    <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
                       {[
                         item.category?.name ?? null,
                         item.releaseYear ? `${item.releaseYear} 年` : null,
@@ -349,7 +349,7 @@ export function RankingsPage() {
                     </p>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-4 text-right font-mono text-xs">
+                  <div className="flex shrink-0 items-center gap-4 text-right font-mono text-[13px]">
                     {item.averageScore !== null && type !== "SCORE" && (
                       <span className="hidden text-amber-500 sm:inline dark:text-amber-300">
                         {item.averageScore.toFixed(1)} 分

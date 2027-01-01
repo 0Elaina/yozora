@@ -86,7 +86,7 @@ export function TodayScheduleStrip({
                   type="button"
                   onClick={() => setPickedDay(day)}
                   className={cn(
-                    "relative rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                    "relative rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors",
                     active
                       ? "text-primary-foreground"
                       : "text-muted-foreground hover:text-foreground",

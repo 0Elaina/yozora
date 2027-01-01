@@ -94,7 +94,7 @@ function FilterPill({
       type="button"
       onClick={onClick}
       className={cn(
-        "rounded-full px-3 py-1 text-xs font-medium transition-colors",
+        "rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors",
         active
           ? "bg-primary text-primary-foreground"
           : "text-muted-foreground hover:bg-foreground/8 hover:text-foreground",
@@ -233,7 +233,7 @@ export function CatalogFilterPanel({
                   type="button"
                   onClick={() => onPatch({ sort: item, page: null })}
                   className={cn(
-                    "relative rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                    "relative rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors",
                     active
                       ? "text-primary-foreground"
                       : "text-muted-foreground hover:text-foreground",
@@ -262,7 +262,7 @@ export function CatalogFilterPanel({
             }
             onClick={() => setDrawerOpen((prev) => !prev)}
             className={cn(
-              "h-8 gap-1.5 rounded-full px-3.5 text-xs",
+              "h-9 gap-1.5 rounded-full px-4 text-[13px]",
               advancedFilterCount > 0 &&
                 "border border-primary/35 bg-primary/14 text-primary hover:bg-primary/20",
             )}
@@ -270,9 +270,7 @@ export function CatalogFilterPanel({
             <SlidersHorizontal className="size-3.5" />
             <span>筛选</span>
             {advancedFilterCount > 0 && (
-              <span className="font-mono text-[11px]">
-                {advancedFilterCount}
-              </span>
+              <span className="font-mono text-xs">{advancedFilterCount}</span>
             )}
           </Button>
 
@@ -281,7 +279,7 @@ export function CatalogFilterPanel({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-8 rounded-full px-2.5 text-xs text-muted-foreground hover:text-foreground"
+              className="h-9 rounded-full px-3 text-[13px] text-muted-foreground hover:text-foreground"
               onClick={onReset}
             >
               <RotateCcw className="mr-1 size-3.5" />
@@ -299,7 +297,7 @@ export function CatalogFilterPanel({
               key={chip.key}
               type="button"
               onClick={chip.onRemove}
-              className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/12 px-2.5 py-0.5 text-xs text-primary transition-colors hover:bg-primary/20"
+              className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/12 px-3 py-1 text-[13px] text-primary transition-colors hover:bg-primary/20"
             >
               <span>{chip.label}</span>
               <X className="size-3" />

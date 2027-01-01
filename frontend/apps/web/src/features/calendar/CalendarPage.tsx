@@ -66,7 +66,7 @@ export function CalendarPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-baseline gap-3">
           <h1 className="font-display text-2xl font-semibold">时间表</h1>
-          <span className="text-xs text-muted-foreground">
+          <span className="text-sm text-muted-foreground">
             当季连载放送排期
           </span>
         </div>
@@ -81,7 +81,7 @@ export function CalendarPage() {
                 type="button"
                 onClick={() => handleSelectTab(day)}
                 className={cn(
-                  "relative rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors",
+                  "relative rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors",
                   active
                     ? "text-primary-foreground"
                     : "text-muted-foreground hover:text-foreground",
@@ -115,7 +115,7 @@ export function CalendarPage() {
             type="button"
             onClick={() => handleSelectTab("ALL")}
             className={cn(
-              "relative rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors",
+              "relative rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors",
               selectedTab === "ALL"
                 ? "text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground",
